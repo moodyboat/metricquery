@@ -1,0 +1,736 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>数据标准 · 数据资产管理与应用平台</title>
+<link rel="icon" href="brand.svg" type="image/svg+xml">
+<link rel="stylesheet" href="platform.css?v=2.7.1">
+<script src="platform.js?v=2.7.1"></script>
+<style>
+.ws-side{width:clamp(320px,29%,440px)}
+.sub-tbl{max-height:290px;overflow:auto;overscroll-behavior:contain;border-top:1px solid var(--line2);background:var(--card)}
+.sub-tbl th,.sub-tbl td{padding:7.5px 6px}
+.sub-tbl th{background:var(--card)}
+.chip-row{display:flex;flex-wrap:wrap;gap:6px}
+.ws-cnt{margin-left:auto;font-size:12px;color:var(--faint);font-variant-numeric:tabular-nums}
+.tbl-scroll{max-height:calc(100vh - 255px);overflow:auto;overscroll-behavior:contain}
+
+#de-tblwrap td:first-child,#cs-tblwrap td:first-child{min-width:130px}
+#de-tblwrap .mono{overflow-wrap:anywhere}
+@media(max-width:760px){
+  #de-tblwrap :is(td,th):nth-child(2),#de-tblwrap :is(td,th):nth-child(4),
+  #cs-tblwrap :is(td,th):nth-child(n+4){display:none}
+}
+</style>
+</head>
+<body>
+<aside class="app-rail" id="app-rail" aria-label="平台导航">
+  <nav aria-label="主导航">
+    <div class="nav-group" role="group" aria-label="数据分析">
+      <a class="navtab" href="index.html"><span class="nav-label">指标查询</span></a>
+      <a class="navtab" href="metrics.html"><span class="nav-label">指标信息</span></a>
+      <a class="navtab" href="explore.html"><span class="nav-label">明细分析</span></a>
+    </div>
+    <div class="nav-group" role="group" aria-label="资产治理">
+      <a class="navtab" href="catalog.html"><span class="nav-label">资产目录</span></a>
+      <a class="navtab" href="mdm.html"><span class="nav-label">主数据</span></a>
+      <a class="navtab" href="standards.html" aria-current="page"><span class="nav-label">数据标准</span></a>
+      <a class="navtab" href="ontology.html"><span class="nav-label">本体图谱</span></a>
+      <a class="navtab" href="lineage.html"><span class="nav-label">元数据与血缘</span></a>
+    </div>
+    <div class="nav-group" role="group" aria-label="质量管控">
+      <a class="navtab" href="alerts.html"><span class="nav-label">质量预警</span><span class="navbadge" id="alert-badge" style="display:none"></span></a>
+      <a class="navtab" href="reconcile.html"><span class="nav-label">业财对账</span><span class="navbadge" id="recon-badge" style="display:none"></span></a>
+    </div>
+  </nav>
+</aside>
+<div class="rail-scrim" hidden></div>
+<header class="work-heading">
+  <div class="work-title"><div class="work-group">资产治理</div><h1>数据标准</h1></div>
+  <div class="heading-actions">
+      <span class="sync-meta" id="sync-std-txt"></span>
+      <button type="button" class="btn ghost sm" id="btn-sync-std">同步标准</button>
+      <a class="btn ghost sm" id="btn-export-de" href="../api/standards/elements.csv">导出 CSV</a>
+  </div>
+</header>
+
+<div class="page record-page">
+  <section class="stat-strip">
+    <div class="stat-items">
+      <div class="stat-item"><div class="sl">数据元</div><div class="sv" id="k-de">—</div></div>
+      <div class="stat-item"><div class="sl">代码集</div><div class="sv" id="k-cs">—</div></div>
+      <div class="stat-item"><div class="sl">标准码值</div><div class="sv" id="k-cv">—</div></div>
+      <div class="stat-item"><div class="sl">字段落标</div><div class="sv" id="k-fm">—</div></div>
+      <div class="stat-item"><div class="sl">跨端映射</div><div class="sv" id="k-cross">—</div></div>
+      <div class="stat-item"><div class="sl">质量规则</div><div class="sv" id="k-qr">—</div></div>
+    </div>
+
+  </section>
+
+  <section class="tabbar">
+    <div class="linetabs" id="main-tabs">
+      <button type="button" data-tab="elements" class="on">数据元 <span class="bcnt" id="b-de">0</span></button>
+      <button type="button" data-tab="codesets">代码集与码值 <span class="bcnt" id="b-cs">0</span></button>
+      <button type="button" data-tab="mappings">字段落标 <span class="bcnt" id="b-fm">0</span></button>
+      <button type="button" data-tab="caliber">跨端映射 <span class="bcnt" id="b-cal">0</span></button>
+      <button type="button" data-tab="rules">质量规则 <span class="bcnt" id="b-qr">0</span></button>
+    </div>
+    <div class="tab-tools">
+      <button type="button" class="btn ghost sm" id="btn-new-cs">新增代码集</button>
+      <button type="button" class="btn sm" id="btn-new-de">新增数据元</button>
+    </div>
+  </section>
+
+  <!-- 1. 数据元 -->
+  <section id="pane-elements" class="ws-shell">
+    <div class="ws-toolbar">
+      <label class="fld"><span>主题</span><select id="de-dom"><option value="all">全部主题</option></select></label>
+      <div class="fld">
+        <span>范围</span>
+        <select id="de-scope">
+          <option value="all">全部范围</option>
+          <option value="两端共用">两端共用</option>
+          <option value="仅中台">仅中台</option>
+          <option value="仅监管">仅监管</option>
+        </select>
+      </div>
+      <div class="fld"><input id="de-kw" class="search-inp" style="width:260px" placeholder="搜索编号、中文名、字段或代码集" autocomplete="off"></div>
+      <span class="ws-cnt" id="de-cnt"></span>
+    </div>
+    <div class="ws-body record-body">
+      <button class="record-back btn ghost sm" type="button">‹ 返回列表</button>
+      <div class="ws-main">
+        <div class="tbl-scroll" id="de-tblwrap"></div>
+        <div class="pager" id="de-pager"></div>
+      </div>
+      <aside class="ws-side" id="de-detail">
+        <div class="empty">请选择左侧数据元</div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- 2. 代码集与码值 -->
+  <section id="pane-codesets" class="ws-shell" style="display:none">
+    <div class="ws-toolbar">
+      <div class="fld">
+        <span>体系</span>
+        <select id="cs-pref">
+          <option value="all">全部体系</option>
+          <option value="DM">中台 (DM*)</option>
+          <option value="JG">监管 (JG*)</option>
+        </select>
+      </div>
+      <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--sub);cursor:pointer">
+        <input type="checkbox" id="cs-reg"> 仅看正式标准
+      </label>
+      <div class="fld"><input id="cs-kw" class="search-inp" placeholder="搜索代码集编号、名称或样例" autocomplete="off"></div>
+      <span class="ws-cnt" id="cs-cnt"></span>
+    </div>
+    <div class="ws-body record-body">
+      <button class="record-back btn ghost sm" type="button">‹ 返回列表</button>
+      <div class="ws-main">
+        <div class="tbl-scroll" id="cs-tblwrap"></div>
+        <div class="pager" id="cs-pager"></div>
+      </div>
+      <aside class="ws-side" id="cs-detail">
+        <div class="empty">请选择左侧代码集</div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- 3. 字段落标 -->
+  <section id="pane-mappings" class="ws-shell" style="display:none">
+    <div class="ws-toolbar">
+      <div class="fld">
+        <span>数据域</span>
+        <select id="fm-side">
+          <option value="all">全部</option>
+          <option value="中台">数据中台 (DWD)</option>
+          <option value="监管">监管集市 (DM_*)</option>
+        </select>
+      </div>
+      <div class="fld"><input id="fm-kw" class="search-inp" style="width:260px" placeholder="搜索表名、字段名、标准编号或代码集" autocomplete="off"></div>
+      <span class="ws-cnt" id="fm-cnt"></span>
+    </div>
+    <div class="tbl-scroll" id="fm-tblwrap"></div>
+    <div class="pager" id="fm-pager"></div>
+  </section>
+
+  <!-- 4. 跨端映射 -->
+  <section id="pane-caliber" style="display:none;flex-direction:column;gap:14px">
+    <div class="ws-shell">
+      <div class="ws-toolbar">
+        <b style="font-size:13px;font-weight:600">跨端代码对照</b>
+        <span class="sub" id="cross-cnt" style="font-size:12px;color:var(--faint)"></span>
+        <div class="fld" style="margin-left:auto"><input id="cal-kw" class="search-inp" style="width:260px" placeholder="搜索主题、字段、代码集或规则" autocomplete="off"></div>
+        <button type="button" class="btn ghost sm" id="btn-new-cal">新增规范</button>
+      </div>
+      <div style="max-height:340px;overflow:auto" id="cross-wrap"></div>
+    </div>
+    <div class="card">
+      <div class="cardhd"><b>字段值转换规则</b></div>
+      <div style="overflow:auto" id="vcr-wrap"></div>
+    </div>
+    <div class="card">
+      <div class="cardhd"><b>业务口径规范</b><span class="sub" id="cal-cnt"></span></div>
+      <div style="overflow:auto" id="cal-wrap"></div>
+    </div>
+  </section>
+
+  <!-- 5. 质量规则 -->
+  <section id="pane-rules" class="ws-shell" style="display:none">
+    <div class="ws-toolbar">
+      <b style="font-size:13px;font-weight:600">数据质量规则</b>
+      <span id="qr-cnt" style="font-size:12px;color:var(--faint)"></span>
+      <div style="margin-left:auto"><a class="btn ghost sm" href="alerts.html">查看质量预警 →</a></div>
+    </div>
+    <div style="overflow:auto" id="qr-wrap"></div>
+  </section>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const { esc, toast, apiGet, apiPost, apiDelete, fmtInt, parseHash, openModal } = Platform;
+
+const state = { tab: 'elements', dePage: 1, deSelected: null, csPage: 1, csSelected: null, fmPage: 1, extras: null };
+
+function cleanDef(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  const parts = s.split('。').map(x => x.trim()).filter(Boolean);
+  const clean = parts.filter(p => !/(跨端核对|另行核实|待补|见“跨端|核对两份)/.test(p));
+  return (clean.length ? clean.join('。') : parts[0]) + '。';
+}
+
+function cleanType(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '—';
+  return s.replace(/[，,]\s*[^，,]*(?:校验|核定|核实|待补|另行)[^，,]*/g, '')
+    .replace(/[（(][^）)]*(?:校验|核定|核实|待补|另行)[^）)]*[）)]/g, '')
+    .trim() || s;
+}
+
+function statusDot(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '<span class="void">—</span>';
+  if (s.includes('✅') || s.includes('已验证') || s.includes('同码同义')) return '<span class="st ok">已校验</span>';
+  if (s.includes('◐') || s.includes('部分')) return '<span class="st warn">部分映射</span>';
+  if (s.includes('⚠️') || s.includes('⬜') || s.includes('待')) return '<span class="st">待确认</span>';
+  return `<span class="st">${esc(s)}</span>`;
+}
+
+function switchTab(tab) {
+  state.tab = tab;
+  document.querySelectorAll('#main-tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  ['elements', 'codesets', 'mappings', 'caliber', 'rules'].forEach(t => {
+    const el = $('#pane-' + t);
+    el.style.display = t === tab ? 'flex' : 'none';
+  });
+  if (tab === 'codesets' && !state.csSelected) loadCodeSets(1);
+  if (tab === 'mappings') loadMappings(1);
+  if ((tab === 'caliber' || tab === 'rules') && !state.extras) loadExtras();
+}
+
+async function loadOverview(initial = false) {
+  try {
+    const d = await apiGet('standards/overview');
+    const m = d.meta || {};
+    $('#k-de').textContent = fmtInt(m.element_count);
+    $('#k-cs').textContent = fmtInt(m.code_set_count);
+    $('#k-cv').textContent = fmtInt(m.code_value_count);
+    $('#k-fm').textContent = fmtInt(m.field_mapping_count);
+    $('#k-cross').textContent = fmtInt(m.cross_map_count);
+    $('#k-qr').textContent = fmtInt(m.quality_rule_count);
+
+    $('#b-de').textContent = m.element_count || 0;
+    $('#b-cs').textContent = m.code_set_count || 0;
+    $('#b-fm').textContent = m.field_mapping_count || 0;
+    $('#b-cal').textContent = m.cross_map_count || 0;
+    $('#b-qr').textContent = m.quality_rule_count || 0;
+
+    const lastStd = (d.last_sync && d.last_sync.standards) ? `同步于 ${d.last_sync.standards.slice(5, 16)}` : '';
+    $('#sync-std-txt').textContent = lastStd;
+
+    const curDom = $('#de-dom').value || 'all';
+    $('#de-dom').innerHTML = '<option value="all">全部主题</option>'
+      + (d.domains || []).map(x => `<option value="${esc(x.name)}">${esc(x.name)} (${x.count})</option>`).join('');
+    $('#de-dom').value = curDom;
+
+    if (initial) {
+      const h = parseHash();
+      const tabArg = h.get('tab');
+      if (h.get('codeset')) {
+        const targetCs = h.get('codeset');
+        $('#cs-kw').value = targetCs; state.csSelected = targetCs;
+        switchTab('codesets'); loadCodeSets(1); loadCodeSetDetail(targetCs);
+        Platform.openRecord($('#cs-detail'));
+      } else if (h.get('element')) {
+        const targetDe = h.get('element');
+        $('#de-kw').value = targetDe; state.deSelected = targetDe;
+        loadElements(1); loadElementDetail(targetDe);
+        Platform.openRecord($('#de-detail'));
+      } else if (tabArg && ['elements', 'codesets', 'mappings', 'caliber', 'rules'].includes(tabArg)) {
+        switchTab(tabArg);
+        if (tabArg === 'elements') loadElements(1);
+      } else {
+        loadElements(1);
+      }
+    }
+  } catch (e) {
+    toast('加载失败：' + e.message);
+  }
+}
+
+/* ══════ 1. 数据元 ══════ */
+let deListRequest = 0;
+async function loadElements(page = 1) {
+  const request = ++deListRequest;
+  state.dePage = page;
+  const p = new URLSearchParams({
+    domain: $('#de-dom').value, scope: $('#de-scope').value,
+    kw: $('#de-kw').value.trim(), page: String(page), page_size: '40',
+  });
+  $('#btn-export-de').href = `../api/standards/elements.csv?domain=${encodeURIComponent($('#de-dom').value)}&scope=${encodeURIComponent($('#de-scope').value)}&kw=${encodeURIComponent($('#de-kw').value.trim())}`;
+  $('#de-tblwrap').innerHTML = '<div class="loading-box"><div class="spinner"></div>加载中…</div>';
+  try {
+    const d = await apiGet('standards/elements?' + p);
+    if (request !== deListRequest) return;
+    const items = d.items || [];
+    $('#de-cnt').textContent = `${fmtInt(d.total)} 项`;
+    if (!items.length) {
+      state.deSelected = null;
+      $('#de-detail').innerHTML = '<div class="empty">当前筛选下没有可查看的记录</div>';
+      $('#de-tblwrap').innerHTML = '<div class="empty">无匹配记录</div>'; $('#de-pager').innerHTML = ''; return; }
+    const selectFirst = !items.some(item => item.code === state.deSelected);
+    if (selectFirst) state.deSelected = items[0].code;
+    $('#de-tblwrap').innerHTML = `<table><thead><tr>
+      <th>数据元 / 标准编号</th><th>推荐字段</th><th>主题域</th><th>适用范围</th><th class="num">落标</th>
+    </tr></thead><tbody>`
+      + items.map(e => `<tr class="clickable ${state.deSelected === e.code ? 'sel' : ''}" data-c="${esc(e.code)}">
+        <td><button class="record-name" type="button">${esc(e.name)}</button><div class="record-code">${esc(e.code)}</div></td>
+        <td class="mono" style="font-size:11.5px;color:var(--faint)">${esc(e.pref_col || '—')}</td>
+        <td style="color:var(--sub);white-space:nowrap">${esc(e.domain)}</td>
+
+        <td style="color:var(--sub);white-space:nowrap">${esc(e.scope)}</td>
+        <td class="num" style="color:var(--sub)">${(e.dw_cnt || 0) + (e.jg_cnt || 0)}</td>
+      </tr>`).join('') + '</tbody></table>';
+    document.querySelectorAll('#de-tblwrap tbody tr').forEach(tr => tr.onclick = () => {
+      document.querySelectorAll('#de-tblwrap tbody tr.sel').forEach(x => x.classList.remove('sel'));
+      tr.classList.add('sel'); loadElementDetail(tr.dataset.c);
+    });
+    const pages = Math.max(1, Math.ceil(d.total / d.page_size));
+    $('#de-pager').innerHTML = pages > 1
+      ? `<button class="btn ghost sm" id="dp-prev" ${page <= 1 ? 'disabled' : ''}>上一页</button> 第 <b>${page}</b> / ${pages} 页 <button class="btn ghost sm" id="dp-next" ${page >= pages ? 'disabled' : ''}>下一页</button>`
+      : `<span>共 ${fmtInt(d.total)} 项</span>`;
+    if (pages > 1) { $('#dp-prev').onclick = () => loadElements(page - 1); $('#dp-next').onclick = () => loadElements(page + 1); }
+    if (selectFirst) loadElementDetail(items[0].code);
+  } catch (e) {
+    if (request !== deListRequest) return;
+    $('#de-tblwrap').innerHTML = `<div class="empty" style="color:var(--red)">${esc(e.message)}</div>`;
+  }
+}
+
+async function loadElementDetail(code) {
+  state.deSelected = code;
+  $('#de-detail').innerHTML = '<div class="loading-box"><div class="spinner"></div>加载中…</div>';
+  try {
+    const d = await apiGet('standards/element/' + encodeURIComponent(code));
+    if (state.deSelected !== code) return;
+    const e = d.element, fms = d.field_mappings || [], css = d.code_sets || [], qrs = d.quality_rules || [];
+    const defText = cleanDef(e.definition);
+    $('#de-detail').innerHTML = `
+      <div class="d-top">
+        <div style="min-width:0">
+          <div class="d-title">${esc(e.name)}</div>
+          <div class="d-sub"><span>${esc(e.code)}</span><span>·</span><span>${esc(e.domain)}</span><span>·</span><span>${esc(e.scope)}</span></div>
+        </div>
+        <div style="display:flex;gap:6px;flex-shrink:0">
+          <button type="button" class="btn ghost sm" id="btn-edit-de">编辑</button>
+          <button type="button" class="btn ghost sm" id="btn-del-de" style="color:var(--faint)">删除</button>
+        </div>
+      </div>
+      ${defText ? `<div class="d-def">${esc(defText)}</div>` : ''}
+      <div class="kv-list">
+        <div class="kv-item"><div class="k">逻辑类型</div><div class="v">${esc(e.logic_type || '—')}</div></div>
+        <div class="kv-item"><div class="k">数据类型</div><div class="v mono">${esc(cleanType(e.tech_spec))}</div></div>
+        <div class="kv-item"><div class="k">推荐字段</div><div class="v mono">${esc(e.pref_col || '—')}</div></div>
+        <div class="kv-item"><div class="k">计量单位</div><div class="v">${esc(e.unit || '—')}</div></div>
+        <div class="kv-item"><div class="k">中台落标</div><div class="v mono">${e.dw_cnt || 0}</div></div>
+        <div class="kv-item"><div class="k">监管落标</div><div class="v mono">${e.jg_cnt || 0}</div></div>
+      </div>
+      ${css.length ? `<div><div class="sec-hd"><span>关联代码集</span></div><div class="chip-row">`
+        + css.map(c => `<button type="button" class="btn ghost sm" data-jump-cs="${esc(c.no)}">${esc(c.no)} · ${esc(c.name)} (${c.unique_cnt})</button>`).join('') + `</div></div>` : ''}
+      ${qrs.length ? `<div><div class="sec-hd"><span>绑定质量规则</span></div><div class="chip-row">`
+        + qrs.map(q => `<span class="tag" title="${esc(q.method)}">${esc(q.id)} ${esc(q.name)}</span>`).join('') + `</div></div>` : ''}
+      <div>
+        <div class="sec-hd"><span>落标物理字段</span><span style="font-weight:400">${fms.length} 处</span></div>
+        <div class="sub-tbl">${fms.length ? `<table><thead><tr><th>数据域</th><th>表.字段</th><th>类型</th></tr></thead><tbody>`
+          + fms.map(f => `<tr>
+            <td style="color:var(--faint);white-space:nowrap">${esc(f.side)}</td>
+            <td><a class="link-sm mono" href="catalog.html#table=${encodeURIComponent(f.schema + '.' + f.table.toLowerCase())}">${esc(f.table)}.${esc(f.column)}</a><div style="font-size:11px;color:var(--faint)">${esc(f.table_cn || '')}</div></td>
+            <td class="mono" style="font-size:11px;color:var(--faint)">${esc(f.col_type || '')}</td>
+          </tr>`).join('') + '</tbody></table>' : '<div class="empty" style="padding:18px">暂无落标字段</div>'}</div>
+      </div>`;
+    $('#btn-edit-de').onclick = () => openElementModal(e);
+    $('#btn-del-de').onclick = async () => {
+      if (!confirm(`确认删除数据元 ${e.code} (${e.name})？`)) return;
+      await apiDelete('standards/element/' + encodeURIComponent(e.code));
+      state.deSelected = null; loadOverview(); loadElements(state.dePage); toast('已删除', true);
+    };
+    document.querySelectorAll('#de-detail [data-jump-cs]').forEach(b => b.onclick = () => {
+      switchTab('codesets'); $('#cs-kw').value = b.dataset.jumpCs;
+      loadCodeSets(1).then(() => loadCodeSetDetail(b.dataset.jumpCs));
+      Platform.openRecord($('#cs-detail'));
+    });
+  } catch (e) {
+    if (state.deSelected !== code) return;
+    $('#de-detail').innerHTML = `<div class="empty" style="color:var(--red)">${esc(e.message)}</div>`;
+  }
+}
+
+function openElementModal(e = null) {
+  openModal({
+    title: e ? `编辑数据元 · ${e.code}` : '新增数据元',
+    wide: true,
+    bodyHtml: `<div class="form-grid">
+      <div class="form-fld"><label>标准编号 *</label><input id="em-code" value="${esc(e ? e.code : '')}" ${e ? 'readonly style="background:var(--subtle)"' : ''} placeholder="DE-9001"></div>
+      <div class="form-fld"><label>中文名称 *</label><input id="em-name" value="${esc(e ? e.name : '')}"></div>
+      <div class="form-fld"><label>主题域</label><input id="em-dom" value="${esc(e ? e.domain : '公共基础')}"></div>
+      <div class="form-fld"><label>适用范围</label><select id="em-scope">
+        ${['仅中台', '两端共用', '仅监管'].map(s => `<option value="${s}" ${(e && e.scope === s) ? 'selected' : ''}>${s}</option>`).join('')}
+      </select></div>
+      <div class="form-fld"><label>逻辑类型</label><input id="em-lt" value="${esc(e ? e.logic_type : '')}"></div>
+      <div class="form-fld"><label>数据类型</label><input id="em-ts" value="${esc(e ? e.tech_spec : '')}"></div>
+      <div class="form-fld"><label>关联代码集</label><input id="em-cs" value="${esc(e ? e.code_set : '')}"></div>
+      <div class="form-fld"><label>推荐字段名</label><input id="em-col" value="${esc(e ? e.pref_col : '')}"></div>
+      <div class="form-fld"><label>计量单位</label><input id="em-unit" value="${esc(e ? e.unit : '')}"></div>
+      <div class="form-fld"><label>绑定质量规则</label><input id="em-qr" value="${esc(e ? e.rule_ids : '')}"></div>
+      <div class="form-fld full"><label>业务定义</label><textarea id="em-def" style="min-height:66px;font-family:inherit">${esc(e ? e.definition : '')}</textarea></div>
+    </div>`,
+    onSubmit: async m => {
+      const saved = await apiPost('standards/elements', {
+        code: m.querySelector('#em-code').value, name: m.querySelector('#em-name').value,
+        domain: m.querySelector('#em-dom').value, scope: m.querySelector('#em-scope').value,
+        logic_type: m.querySelector('#em-lt').value, tech_spec: m.querySelector('#em-ts').value,
+        code_set: m.querySelector('#em-cs').value, pref_col: m.querySelector('#em-col').value,
+        unit: m.querySelector('#em-unit').value, rule_ids: m.querySelector('#em-qr').value,
+        definition: m.querySelector('#em-def').value, issue: e ? (e.issue || '') : '',
+      });
+      await loadOverview(); await loadElements(state.dePage);
+      loadElementDetail(saved.element.code);
+      toast('已保存', true);
+    },
+  });
+}
+
+/* ══════ 2. 代码集与码值 ══════ */
+let csListRequest = 0;
+async function loadCodeSets(page = 1) {
+  const request = ++csListRequest;
+  state.csPage = page;
+  const p = new URLSearchParams({
+    prefix: $('#cs-pref').value, registered_only: $('#cs-reg').checked ? '1' : '0',
+    kw: $('#cs-kw').value.trim(), page: String(page), page_size: '40',
+  });
+  $('#cs-tblwrap').innerHTML = '<div class="loading-box"><div class="spinner"></div>加载中…</div>';
+  try {
+    const d = await apiGet('standards/codesets?' + p);
+    if (request !== csListRequest) return;
+    const items = d.items || [];
+    $('#cs-cnt').textContent = `${fmtInt(d.total)} 套`;
+    if (!items.length) {
+      state.csSelected = null;
+      $('#cs-detail').innerHTML = '<div class="empty">当前筛选下没有可查看的记录</div>';
+      $('#cs-tblwrap').innerHTML = '<div class="empty">无匹配代码集</div>'; $('#cs-pager').innerHTML = ''; return; }
+    const selectFirst = !items.some(item => item.no === state.csSelected);
+    if (selectFirst) state.csSelected = items[0].no;
+    $('#cs-tblwrap').innerHTML = `<table><thead><tr>
+      <th>代码集 / 编号</th><th>体系</th><th class="num">码值数</th><th class="num">引用</th><th>常用码值</th>
+    </tr></thead><tbody>`
+      + items.map(c => `<tr class="clickable ${state.csSelected === c.no ? 'sel' : ''}" data-no="${esc(c.no)}">
+        <td><button class="record-name" type="button">${esc(c.name)}</button><div class="record-code">${esc(c.no)}</div></td>
+        <td style="color:var(--sub)">${c.no.startsWith('JG') ? '监管' : '中台'}</td>
+        <td class="num">${fmtInt(c.unique_cnt)}</td>
+        <td class="num" style="color:var(--sub)">${(c.dw_ref_cnt || 0) + (c.jg_ref_cnt || 0)}</td>
+        <td style="max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px;color:var(--faint)" title="${esc(c.sample)}">${esc(c.sample || '—')}</td>
+      </tr>`).join('') + '</tbody></table>';
+    document.querySelectorAll('#cs-tblwrap tbody tr').forEach(tr => tr.onclick = () => {
+      document.querySelectorAll('#cs-tblwrap tbody tr.sel').forEach(x => x.classList.remove('sel'));
+      tr.classList.add('sel'); loadCodeSetDetail(tr.dataset.no);
+    });
+    const pages = Math.max(1, Math.ceil(d.total / d.page_size));
+    $('#cs-pager').innerHTML = pages > 1
+      ? `<button class="btn ghost sm" id="cp-prev" ${page <= 1 ? 'disabled' : ''}>上一页</button> 第 <b>${page}</b> / ${pages} 页 <button class="btn ghost sm" id="cp-next" ${page >= pages ? 'disabled' : ''}>下一页</button>`
+      : `<span>共 ${fmtInt(d.total)} 套</span>`;
+    if (pages > 1) { $('#cp-prev').onclick = () => loadCodeSets(page - 1); $('#cp-next').onclick = () => loadCodeSets(page + 1); }
+    if (selectFirst) loadCodeSetDetail(items[0].no);
+  } catch (e) {
+    if (request !== csListRequest) return;
+    $('#cs-tblwrap').innerHTML = `<div class="empty" style="color:var(--red)">${esc(e.message)}</div>`;
+  }
+}
+
+async function loadCodeSetDetail(no, valKw = '') {
+  state.csSelected = no;
+  $('#cs-detail').innerHTML = '<div class="loading-box"><div class="spinner"></div>加载中…</div>';
+  try {
+    const d = await apiGet(`standards/codeset/${encodeURIComponent(no)}?val_kw=${encodeURIComponent(valKw)}`);
+    if (state.csSelected !== no) return;
+    const cs = d.code_set, vals = d.values || [], o2d = d.live_ods2dw || [], o2dSum = d.ods2dw_summary || [], refs = d.ref_fields || [];
+    $('#cs-detail').innerHTML = `
+      <div class="d-top">
+        <div style="min-width:0">
+          <div class="d-title">${esc(cs.name)}</div>
+          <div class="d-sub"><span>${esc(cs.no)}</span>${cs.prod_registered ? '<span>·</span><span>正式标准</span>' : ''}${d.live_std_cnt != null ? `<span>·</span><span>在线 ${d.live_std_cnt} 码</span>` : ''}</div>
+        </div>
+        <button type="button" class="btn ghost sm" id="btn-edit-cs">编辑</button>
+      </div>
+      ${cs.busi_def ? `<div class="d-def">${esc(cs.busi_def)}</div>` : ''}
+      <div>
+        <div class="sec-hd">
+          <span>码值列表 (${fmtInt(d.total_values)})</span>
+          <div style="display:flex;gap:6px">
+            <input id="val-kw" value="${esc(valKw)}" placeholder="筛选码值" style="height:26px;padding:0 8px;border:1px solid var(--line);border-radius:5px;font-size:11.5px;width:130px;outline:none;background:var(--card)">
+            <button type="button" class="btn ghost sm" id="btn-add-cv">新增</button>
+          </div>
+        </div>
+        <div class="sub-tbl"><table><thead><tr><th>码值</th><th>中文名称</th><th>来源</th><th style="width:36px"></th></tr></thead><tbody>`
+          + (vals.length ? vals.map(v => `<tr>
+            <td class="mono" style="font-weight:500">${esc(v.code)}</td>
+            <td>${esc(v.label)}</td>
+            <td style="color:var(--faint)">${esc(v.source)}</td>
+            <td><button type="button" class="link-sm" data-del-cv="${esc(v.code)}" data-src="${esc(v.source)}" style="color:var(--faint);font-size:11px">删</button></td>
+          </tr>`).join('') : '<tr><td colspan="4" class="empty" style="padding:18px">无匹配码值</td></tr>')
+        + `</tbody></table></div>
+      </div>
+      ${(o2d.length || o2dSum.length) ? `<div>
+        <div class="sec-hd"><span>源系统映射 (ODS → DWD)</span></div>
+        <div class="sub-tbl" style="max-height:190px">${o2d.length
+          ? `<table><thead><tr><th>源表.字段</th><th>源码</th><th>标准码</th></tr></thead><tbody>`
+            + o2d.map(x => `<tr><td class="mono" style="font-size:11px">${esc(x.ods_table)}.${esc(x.ods_col)}</td><td>${esc(x.ods_code)} ${esc(x.ods_comment)}</td><td><b>${esc(x.dwd_code)}</b> ${esc(x.dwd_comment)}</td></tr>`).join('') + '</tbody></table>'
+          : `<table><thead><tr><th>系统</th><th>源表</th><th>源列</th><th class="num">码数</th></tr></thead><tbody>`
+            + o2dSum.map(x => `<tr><td>${esc(x.ods_sys)}</td><td class="mono" style="font-size:11px">${esc(x.ods_table)}</td><td class="mono" style="font-size:11px">${esc(x.ods_col)}</td><td class="num">${x.code_cnt}</td></tr>`).join('') + '</tbody></table>'
+        }</div>
+      </div>` : ''}
+      ${refs.length ? `<div><div class="sec-hd"><span>引用字段 (${refs.length})</span></div>
+        <div class="chip-row">`
+        + refs.slice(0, 20).map(f => `<a class="tag" style="text-decoration:none;font-family:var(--mono)" href="catalog.html#table=${encodeURIComponent(f.schema + '.' + f.table.toLowerCase())}">${esc(f.table)}.${esc(f.column)}</a>`).join('')
+        + `</div></div>` : ''}`;
+
+    const vkw = $('#val-kw');
+    if (vkw) vkw.onkeydown = e => { if (e.key === 'Enter') loadCodeSetDetail(no, vkw.value.trim()); };
+    $('#btn-edit-cs').onclick = () => openCodeSetModal(cs);
+    $('#btn-add-cv').onclick = () => openModal({
+      title: `新增码值 · ${cs.no} ${cs.name}`,
+      bodyHtml: `<div class="form-grid">
+        <div class="form-fld"><label>码值 *</label><input id="cv-code" placeholder="01"></div>
+        <div class="form-fld"><label>中文名称 *</label><input id="cv-lbl" placeholder="正常"></div>
+        <div class="form-fld"><label>来源</label><select id="cv-src"><option value="中台">中台</option><option value="监管">监管</option></select></div>
+      </div>`,
+      onSubmit: async m => {
+        await apiPost(`standards/codeset/${encodeURIComponent(cs.no)}/values`, {
+          code: m.querySelector('#cv-code').value, label: m.querySelector('#cv-lbl').value, source: m.querySelector('#cv-src').value,
+        });
+        loadCodeSetDetail(cs.no, valKw); loadCodeSets(state.csPage); loadOverview(); toast('已保存', true);
+      },
+    });
+    document.querySelectorAll('#cs-detail [data-del-cv]').forEach(b => b.onclick = async () => {
+      if (!confirm(`确认删除码值 ${b.dataset.delCv}？`)) return;
+      await apiDelete(`standards/codeset/${encodeURIComponent(cs.no)}/values?code=${encodeURIComponent(b.dataset.delCv)}&source=${encodeURIComponent(b.dataset.src)}`);
+      loadCodeSetDetail(cs.no, valKw); loadCodeSets(state.csPage); loadOverview(); toast('已删除', true);
+    });
+  } catch (e) {
+    if (state.csSelected !== no) return;
+    $('#cs-detail').innerHTML = `<div class="empty" style="color:var(--red)">${esc(e.message)}</div>`;
+  }
+}
+
+function openCodeSetModal(cs = null) {
+  openModal({
+    title: cs ? `编辑代码集 · ${cs.no}` : '新增代码集',
+    bodyHtml: `<div class="form-grid">
+      <div class="form-fld"><label>代码集编号 *</label><input id="csm-no" value="${esc(cs ? cs.no : '')}" ${cs ? 'readonly style="background:var(--subtle)"' : ''} placeholder="DM9001"></div>
+      <div class="form-fld"><label>名称 *</label><input id="csm-nm" value="${esc(cs ? cs.name : '')}"></div>
+      <div class="form-fld full"><label><input type="checkbox" id="csm-reg" ${cs && cs.prod_registered ? 'checked' : ''}> 标记为正式标准</label></div>
+      <div class="form-fld full"><label>业务定义</label><textarea id="csm-def" style="min-height:70px;font-family:inherit">${esc(cs ? cs.busi_def : '')}</textarea></div>
+    </div>`,
+    onSubmit: async m => {
+      const saved = await apiPost('standards/codesets', {
+        no: m.querySelector('#csm-no').value, name: m.querySelector('#csm-nm').value,
+        basis: cs ? (cs.basis || '') : '', status: cs ? (cs.status || '已发布') : '已发布',
+        prod_registered: m.querySelector('#csm-reg').checked, busi_def: m.querySelector('#csm-def').value,
+      });
+      await loadOverview(); switchTab('codesets'); await loadCodeSets(1);
+      loadCodeSetDetail(saved.code_set.no); toast('已保存', true);
+    },
+  });
+}
+
+/* ══════ 3. 字段落标 ══════ */
+async function loadMappings(page = 1) {
+  state.fmPage = page;
+  const p = new URLSearchParams({ side: $('#fm-side').value, kw: $('#fm-kw').value.trim(), page: String(page), page_size: '50' });
+  $('#fm-tblwrap').innerHTML = '<div class="loading-box"><div class="spinner"></div>加载中…</div>';
+  try {
+    const d = await apiGet('standards/mappings?' + p);
+    const items = d.items || [];
+    $('#fm-cnt').textContent = `${fmtInt(d.total)} 条`;
+    $('#fm-tblwrap').innerHTML = `<table><thead><tr>
+      <th>数据域</th><th>物理表</th><th>物理字段</th><th>中文名</th><th>类型</th><th>数据元</th><th>代码集</th>
+    </tr></thead><tbody>`
+      + items.map(f => `<tr>
+        <td style="color:var(--faint)">${esc(f.side)}</td>
+        <td><a class="link-sm mono" href="catalog.html#table=${encodeURIComponent(f.schema + '.' + f.table.toLowerCase())}">${esc(f.table)}</a></td>
+        <td class="mono" style="font-weight:500">${esc(f.column)}</td>
+        <td style="color:var(--sub)">${esc(f.col_cn || '—')}</td>
+        <td class="mono" style="font-size:11.5px;color:var(--faint)">${esc(f.col_type || '—')}</td>
+        <td>${f.de_code ? `<a class="link-sm" href="standards.html#element=${encodeURIComponent(f.de_code)}"><span class="mono">${esc(f.de_code)}</span> · ${esc(f.de_name)}</a>` : '<span class="void">—</span>'}</td>
+        <td class="mono" style="font-size:11.5px">${f.code_set ? `<a class="link-sm" href="standards.html#codeset=${encodeURIComponent(f.code_set)}">${esc(f.code_set)}</a>` : '<span class="void">—</span>'}</td>
+      </tr>`).join('') + '</tbody></table>';
+    const pages = Math.max(1, Math.ceil(d.total / d.page_size));
+    $('#fm-pager').innerHTML = pages > 1
+      ? `<button class="btn ghost sm" id="fp-prev" ${page <= 1 ? 'disabled' : ''}>上一页</button> 第 <b>${page}</b> / ${pages} 页 <button class="btn ghost sm" id="fp-next" ${page >= pages ? 'disabled' : ''}>下一页</button>`
+      : `<span>共 ${fmtInt(d.total)} 条</span>`;
+    if (pages > 1) { $('#fp-prev').onclick = () => loadMappings(page - 1); $('#fp-next').onclick = () => loadMappings(page + 1); }
+  } catch (e) {
+    $('#fm-tblwrap').innerHTML = `<div class="empty" style="color:var(--red)">${esc(e.message)}</div>`;
+  }
+}
+
+/* ══════ 4 & 5. 跨端映射与质量规则 ══════ */
+async function loadExtras() {
+  try {
+    const kw = ($('#cal-kw').value || '').trim();
+    const d = await apiGet('standards/extras?kw=' + encodeURIComponent(kw));
+    state.extras = d;
+
+    const cm = d.cross_code_maps || [];
+    $('#cross-cnt').textContent = `${cm.length} 条`;
+    $('#cross-wrap').innerHTML = `<table><thead><tr><th>中台代码集</th><th>中台码</th><th>释义</th><th>监管代码集</th><th>监管码</th><th>释义</th><th>映射结果</th></tr></thead><tbody>`
+      + cm.map(x => `<tr>
+        <td class="mono">${esc(x.dw_set)} <span style="color:var(--faint)">${esc(x.dw_set_name)}</span></td>
+        <td class="mono" style="font-weight:500">${esc(x.dw_code)}</td><td>${esc(x.dw_label)}</td>
+        <td class="mono">${esc(x.jg_set)} <span style="color:var(--faint)">${esc(x.jg_set_name)}</span></td>
+        <td class="mono" style="font-weight:500">${esc(x.jg_code)}</td><td>${esc(x.jg_label)}</td>
+        <td><span class="st ${x.result === '同码同义' ? 'ok' : 'warn'}">${esc(x.result)}</span></td>
+      </tr>`).join('') + '</tbody></table>';
+
+    const vcrList = (d.verified_code_rules || []).filter(r => r.jg_field !== '通用' && !String(r.rule || '').includes('.tsv'));
+    $('#vcr-wrap').innerHTML = `<table><thead><tr><th>监管字段</th><th>标准域</th><th>中台源列</th><th>转换规则</th><th>状态</th></tr></thead><tbody>`
+      + vcrList.map(r => `<tr>
+        <td class="mono" style="font-weight:500">${esc(r.jg_field)}</td>
+        <td>${esc(r.domain)}</td>
+        <td class="mono" style="font-size:11.5px;color:var(--faint)">${esc(r.dw_col)}</td>
+        <td style="color:var(--sub)">${esc(r.rule)}</td>
+        <td>${statusDot(r.status)}</td>
+      </tr>`).join('') + '</tbody></table>';
+
+    const cals = d.caliber_notes || [];
+    $('#cal-cnt').textContent = `${cals.length} 项`;
+    $('#cal-wrap').innerHTML = cals.length ? `<table><thead><tr><th>主题</th><th>规范名称</th><th>关联代码集</th><th>标准处理规范</th><th style="width:76px"></th></tr></thead><tbody>`
+      + cals.map(c => `<tr>
+        <td style="color:var(--faint)">${esc(c.domain)}</td>
+        <td style="font-weight:500">${esc(c.topic)}</td>
+        <td class="mono" style="font-size:11.5px;color:var(--sub)">${esc(c.code_sets || '—')}</td>
+        <td style="color:var(--sub)">${esc(c.handling)}</td>
+        <td style="white-space:nowrap">
+          <button type="button" class="link-sm" data-ecal="${c.id}" style="color:var(--sub)">编辑</button>
+          <button type="button" class="link-sm" data-dcal="${c.id}" style="color:var(--faint);margin-left:8px">删</button>
+        </td>
+      </tr>`).join('') + '</tbody></table>' : '<div class="empty">无匹配记录</div>';
+
+    document.querySelectorAll('[data-ecal]').forEach(b => b.onclick = () => {
+      const item = cals.find(x => String(x.id) === b.dataset.ecal);
+      if (item) openCaliberModal(item);
+    });
+    document.querySelectorAll('[data-dcal]').forEach(b => b.onclick = async () => {
+      if (!confirm('确认删除该规范？')) return;
+      await apiDelete('standards/caliber/' + b.dataset.dcal);
+      loadExtras(); loadOverview(); toast('已删除', true);
+    });
+
+    const qrs = d.quality_rules || [];
+    $('#qr-cnt').textContent = `${qrs.length} 条`;
+    $('#qr-wrap').innerHTML = `<table><thead><tr><th>规则编号</th><th>规则名称</th><th>触发条件</th><th>校验方式</th><th class="num">关联数据元</th></tr></thead><tbody>`
+      + qrs.map(q => `<tr>
+        <td class="mono" style="font-weight:500">${esc(q.id)}</td>
+        <td style="font-weight:500">${esc(q.name)}</td>
+        <td style="color:var(--sub)">${esc(q.condition)}</td>
+        <td style="color:var(--sub)">${esc(q.method)}</td>
+        <td class="num">${fmtInt(q.bound_count)}</td>
+      </tr>`).join('') + '</tbody></table>';
+  } catch (e) {
+    toast('加载失败：' + e.message);
+  }
+}
+
+function openCaliberModal(c = null) {
+  openModal({
+    title: c ? '编辑口径规范' : '新增口径规范',
+    wide: true,
+    bodyHtml: `<div class="form-grid">
+      <div class="form-fld"><label>主题域</label><input id="cm-dom" value="${esc(c ? c.domain : '信贷业务')}"></div>
+      <div class="form-fld"><label>规范名称 *</label><input id="cm-top" value="${esc(c ? c.topic : '')}"></div>
+      <div class="form-fld"><label>中台字段</label><input id="cm-dw" value="${esc(c ? c.dw_fields : '')}"></div>
+      <div class="form-fld"><label>监管字段</label><input id="cm-jg" value="${esc(c ? c.jg_fields : '')}"></div>
+      <div class="form-fld full"><label>关联代码集</label><input id="cm-cs" value="${esc(c ? c.code_sets : '')}"></div>
+      <div class="form-fld full"><label>处理规范 *</label><textarea id="cm-hd" style="min-height:70px;font-family:inherit">${esc(c ? c.handling : '')}</textarea></div>
+    </div>`,
+    onSubmit: async m => {
+      await apiPost('standards/caliber', {
+        id: c ? c.id : null, domain: m.querySelector('#cm-dom').value, topic: m.querySelector('#cm-top').value,
+        dw_fields: m.querySelector('#cm-dw').value, jg_fields: m.querySelector('#cm-jg').value,
+        code_sets: m.querySelector('#cm-cs').value, evidence: c ? (c.evidence || '') : '',
+        handling: m.querySelector('#cm-hd').value,
+      });
+      loadExtras(); loadOverview(); toast('已保存', true);
+    },
+  });
+}
+
+async function runStdSync() {
+  const btn = $('#btn-sync-std');
+  btn.disabled = true; btn.textContent = '同步中…';
+  try {
+    const res = await apiPost('governance/sync', { scope: 'standards' });
+    const sr = (res.results && res.results.standards) || {};
+    toast(`同步完成：码值 ${sr.live_std_codes || 0} 条、落标 ${sr.live_dwd_mappings || 0} 条`, true);
+    await loadOverview();
+    if (state.tab === 'elements') loadElements(state.dePage);
+    if (state.tab === 'codesets') loadCodeSets(state.csPage);
+    if (state.tab === 'mappings') loadMappings(state.fmPage);
+  } catch (e) {
+    toast('同步失败：' + e.message);
+  } finally {
+    btn.disabled = false; btn.textContent = '同步标准';
+  }
+}
+
+function init() {
+  $('#main-tabs').onclick = e => { const b = e.target.closest('button[data-tab]'); if (b) switchTab(b.dataset.tab); };
+  $('#btn-sync-std').onclick = runStdSync;
+  $('#btn-new-de').onclick = () => openElementModal(null);
+  $('#btn-new-cs').onclick = () => openCodeSetModal(null);
+  $('#btn-new-cal').onclick = () => openCaliberModal(null);
+
+  let t1 = null, t2 = null, t3 = null, t4 = null;
+  $('#de-dom').onchange = () => loadElements(1);
+  $('#de-scope').onchange = () => loadElements(1);
+  $('#de-kw').addEventListener('input', () => { clearTimeout(t1); t1 = setTimeout(() => loadElements(1), 220); });
+  $('#cs-pref').onchange = () => loadCodeSets(1);
+  $('#cs-reg').onchange = () => loadCodeSets(1);
+  $('#cs-kw').addEventListener('input', () => { clearTimeout(t2); t2 = setTimeout(() => loadCodeSets(1), 220); });
+  $('#fm-side').onchange = () => loadMappings(1);
+  $('#fm-kw').addEventListener('input', () => { clearTimeout(t3); t3 = setTimeout(() => loadMappings(1), 220); });
+  $('#cal-kw').addEventListener('input', () => { clearTimeout(t4); t4 = setTimeout(loadExtras, 220); });
+
+  Platform.loadAlertBadge();
+  loadOverview(true);
+}
+init();
+</script>
+</body>
+</html>

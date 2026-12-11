@@ -1,0 +1,773 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>质量预警 · 数据资产管理与应用平台</title>
+<link rel="icon" href="brand.svg" type="image/svg+xml">
+<link rel="stylesheet" href="platform.css?v=2.7.1">
+<script src="echarts.min.js"></script>
+<script src="platform.js?v=2.7.1"></script>
+<style>
+.sl-dot{display:inline-block;width:6px;height:6px;border-radius:50%;flex-shrink:0}
+.scan-notice{margin:0;padding:10px 14px;color:var(--amber);border:1px solid var(--amber-bd);border-radius:var(--radius);background:var(--amber-bg);font-size:12px}
+.scan-notice[hidden]{display:none}
+.scan-notice summary{cursor:pointer;font-weight:600;line-height:1.5}
+.scan-notice ul{margin:8px 0 0 15px;padding:0 0 0 12px;color:var(--sub);overflow-wrap:anywhere}
+.scan-notice li+li{margin-top:4px}
+.queue-heading{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.queue-heading h2{font-size:16px;line-height:1.5;letter-spacing:-.025em;font-weight:650}
+.queue-heading .ws-cnt{font:11px/1.5 var(--mono);color:var(--muted)}
+.result-empty{padding:clamp(44px,8vh,96px) 20px;text-align:center}
+.result-empty b{display:block;font-size:15px;color:var(--sub);font-weight:600}
+.result-empty p{font-size:12px;margin-top:6px;color:var(--muted)}
+
+
+#kpis .sv{display:block}
+.al-bar{display:flex;gap:14px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:0 18px}
+.al-tabs{margin-left:auto;display:flex;align-items:center;gap:12px;max-width:100%;overflow-x:auto}
+.al-tabs button{font:inherit;font-size:12px;font-weight:550;white-space:nowrap;background:transparent;border:0;border-bottom:2px solid transparent;color:var(--muted);padding:14px 2px 11px;cursor:pointer}
+.al-tabs button.on{color:var(--accent);border-bottom-color:var(--accent)}
+.al-filters{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;padding:9px 18px;border-bottom:1px solid var(--line);background:var(--subtle)}
+.al-filters .search-inp{width:220px}
+.al-clear{color:var(--accent);font:inherit;font-size:12px;border:0;background:transparent;cursor:pointer}
+#detailcard{width:clamp(310px,30vw,450px);min-width:0;max-height:max(490px,calc(100vh - 305px))}
+#detailcard[hidden]{display:none}
+.tbl-scroll{max-height:max(490px,calc(100vh - 305px));overflow:auto;overscroll-behavior:contain}
+.tbl-scroll td,.tbl-scroll th{padding:10px}
+.tbl-scroll th{white-space:nowrap}
+@media(max-width:1220px){
+  #detailcard{width:100%;max-height:none}
+  .tbl-scroll{max-height:430px}
+}
+@media(max-width:680px){
+  .al-bar{display:block;padding:0 12px}
+  .al-bar .queue-heading{padding-top:12px}
+  .al-tabs{gap:14px}
+  .al-tabs button{padding:9px 0}
+  .al-filters{padding:8px 12px}
+  .al-filters .fld:has(#f-kw){flex:1 1 160px}
+  .al-filters .search-inp{width:100%}
+  .tbl-scroll{max-height:350px}
+}
+th.sortable{cursor:pointer;user-select:none}
+th.sortable:hover{color:var(--txt)}
+th .arr{font-size:9px;margin-left:3px;color:var(--txt)}
+.obj-nm{font-weight:500;color:var(--txt);max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.obj-cd{font-size:11.5px;color:var(--faint);font-family:var(--mono);max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
+.brief-cell{max-width:290px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--sub);font-size:12px}
+
+.kv-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:12px 0;border-bottom:1px solid var(--line2)}
+.kv-row .k{font-size:11.5px;color:var(--muted)}
+.kv-row .v{font-size:14px;font-weight:600;color:var(--txt);font-variant-numeric:tabular-nums;margin-top:3px}
+.d-brief{font-size:12.5px;color:var(--sub);line-height:1.6}
+
+.chart-sec{display:flex;flex-direction:column;gap:6px}
+.chartbar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:6px;border-bottom:1px solid var(--line2)}
+.chartbar b{font-size:12.5px;font-weight:600;color:var(--txt)}
+#trendchart{width:100%;height:256px}
+
+.d-dates{display:flex;flex-wrap:wrap;align-items:center;gap:5px;font-size:11.5px;padding-top:4px}
+.d-dates .dl{color:var(--muted);margin-right:2px}
+.d-chip{font-size:11px;font-family:var(--mono);padding:2px 6px;border-radius:4px;background:var(--subtle);color:var(--sub)}
+
+.row-select{display:block;text-align:left;padding:0;background:transparent;border:0;color:var(--txt);font:inherit;font-weight:600;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row-select:is(:hover,:focus-visible){color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+.sort-key{padding:0;background:transparent;border:0;color:inherit;font:inherit;cursor:pointer}
+.back-to-list{display:none}
+@media(max-width:1220px){
+  .back-to-list{display:inline-flex;align-self:flex-start;align-items:center;color:var(--accent);font-size:12px;font-weight:600;cursor:pointer;border:0;background:transparent;padding:4px 0}
+  #detailcard{scroll-margin-top:12px}
+}
+</style>
+</head>
+<body>
+<aside class="app-rail" id="app-rail" aria-label="平台导航">
+  <nav aria-label="主导航">
+    <div class="nav-group" role="group" aria-label="数据分析">
+      <a class="navtab" href="index.html"><span class="nav-label">指标查询</span></a>
+      <a class="navtab" href="metrics.html"><span class="nav-label">指标信息</span></a>
+      <a class="navtab" href="explore.html"><span class="nav-label">明细分析</span></a>
+    </div>
+    <div class="nav-group" role="group" aria-label="资产治理">
+      <a class="navtab" href="catalog.html"><span class="nav-label">资产目录</span></a>
+      <a class="navtab" href="mdm.html"><span class="nav-label">主数据</span></a>
+      <a class="navtab" href="standards.html"><span class="nav-label">数据标准</span></a>
+      <a class="navtab" href="ontology.html"><span class="nav-label">本体图谱</span></a>
+      <a class="navtab" href="lineage.html"><span class="nav-label">元数据与血缘</span></a>
+    </div>
+    <div class="nav-group" role="group" aria-label="质量管控">
+      <a class="navtab" href="alerts.html" aria-current="page"><span class="nav-label">质量预警</span></a>
+      <a class="navtab" href="reconcile.html"><span class="nav-label">业财对账</span><span class="navbadge" id="recon-badge" style="display:none"></span></a>
+    </div>
+  </nav>
+</aside>
+<div class="rail-scrim" hidden></div>
+<header class="work-heading">
+  <div class="work-title"><div class="work-group">质量管控</div><h1>质量预警</h1></div>
+  <div class="heading-actions">
+      <span class="sync-meta" id="scanmeta"></span>
+      <button type="button" class="btn ghost sm" id="btn-export">导出 CSV</button>
+      <button type="button" class="btn sm" id="btn-rescan">重新扫描</button>
+  </div>
+</header>
+
+<div class="page">
+  <section class="stat-strip">
+    <div class="stat-items" id="kpis">
+      <button type="button" class="stat-item click active" data-kpi="all"><span class="sl">全部预警</span><span class="sv" id="kv-total">—</span></button>
+      <button type="button" class="stat-item click" data-kpi="p0"><span class="sl"><span class="sl-dot" style="background:var(--red)"></span>高危 P0</span><span class="sv" id="kv-p0">—</span></button>
+      <button type="button" class="stat-item click" data-kpi="p1"><span class="sl"><span class="sl-dot" style="background:var(--amber)"></span>警告 P1</span><span class="sv" id="kv-p1">—</span></button>
+      <button type="button" class="stat-item click" data-kpi="dws"><span class="sl">DWS 指标</span><span class="sv" id="kv-dws">—</span></button>
+      <button type="button" class="stat-item click" data-kpi="dwd"><span class="sl">DWD 明细</span><span class="sv" id="kv-dwd">—</span></button>
+      <button type="button" class="stat-item click" data-kpi="ods"><span class="sl">ODS 贴源</span><span class="sv" id="kv-ods">—</span></button>
+    </div>
+
+  </section>
+
+  <details id="errbanner" class="scan-notice" hidden></details>
+
+  <!-- 一体化工作台：筛选 + 清单 + 右侧趋势 -->
+  <section class="ws-shell">
+    <div class="al-bar">
+      <div class="queue-heading"><h2>预警清单</h2><span class="ws-cnt" id="list-cnt" aria-live="polite"></span></div>
+      <div class="al-tabs" id="layer-seg" role="tablist" aria-label="数据层级">
+        <button type="button" role="tab" data-layer="all" class="on">全部</button>
+        <button type="button" role="tab" data-layer="dws">DWS 指标</button>
+        <button type="button" role="tab" data-layer="dwd">DWD 明细</button>
+        <button type="button" role="tab" data-layer="ods">ODS 贴源</button>
+      </div>
+    </div>
+    <div class="al-filters">
+        <div class="fld" id="fld-domain" style="display:none">
+          <select id="f-domain" aria-label="来源系统">
+            <option value="all">全部来源系统</option>
+          </select>
+        </div>
+        <div class="fld">
+          <select id="f-cat" aria-label="预警类型">
+            <option value="all">全部类型</option>
+            <option value="val_anomaly">数值异动</option>
+            <option value="row_anomaly">行数异动</option>
+            <option value="missing">日期缺失</option>
+            <option value="stale">停更滞后</option>
+            <option value="dirty">脏数据/空值</option>
+            <option value="empty">空表</option>
+          </select>
+        </div>
+        <div class="fld">
+          <select id="f-sev" aria-label="预警级别">
+            <option value="all">全部级别</option>
+            <option value="P0">P0 高危</option>
+            <option value="P1">P1 警告</option>
+            <option value="P2">P2 提示</option>
+          </select>
+        </div>
+        <div class="fld">
+          <select id="f-days" aria-label="监控窗口">
+            <option value="30">近 30 天</option>
+            <option value="60" selected>近 60 天</option>
+            <option value="90">近 90 天</option>
+            <option value="365">近 1 年</option>
+          </select>
+        </div>
+        <div class="fld">
+          <input id="f-kw" class="search-inp" placeholder="搜索指标、表名、编码或日期" aria-label="搜索预警" autocomplete="off">
+        </div>
+        <button type="button" class="al-clear" id="btn-reset">清空筛选</button>
+    </div>
+
+    <div class="ws-body">
+      <div class="ws-main">
+        <div class="tbl-scroll" id="tblwrap">
+          <div class="loading-box"><div class="spinner"></div>正在扫描数据质量…</div>
+        </div>
+      </div>
+      <aside class="ws-side" id="detailcard" aria-label="预警详情" hidden>
+        <div class="empty">请选择左侧预警项</div>
+      </aside>
+    </div>
+  </section>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const { esc, toast, fmtInt, copyText } = Platform;
+
+const state = {
+  data: null,
+  days: 60,
+  layer: 'all',
+  domain: 'all',
+  category: 'all',
+  severity: 'all',
+  kw: '',
+  selectedId: null,
+  chartMode: 'val',
+  expandDates: false,
+  chart: null,
+  sort: null,
+  loading: false,
+};
+
+function fmtNum(v) {
+  if (v === null || v === undefined || v === '') return '—';
+  const n = Number(v);
+  if (!isFinite(n)) return String(v);
+  return n.toLocaleString('zh-CN', { maximumFractionDigits: 2 });
+}
+
+function fmtAxisTrim(x) {
+  let s = Math.abs(x) >= 100 ? x.toFixed(0) : Math.abs(x) >= 10 ? x.toFixed(1) : x.toFixed(2);
+  return s.includes('.') ? s.replace(/0+$/, '').replace(/\.$/, '') : s;
+}
+
+function fmtAxis(v) {
+  if (v === null || v === undefined || !isFinite(v)) return '—';
+  const a = Math.abs(v);
+  if (a >= 1e12) return fmtAxisTrim(v / 1e12) + '万亿';
+  if (a >= 1e8) return fmtAxisTrim(v / 1e8) + '亿';
+  if (a >= 1e4) return fmtAxisTrim(v / 1e4) + '万';
+  return String(v);
+}
+
+function briefDetail(a) {
+  let s = String(a.detail || '').trim();
+  if (!s) return '—';
+  if (a.category === 'missing') {
+    const ds = String(a.date_summary || '').trim();
+    return ds ? `缺 ${ds}` : `近 ${state.days} 天缺失 ${a.anomaly_days} 天`;
+  }
+  s = s.replace(/[；;]\s*涉及.*$/, '');
+  return s;
+}
+
+function sevBadge(sev) {
+  if (sev === 'P0') return '<span class="st err" style="font-weight:600;color:var(--txt)">P0</span>';
+  if (sev === 'P1') return '<span class="st warn" style="font-weight:500">P1</span>';
+  return `<span class="st">${esc(sev)}</span>`;
+}
+
+function sevRank(s) { return s === 'P0' ? 0 : (s === 'P1' ? 1 : 2); }
+
+function filteredAlerts() {
+  const all = (state.data && state.data.alerts) || [];
+  const kw = state.kw.trim().toLowerCase();
+  let list = all.filter(a => {
+    if (state.layer !== 'all' && a.layer !== state.layer) return false;
+    if (state.layer === 'ods' && state.domain !== 'all' && a.domain !== state.domain) return false;
+    if (state.category !== 'all' && a.category !== state.category) return false;
+    if (state.severity !== 'all' && a.severity !== state.severity) return false;
+    if (kw) {
+      const hay = `${a.object_code} ${a.object_name} ${a.domain} ${a.category_label} ${a.date_summary} ${a.detail}`.toLowerCase();
+      if (!hay.includes(kw)) return false;
+    }
+    return true;
+  });
+  if (state.sort) {
+    const { col, dir } = state.sort;
+    list = [...list].sort((a, b) => {
+      if (col === 'severity') return (sevRank(a.severity) - sevRank(b.severity)) * dir;
+      if (col === 'anomaly_days') return ((a.anomaly_days || 0) - (b.anomaly_days || 0)) * dir;
+      if (col === 'latest_dt') return String(a.latest_dt || '').localeCompare(String(b.latest_dt || '')) * dir;
+      return String(a[col] || '').localeCompare(String(b[col] || ''), 'zh') * dir;
+    });
+  }
+  return list;
+}
+
+function syncKpiActive() {
+  document.querySelectorAll('#kpis .stat-item').forEach(el => {
+    const k = el.dataset.kpi;
+    let on = false;
+    if (k === 'all') on = state.layer === 'all' && state.severity === 'all' && state.category === 'all';
+    else if (k === 'p0') on = state.severity === 'P0' && state.layer === 'all';
+    else if (k === 'p1') on = state.severity === 'P1' && state.layer === 'all';
+    else if (k === 'dws') on = state.layer === 'dws' && state.severity === 'all';
+    else if (k === 'dwd') on = state.layer === 'dwd' && state.severity === 'all';
+    else if (k === 'ods') on = state.layer === 'ods' && state.severity === 'all';
+    el.classList.toggle('active', on);
+    el.setAttribute('aria-pressed', String(on));
+  });
+  document.querySelectorAll('#layer-seg button').forEach(b => {
+    const on = b.dataset.layer === state.layer;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', String(on));
+  });
+  $('#btn-reset').hidden = !state.kw && [state.layer, state.domain, state.category, state.severity].every(value => value === 'all');
+  const domBox = $('#fld-domain');
+  if (domBox) {
+    domBox.style.display = state.layer === 'ods' ? '' : 'none';
+    if (state.layer !== 'ods') state.domain = 'all';
+    $('#f-domain').value = state.domain;
+  }
+  $('#f-cat').value = state.category;
+  $('#f-sev').value = state.severity;
+}
+
+function showScanNotice(messages, label) {
+  const notice = $('#errbanner');
+  const errors = [...new Set((messages || []).filter(Boolean))];
+  notice.hidden = !errors.length;
+  notice.open = false;
+  if (errors.length) {
+    notice.innerHTML = `<summary>${esc(label)} · 查看原因</summary><ul>${errors.map(message => `<li>${esc(message)}</li>`).join('')}</ul>`;
+  }
+}
+
+function scanUnavailable() {
+  const data = state.data;
+  return data && data.errors?.length && !data.summary?.dwd_checked && !data.summary?.dws_checked && !data.summary?.ods_checked;
+}
+
+function renderSummary() {
+  if (!state.data) return;
+  const s = state.data.summary || {};
+  $('#kv-total').textContent = fmtInt(s.total ?? 0);
+  $('#kv-p0').textContent = fmtInt(s.p0 ?? 0);
+  $('#kv-p1').textContent = fmtInt(s.p1 ?? 0);
+  $('#kv-dws').textContent = fmtInt(s.dws_alerts ?? 0);
+  $('#kv-dwd').textContent = fmtInt(s.dwd_alerts ?? 0);
+  $('#kv-ods').textContent = fmtInt(s.ods_alerts ?? 0);
+
+  if (scanUnavailable()) {
+    document.querySelectorAll('#kpis .sv').forEach(el => { el.textContent = '—'; });
+  }
+
+  // 填充 ODS 来源系统下拉选项
+  const odsDoms = [...new Set(((state.data.alerts) || []).filter(a => a.layer === 'ods' && a.domain).map(a => a.domain))].sort((a, b) => a.localeCompare(b, 'zh'));
+  const domSel = $('#f-domain');
+  if (domSel) {
+    if (!odsDoms.includes(state.domain)) state.domain = 'all';
+    domSel.innerHTML = '<option value="all">全部来源系统</option>' + odsDoms.map(d => `<option value="${esc(d)}"${d === state.domain ? ' selected' : ''}>${esc(d)}</option>`).join('');
+  }
+
+  const metaEl = $('#scanmeta');
+  const ms = state.data.scan_ms != null ? `${(state.data.scan_ms / 1000).toFixed(1)}s` : '';
+  const sched = state.data.schedule_label || '';
+  const odsPart = s.ods_checked != null ? ` / ${fmtInt(s.ods_checked)} ODS` : '';
+  metaEl.textContent = `基准日 ${state.data.ref_date || '—'} · 已检 ${s.dws_checked ?? 0} 指标 / ${s.dwd_checked ?? 0} DWD${odsPart}`;
+  metaEl.title = `最近扫描：${state.data.generated_at || '—'}${ms ? ' (' + ms + ')' : ''}${sched ? ' · ' + sched + '自动检核' : ''}`;
+
+  showScanNotice(state.data.errors, '质量扫描未完整执行');
+}
+
+function renderTable() {
+  syncKpiActive();
+  if (!state.data) return;
+  const list = filteredAlerts();
+  const total = (state.data && state.data.alerts ? state.data.alerts.length : 0);
+  $('#list-cnt').textContent = list.length === total ? `${total} 条` : `${list.length} / ${total} 条`;
+
+  if (!list.length) {
+    const unavailable = scanUnavailable();
+    if (unavailable) $('#list-cnt').textContent = '待扫描';
+    const heading = unavailable ? '暂无可用的扫描结果' : total ? '未找到匹配的预警' : '当前监控窗口内无异常预警';
+    const hint = unavailable ? '连接数据源后可重新扫描。' : total ? '调整级别、类型或关键词可查看其他预警。' : '';
+    $('#tblwrap').innerHTML = `<table aria-label="预警清单"><thead><tr><th>级别</th><th>层级</th><th>类型</th><th>监控对象</th><th>最新日期</th><th>天数</th><th>异常摘要</th></tr></thead></table><div class="result-empty"><b>${heading}</b>${hint ? `<p>${hint}</p>` : ''}</div>`;
+    renderDetail(null);
+    return;
+  }
+
+  if (!list.some(a => a.id === state.selectedId)) {
+    state.selectedId = list[0].id;
+    state.chartMode = 'val';
+    state.expandDates = false;
+  }
+
+  const thSort = (col, label, cls = '') => {
+    const arr = state.sort && state.sort.col === col ? `<span class="arr">${state.sort.dir > 0 ? '▲' : '▼'}</span>` : '';
+    const direction = state.sort?.col === col ? (state.sort.dir > 0 ? 'ascending' : 'descending') : 'none';
+    return `<th class="${cls} sortable" data-col="${col}" aria-sort="${direction}"><button type="button" class="sort-key">${label}${arr}</button></th>`;
+  };
+
+  const html = `<table><thead><tr>`
+    + thSort('severity', '级别')
+    + thSort('layer', '层级')
+    + thSort('category_label', '类型')
+    + thSort('object_name', '监控对象')
+    + thSort('latest_dt', '最新日期')
+    + thSort('anomaly_days', '天数', 'num')
+    + `<th>异常摘要</th>`
+    + `</tr></thead><tbody>`
+    + list.map(a => {
+      const sel = a.id === state.selectedId ? 'sel' : '';
+      const layerLabel = a.layer === 'dws' ? 'DWS' : (a.layer === 'ods' ? 'ODS' : 'DWD');
+      const brief = briefDetail(a);
+      return `<tr class="clickable ${sel}" data-id="${esc(a.id)}">`
+        + `<td>${sevBadge(a.severity)}</td>`
+        + `<td class="mono" style="font-size:11px;color:var(--faint);font-weight:600">${layerLabel}</td>`
+        + `<td style="color:var(--sub);white-space:nowrap">${esc(a.category_label)}</td>`
+        + `<td><button type="button" class="row-select obj-nm" title="${esc(a.object_name)}">${esc(a.object_name)}</button><div class="obj-cd" title="${esc(a.object_code)}">${esc(a.object_code)}</div></td>`
+        + `<td class="mono" style="font-size:11.5px;color:var(--faint);white-space:nowrap">${esc(a.latest_dt || '—')}</td>`
+        + `<td class="num" style="color:var(--sub)">${a.anomaly_days}</td>`
+        + `<td><div class="brief-cell" title="${esc(a.detail)}">${esc(brief)}</div></td>`
+        + `</tr>`;
+    }).join('')
+    + `</tbody></table>`;
+
+  $('#tblwrap').innerHTML = html;
+
+  document.querySelectorAll('#tblwrap th.sortable').forEach(th => {
+    th.onclick = () => {
+      const col = th.dataset.col;
+      state.sort = (state.sort && state.sort.col === col)
+        ? { col, dir: -state.sort.dir }
+        : { col, dir: col === 'anomaly_days' ? -1 : 1 };
+      renderTable();
+    };
+  });
+
+  document.querySelectorAll('#tblwrap tbody tr').forEach(tr => {
+    tr.onclick = () => {
+      state.selectedId = tr.dataset.id;
+      state.chartMode = 'val';
+      state.expandDates = false;
+      document.querySelectorAll('#tblwrap tbody tr.sel').forEach(x => x.classList.remove('sel'));
+      tr.classList.add('sel');
+      const found = list.find(a => a.id === state.selectedId) || null;
+      renderDetail(found);
+      if (found && window.matchMedia('(max-width:1220px)').matches) {
+        const panel = $('#detailcard');
+        panel.querySelector('.back-to-list')?.focus({ preventScroll: true });
+        panel.scrollIntoView({ block: 'start' });
+      }
+    };
+  });
+
+  const active = list.find(a => a.id === state.selectedId) || list[0];
+  renderDetail(active);
+}
+
+function buildCalendarSeries(alert) {
+  const raw = alert.series || [];
+  if (!raw.length) return { dates: [], vals: [], missingSet: new Set() };
+  const isDws = alert.layer === 'dws';
+  const useCnt = isDws && state.chartMode === 'cnt';
+  const map = new Map();
+  for (const row of raw) {
+    const dt = String(row[0]);
+    const val = isDws ? (useCnt ? row[2] : row[1]) : row[1];
+    map.set(dt, val === null || val === undefined ? null : Number(val));
+  }
+  const missingSet = new Set(alert.category === 'missing' ? (alert.anomaly_dates || []) : []);
+  if (alert.category === 'missing' && raw.length >= 1) {
+    const allPts = raw.map(r => String(r[0])).concat([...missingSet]).filter(s => /^\d{4}-\d{2}-\d{2}$/.test(s)).sort();
+    if (allPts.length >= 2) {
+      const start = new Date(allPts[0] + 'T00:00:00Z');
+      const end = new Date(allPts[allPts.length - 1] + 'T00:00:00Z');
+      const span = Math.round((end - start) / 86400000);
+      if (span > 0 && span <= 400) {
+        const dates = [], vals = [];
+        for (let i = 0; i <= span; i++) {
+          const d = new Date(start.getTime() + i * 86400000).toISOString().slice(0, 10);
+          dates.push(d);
+          vals.push(map.has(d) ? map.get(d) : null);
+        }
+        return { dates, vals, missingSet };
+      }
+    }
+  }
+  const dates = raw.map(r => String(r[0]));
+  const vals = dates.map(d => map.get(d));
+  return { dates, vals, missingSet };
+}
+
+function calcBaseline(dates, vals, anomSet) {
+  const normal = [];
+  for (let i = 0; i < dates.length; i++) {
+    const v = vals[i];
+    if (v !== null && v !== undefined && isFinite(v) && !anomSet.has(dates[i])) normal.push(v);
+  }
+  const pool = normal.length >= 3 ? normal : vals.filter(v => v !== null && v !== undefined && isFinite(v));
+  if (!pool.length) return null;
+  pool.sort((a, b) => a - b);
+  const mid = Math.floor(pool.length / 2);
+  return pool.length % 2 ? pool[mid] : (pool[mid - 1] + pool[mid]) / 2;
+}
+
+function renderDetail(alert) {
+  const box = $('#detailcard');
+  if (state.chart) { state.chart.dispose(); state.chart = null; }
+  box.hidden = !alert;
+  if (!alert) {
+    box.innerHTML = '<div class="empty">请选择左侧预警项</div>';
+    return;
+  }
+
+  const isDws = alert.layer === 'dws';
+  const isOds = alert.layer === 'ods';
+  const tblSchema = isOds ? 'ods' : 'dwd';
+  const layerLabel = isDws ? 'DWS 指标' : (isOds ? 'ODS 贴源' : 'DWD 明细');
+  const jumpHref = isDws
+    ? `index.html#metric_code=${encodeURIComponent(alert.object_code)}`
+      + (alert.jump_start ? `&start_dt=${encodeURIComponent(alert.jump_start)}` : '')
+      + (alert.jump_end ? `&end_dt=${encodeURIComponent(alert.jump_end)}` : '')
+      + `&group=data_dt`
+    : '';
+
+  const adates = alert.anomaly_dates || [];
+  const defaultShow = alert.category === 'missing' ? 10 : 6;
+  const showLim = state.expandDates ? adates.length : defaultShow;
+  const chipLabel = alert.category === 'missing' ? '缺失日期' : '异常日期';
+  const chipsHtml = adates.length
+    ? `<div class="d-dates"><span class="dl">${chipLabel} (${adates.length})：</span>`
+      + adates.slice(0, showLim).map(d => `<span class="d-chip">${esc(d)}</span>`).join('')
+      + (adates.length > defaultShow ? `<button type="button" class="link-sm" id="btn-exp-dt" style="font-size:11.5px;color:var(--sub)">${state.expandDates ? '收起' : '+' + (adates.length - defaultShow) + ' 天'}</button>` : '')
+      + `</div>`
+    : '';
+
+  const toggleHtml = isDws && alert.series && alert.series.length
+    ? `<div class="subtabs" id="cseg">`
+      + `<button type="button" data-cm="val" class="${state.chartMode === 'val' ? 'on' : ''}">指标值</button>`
+      + `<button type="button" data-cm="cnt" class="${state.chartMode === 'cnt' ? 'on' : ''}">明细行数</button>`
+      + `</div>`
+    : '';
+
+  box.innerHTML = `
+    <button type="button" class="back-to-list">‹ 返回预警清单</button>
+    <div class="d-top">
+      <div style="min-width:0">
+        <div class="d-title">${esc(alert.object_name)}</div>
+        <div class="d-sub">
+          <span>${esc(alert.object_code)}</span>
+          <span>·</span><span>${layerLabel}</span>
+          <span>·</span><span>${esc(alert.category_label)}</span>
+          ${alert.domain ? `<span>·</span><span>${esc(alert.domain)}</span>` : ''}
+          ${alert.unit ? `<span>·</span><span>${esc(alert.unit)}</span>` : ''}
+        </div>
+      </div>
+      <div style="flex-shrink:0;padding-top:2px">${sevBadge(alert.severity)}</div>
+    </div>
+
+    <div class="kv-row">
+      <div><div class="k">异常天数</div><div class="v">${alert.anomaly_days}</div></div>
+      <div><div class="k">最新数据日</div><div class="v mono">${esc(alert.latest_dt || '—')}</div></div>
+      <div><div class="k">监控窗口</div><div class="v">近 ${state.days} 天</div></div>
+    </div>
+
+    <div class="d-brief">${esc(alert.detail || briefDetail(alert))}</div>
+
+    <div class="chart-sec">
+      <div class="chartbar">
+        <b>${isDws ? (state.chartMode === 'cnt' ? '日级明细行数趋势' : '日级指标趋势') : '日级批次行数趋势'}</b>
+        ${toggleHtml}
+      </div>
+      <div id="trendchart"></div>
+    </div>
+
+    ${chipsHtml}
+
+    <div class="sd-foot">
+      ${isDws ? `<a class="sd-link pri" href="${jumpHref}" target="_blank" rel="noopener">指标下钻 →</a>` : `<a class="sd-link pri" href="explore.html#schema=${tblSchema}&table=${encodeURIComponent(alert.object_code)}" target="_blank" rel="noopener">明细核查 →</a>`}
+      <a class="sd-link" href="lineage.html#node=${encodeURIComponent((isDws ? 'metric.' : tblSchema + '.') + alert.object_code)}" target="_blank" rel="noopener">血缘溯源</a>
+      ${!isDws ? `<a class="sd-link" href="catalog.html#table=${encodeURIComponent(tblSchema + '.' + alert.object_code.toLowerCase())}" target="_blank" rel="noopener">表详情</a>` : ''}
+      <button type="button" class="sd-link" id="btn-copy-diag" style="margin-left:auto">复制摘要</button>
+    </div>
+  `;
+
+  box.querySelector('.back-to-list').onclick = () => {
+    const selected = document.querySelector('#tblwrap tr.sel .row-select');
+    if (selected) {
+      selected.focus({ preventScroll: true });
+      selected.scrollIntoView({ block: 'center' });
+    }
+  };
+  const cseg = $('#cseg');
+  if (cseg) {
+    cseg.onclick = e => {
+      const b = e.target.closest('button[data-cm]'); if (!b) return;
+      state.chartMode = b.dataset.cm;
+      renderDetail(alert);
+    };
+  }
+  const expBtn = $('#btn-exp-dt');
+  if (expBtn) expBtn.onclick = () => { state.expandDates = !state.expandDates; renderDetail(alert); };
+
+  $('#btn-copy-diag').onclick = () => {
+    const txt = `[${alert.severity}][${layerLabel}][${alert.category_label}] ${alert.object_name} (${alert.object_code})\n`
+      + `异常日期：${alert.date_summary || '—'}\n`
+      + `说明：${alert.detail}`;
+    copyText(txt, '已复制');
+  };
+
+  drawTrendChart(alert);
+}
+
+function drawTrendChart(alert) {
+  const el = $('#trendchart');
+  if (!el) return;
+  if (!alert.series || !alert.series.length) {
+    el.innerHTML = `<div class="empty" style="padding:84px 12px">${alert.category === 'empty' ? '当前 0 行，无趋势序列' : '监控窗口内无日级数据'}</div>`;
+    return;
+  }
+  if (typeof echarts === 'undefined') {
+    el.innerHTML = '<div class="empty" style="padding:84px 12px;color:var(--red)">图表组件未加载</div>';
+    return;
+  }
+
+  const isDws = alert.layer === 'dws';
+  const useCnt = isDws && state.chartMode === 'cnt';
+  const anomSet = new Set(alert.anomaly_dates || []);
+  const { dates, vals, missingSet } = buildCalendarSeries(alert);
+  const baseline = calcBaseline(dates, vals, anomSet);
+  const baseColor = 'var(--accent)';
+
+  const markLineData = baseline !== null
+    ? [{ yAxis: baseline, name: '基线', lineStyle: { type: 'dashed', color: 'var(--faint)', width: 1.2 }, label: { position: 'insideEndTop', formatter: '基线 ' + fmtAxis(baseline), color: 'var(--muted)', fontSize: 10.5 } }]
+    : [];
+
+  const anomPoints = [];
+  for (let i = 0; i < dates.length; i++) {
+    if (anomSet.has(dates[i]) && vals[i] !== null && vals[i] !== undefined) {
+      anomPoints.push([dates[i], vals[i]]);
+    }
+  }
+
+  const markAreas = [];
+  if (missingSet.size) {
+    for (const d of dates) {
+      if (missingSet.has(d)) markAreas.push([{ xAxis: d, itemStyle: { color: 'var(--missing-fill)' } }, { xAxis: d }]);
+    }
+  }
+
+  const mainSeries = isDws
+    ? {
+        name: useCnt ? '明细行数' : (alert.object_name || '指标值'),
+        type: 'line',
+        data: vals,
+        smooth: 0.2,
+        showSymbol: dates.length <= 45,
+        symbolSize: 4,
+        connectNulls: false,
+        lineStyle: { width: 1.8, color: baseColor },
+        itemStyle: { color: baseColor },
+        areaStyle: { color: 'var(--chart-fill)' },
+        markLine: markLineData.length ? { silent: true, symbol: 'none', data: markLineData } : undefined,
+        markArea: markAreas.length ? { silent: true, data: markAreas } : undefined,
+      }
+    : {
+        name: '数据行数',
+        type: 'bar',
+        barMaxWidth: 14,
+        data: vals.map((v, i) => ({
+          value: v,
+          itemStyle: { color: anomSet.has(dates[i]) ? 'var(--red)' : baseColor, borderRadius: [2, 2, 0, 0] },
+        })),
+        markLine: markLineData.length ? { silent: true, symbol: 'none', data: markLineData } : undefined,
+        markArea: markAreas.length ? { silent: true, data: markAreas } : undefined,
+      };
+
+  const series = [mainSeries];
+  if (isDws && anomPoints.length) {
+    series.push({
+      name: '异常点',
+      type: 'scatter',
+      data: anomPoints,
+      symbolSize: 8,
+      z: 6,
+      itemStyle: { color: 'var(--red)', borderColor: 'var(--card)', borderWidth: 1.5 },
+    });
+  }
+
+  state.chart = echarts.init(el);
+  Platform.setChartOption(state.chart, {
+    grid: { left: 60, right: 16, top: 22, bottom: 42 },
+    tooltip: {
+      trigger: 'axis',
+      backgroundColor: 'var(--code-bg)',
+      borderWidth: 0,
+      textStyle: { color: 'var(--code-fg)', fontSize: 12 },
+      formatter: params => {
+        const p = params[0]; if (!p) return '';
+        const dt = p.axisValue;
+        const v = p.data && typeof p.data === 'object' ? p.data.value : p.data;
+        const isMiss = missingSet.has(dt), isAnom = anomSet.has(dt);
+        const unitTxt = isDws ? (useCnt ? ' 行' : (alert.unit ? ' ' + alert.unit : '')) : ' 行';
+        const valTxt = isMiss ? '<span style="color:var(--tip-red);font-weight:600">当日缺失</span>' : (v == null ? 'NULL' : `<b>${fmtNum(v)}</b>${esc(unitTxt)}`);
+        const flag = isAnom && !isMiss ? '<div style="color:var(--tip-red);font-size:11px;margin-top:2px">异常点</div>' : '';
+        return `<div><div style="color:var(--tip-muted);font-size:11px">${esc(dt)}</div><div style="margin-top:2px">${valTxt}</div>${flag}</div>`;
+      },
+    },
+    dataZoom: [{ type: 'inside' }, { type: 'slider', height: 14, bottom: 6 }],
+    xAxis: { type: 'category', data: dates, axisTick: { show: false }, axisLabel: { fontSize: 10.5, color: 'var(--muted)' }, axisLine: { lineStyle: { color: 'var(--line2)' } } },
+    yAxis: { type: 'value', scale: true, axisLabel: { fontSize: 10.5, color: 'var(--muted)', formatter: fmtAxis }, splitLine: { lineStyle: { color: 'var(--line2)' } } },
+    series,
+  }, true);
+  state.chart.resize();
+}
+
+async function loadAlerts(refresh = false) {
+  if (state.loading) return;
+  state.loading = true;
+  const btn = $('#btn-rescan');
+  btn.disabled = true; btn.textContent = '扫描中…';
+  if (refresh || !state.data) {
+    $('#tblwrap').innerHTML = '<div class="loading-box"><div class="spinner"></div>正在扫描数据质量…</div>';
+  }
+  try {
+    const url = `../api/alerts?days=${state.days}` + (refresh ? '&refresh=1' : '');
+    const r = await fetch(url).then(x => x.json());
+    if (!r.success || !r.data) throw new Error(r.error || '接口返回异常');
+    state.data = r.data;
+    renderSummary();
+    renderTable();
+    if (refresh && !r.data.errors?.length) toast(`扫描完成，发现 ${r.data.summary.total} 条预警`, true);
+  } catch (e) {
+    state.data = null;
+    $('#list-cnt').textContent = '未加载';
+    $('#scanmeta').textContent = '';
+    document.querySelectorAll('#kpis .sv').forEach(el => { el.textContent = '—'; });
+    renderDetail(null);
+    showScanNotice([e.message], '请求失败');
+    $('#tblwrap').innerHTML = '<div class="result-empty"><b>预警清单加载失败</b><p>查看错误原因后可重新扫描。</p></div>';
+  } finally {
+    state.loading = false;
+    btn.disabled = false; btn.textContent = '重新扫描';
+  }
+}
+
+function init() {
+  $('#btn-rescan').onclick = () => loadAlerts(true);
+  $('#kpis').onclick = e => {
+    const card = e.target.closest('.stat-item'); if (!card) return;
+    const k = card.dataset.kpi;
+    state.category = 'all';
+    if (k === 'all') { state.layer = 'all'; state.severity = 'all'; }
+    else if (k === 'p0') { state.layer = 'all'; state.severity = 'P0'; }
+    else if (k === 'p1') { state.layer = 'all'; state.severity = 'P1'; }
+    else if (k === 'dws') { state.layer = 'dws'; state.severity = 'all'; }
+    else if (k === 'dwd') { state.layer = 'dwd'; state.severity = 'all'; }
+    else if (k === 'ods') { state.layer = 'ods'; state.severity = 'all'; }
+    renderTable();
+  };
+  $('#layer-seg').onclick = e => {
+    const b = e.target.closest('button[data-layer]'); if (!b) return;
+    state.layer = b.dataset.layer;
+    if (state.layer !== 'ods') state.domain = 'all';
+    renderTable();
+  };
+  $('#f-domain').onchange = e => { state.domain = e.target.value; renderTable(); };
+  $('#f-cat').onchange = e => { state.category = e.target.value; renderTable(); };
+  $('#f-sev').onchange = e => { state.severity = e.target.value; renderTable(); };
+  $('#f-days').onchange = e => { state.days = Number(e.target.value) || 60; loadAlerts(false); };
+  $('#f-kw').addEventListener('input', e => { state.kw = e.target.value; renderTable(); });
+  $('#btn-reset').onclick = () => {
+    state.layer = 'all'; state.domain = 'all'; state.category = 'all'; state.severity = 'all'; state.kw = '';
+    $('#f-kw').value = '';
+    renderTable();
+  };
+  $('#btn-export').onclick = () => {
+    window.location = `../api/alerts.csv?days=${state.days}&layer=${encodeURIComponent(state.layer)}`;
+  };
+  window.addEventListener('resize', () => { state.chart && state.chart.resize(); });
+
+  Platform.loadReconBadge();
+  loadAlerts(false);
+}
+init();
+</script>
+</body>
+</html>

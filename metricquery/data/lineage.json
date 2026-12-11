@@ -1,0 +1,117 @@
+{
+  "nodes": [
+    {
+      "id": "dwd.dwd_sts_dep",
+      "schema": "dwd",
+      "name": "dwd_sts_dep",
+      "cn": "存款明细",
+      "node_type": "table"
+    },
+    {
+      "id": "dwd.dwd_sts_crd_loan_prom_note",
+      "schema": "dwd",
+      "name": "dwd_sts_crd_loan_prom_note",
+      "cn": "贷款借据",
+      "node_type": "table"
+    },
+    {
+      "id": "dwd.dwd_fin_subj_info",
+      "schema": "dwd",
+      "name": "dwd_fin_subj_info",
+      "cn": "科目目录",
+      "node_type": "table"
+    },
+    {
+      "id": "dwd.dwd_fin_subj_bal",
+      "schema": "dwd",
+      "name": "dwd_fin_subj_bal",
+      "cn": "科目余额",
+      "node_type": "table"
+    },
+    {
+      "id": "dwd.dwd_fin_genr_ldgr_acont_asb",
+      "schema": "dwd",
+      "name": "dwd_fin_genr_ldgr_acont_asb",
+      "cn": "分户账",
+      "node_type": "table"
+    },
+    {
+      "id": "dws.dws_metric_info",
+      "schema": "dws",
+      "name": "dws_metric_info",
+      "cn": "指标定义",
+      "node_type": "table"
+    },
+    {
+      "id": "dws.dws_metric_val",
+      "schema": "dws",
+      "name": "dws_metric_val",
+      "cn": "指标结果",
+      "node_type": "table"
+    },
+    {
+      "id": "metric.DEMO-DEP-BAL",
+      "schema": "metric",
+      "name": "DEMO-DEP-BAL",
+      "cn": "存款余额",
+      "node_type": "metric",
+      "layer_rank": 3
+    },
+    {
+      "id": "metric.DEMO-LOAN-BAL",
+      "schema": "metric",
+      "name": "DEMO-LOAN-BAL",
+      "cn": "贷款余额",
+      "node_type": "metric",
+      "layer_rank": 3
+    }
+  ],
+  "edges": [
+    {
+      "src": "dwd.dwd_sts_dep",
+      "tgt": "metric.DEMO-DEP-BAL",
+      "edge_level": "metric",
+      "origin": "demo"
+    },
+    {
+      "src": "dwd.dwd_sts_crd_loan_prom_note",
+      "tgt": "metric.DEMO-LOAN-BAL",
+      "edge_level": "metric",
+      "origin": "demo"
+    }
+  ],
+  "metrics_catalog": [
+    {
+      "metric_code": "DEMO-DEP-BAL",
+      "metric_name": "存款余额",
+      "lvl1_type": "演示财务",
+      "lvl2_type": "余额",
+      "lvl3_type": "存款",
+      "metric_unit": "元",
+      "metric_freq": "日",
+      "metric_type": "基础",
+      "source_table": "dwd.dwd_sts_dep"
+    },
+    {
+      "metric_code": "DEMO-LOAN-BAL",
+      "metric_name": "贷款余额",
+      "lvl1_type": "演示财务",
+      "lvl2_type": "余额",
+      "lvl3_type": "贷款",
+      "metric_unit": "元",
+      "metric_freq": "日",
+      "metric_type": "基础",
+      "source_table": "dwd.dwd_sts_crd_loan_prom_note"
+    }
+  ],
+  "column_lineage": [
+    {
+      "src_table": "dwd.dwd_sts_dep",
+      "src_col": "DPST_BAL",
+      "tgt_table": "dws.dws_metric_val",
+      "tgt_col": "val",
+      "expr": "SUM(DPST_BAL)",
+      "origin": "demo"
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "ontology": {
+    "systems": [
+      {
+        "layer": "DWD",
+        "entity": "存款明细",
+        "members": "dwd.dwd_sts_dep",
+        "desc": "按日记录余额",
+        "status": "示例"
+      }
+    ],
+    "identifications": [
+      {
+        "name": "机构标识",
+        "sample": "DEMO-ORG-1",
+        "location": "ORG_ID",
+        "system": "演示",
+        "semantic": "机构",
+        "status": "示例"
+      }
+    ],
+    "dimensions": [
+      {
+        "name": "CURR_CD",
+        "business_name": "币种",
+        "source_table": "dwd_sts_dep",
+        "source_column": "CURR_CD",
+        "source_schema": "dwd",
+        "dim_type": "CODE"
+      }
+    ],
+    "glossary": [
+      {
+        "term": "存款余额",
+        "definition": "指定业务日期的账户余额合计。"
+      }
+    ],
+    "relations": [
+      {
+        "source": "组织",
+        "relation": "管理",
+        "target": "存款账户"
+      }
+    ]
+  },
+  "metrics": {},
+  "discovered_tables": {}
+}

@@ -1,0 +1,821 @@
+{
+  "entities": [
+    {
+      "seq": 1,
+      "entity_code": "HTORGANIZATION",
+      "entity_cn": "行政组织",
+      "domain": "组织",
+      "table": "ods.ods_mdm_htorganization",
+      "schema": "ods",
+      "table_short": "ods_mdm_htorganization",
+      "stg_table": "",
+      "columns": [
+        {
+          "name": "htorganization_id",
+          "cn": "标识",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "htorganization_code",
+          "cn": "业务编码",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "htorganization_nameout",
+          "cn": "名称",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "etl_date",
+          "cn": "采集日期",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "htorganization_parentid",
+          "cn": "上级标识",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "htorganization_type",
+          "cn": "组织类型",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "htorganization_status",
+          "cn": "状态",
+          "sensitive": false,
+          "is_default": true
+        }
+      ],
+      "profile": {
+        "id_col": "htorganization_id",
+        "code_col": "htorganization_code",
+        "name_col": "htorganization_nameout",
+        "parent_col": "htorganization_parentid",
+        "changed_col": "",
+        "default_cols": [
+          "htorganization_id",
+          "htorganization_code",
+          "htorganization_nameout",
+          "etl_date",
+          "htorganization_parentid",
+          "htorganization_type",
+          "htorganization_status"
+        ],
+        "search_cols": [
+          "htorganization_code",
+          "htorganization_nameout"
+        ],
+        "has_tree": true,
+        "pii_cols": [],
+        "active_sql": "1=1",
+        "inactive_sql": "1=0",
+        "facet_col": "",
+        "notes": "合成演示记录。"
+      }
+    },
+    {
+      "seq": 2,
+      "entity_code": "HTEMPLOYEE",
+      "entity_cn": "人员",
+      "domain": "组织",
+      "table": "ods.ods_mdm_htemployee",
+      "schema": "ods",
+      "table_short": "ods_mdm_htemployee",
+      "stg_table": "",
+      "columns": [
+        {
+          "name": "htemployee_id",
+          "cn": "标识",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "htemployee_code",
+          "cn": "业务编码",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "htemployee_name",
+          "cn": "名称",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "etl_date",
+          "cn": "采集日期",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "htemployee_departmentid",
+          "cn": "所属部门",
+          "sensitive": false,
+          "is_default": true
+        }
+      ],
+      "profile": {
+        "id_col": "htemployee_id",
+        "code_col": "htemployee_code",
+        "name_col": "htemployee_name",
+        "parent_col": "",
+        "changed_col": "",
+        "default_cols": [
+          "htemployee_id",
+          "htemployee_code",
+          "htemployee_name",
+          "etl_date",
+          "htemployee_departmentid"
+        ],
+        "search_cols": [
+          "htemployee_code",
+          "htemployee_name"
+        ],
+        "has_tree": false,
+        "pii_cols": [],
+        "active_sql": "1=1",
+        "inactive_sql": "1=0",
+        "facet_col": "",
+        "notes": "合成演示记录。"
+      }
+    },
+    {
+      "seq": 3,
+      "entity_code": "HTEMPLOYEEPT",
+      "entity_cn": "兼职岗位",
+      "domain": "组织",
+      "table": "ods.ods_mdm_htemployeept",
+      "schema": "ods",
+      "table_short": "ods_mdm_htemployeept",
+      "stg_table": "",
+      "columns": [
+        {
+          "name": "htemployeept_id",
+          "cn": "标识",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "htemployeept_code",
+          "cn": "业务编码",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "htemployeept_name",
+          "cn": "名称",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "etl_date",
+          "cn": "采集日期",
+          "sensitive": false,
+          "is_default": true
+        }
+      ],
+      "profile": {
+        "id_col": "htemployeept_id",
+        "code_col": "htemployeept_code",
+        "name_col": "htemployeept_name",
+        "parent_col": "",
+        "changed_col": "",
+        "default_cols": [
+          "htemployeept_id",
+          "htemployeept_code",
+          "htemployeept_name",
+          "etl_date"
+        ],
+        "search_cols": [
+          "htemployeept_code",
+          "htemployeept_name"
+        ],
+        "has_tree": false,
+        "pii_cols": [],
+        "active_sql": "1=1",
+        "inactive_sql": "1=0",
+        "facet_col": "",
+        "notes": "合成演示记录。"
+      }
+    },
+    {
+      "seq": 4,
+      "entity_code": "HTSTATION",
+      "entity_cn": "岗位",
+      "domain": "组织",
+      "table": "ods.ods_mdm_htstation",
+      "schema": "ods",
+      "table_short": "ods_mdm_htstation",
+      "stg_table": "",
+      "columns": [
+        {
+          "name": "htstation_id",
+          "cn": "标识",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "htstation_code",
+          "cn": "业务编码",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "htstation_name",
+          "cn": "名称",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "etl_date",
+          "cn": "采集日期",
+          "sensitive": false,
+          "is_default": true
+        }
+      ],
+      "profile": {
+        "id_col": "htstation_id",
+        "code_col": "htstation_code",
+        "name_col": "htstation_name",
+        "parent_col": "",
+        "changed_col": "",
+        "default_cols": [
+          "htstation_id",
+          "htstation_code",
+          "htstation_name",
+          "etl_date"
+        ],
+        "search_cols": [
+          "htstation_code",
+          "htstation_name"
+        ],
+        "has_tree": false,
+        "pii_cols": [],
+        "active_sql": "1=1",
+        "inactive_sql": "1=0",
+        "facet_col": "",
+        "notes": "合成演示记录。"
+      }
+    },
+    {
+      "seq": 5,
+      "entity_code": "HTACCOUNT",
+      "entity_cn": "核算组织",
+      "domain": "财务",
+      "table": "ods.ods_mdm_htaccount",
+      "schema": "ods",
+      "table_short": "ods_mdm_htaccount",
+      "stg_table": "",
+      "columns": [
+        {
+          "name": "htaccount_id",
+          "cn": "标识",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "htaccount_code",
+          "cn": "业务编码",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "htaccount_name",
+          "cn": "名称",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "etl_date",
+          "cn": "采集日期",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "htaccount_parentid",
+          "cn": "上级标识",
+          "sensitive": false,
+          "is_default": true
+        }
+      ],
+      "profile": {
+        "id_col": "htaccount_id",
+        "code_col": "htaccount_code",
+        "name_col": "htaccount_name",
+        "parent_col": "htaccount_parentid",
+        "changed_col": "",
+        "default_cols": [
+          "htaccount_id",
+          "htaccount_code",
+          "htaccount_name",
+          "etl_date",
+          "htaccount_parentid"
+        ],
+        "search_cols": [
+          "htaccount_code",
+          "htaccount_name"
+        ],
+        "has_tree": true,
+        "pii_cols": [],
+        "active_sql": "1=1",
+        "inactive_sql": "1=0",
+        "facet_col": "",
+        "notes": "合成演示记录。"
+      }
+    },
+    {
+      "seq": 6,
+      "entity_code": "HTACCOUNTBOOK",
+      "entity_cn": "账簿",
+      "domain": "财务",
+      "table": "ods.ods_mdm_htaccountbook",
+      "schema": "ods",
+      "table_short": "ods_mdm_htaccountbook",
+      "stg_table": "",
+      "columns": [
+        {
+          "name": "htaccountbook_id",
+          "cn": "标识",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "htaccountbook_code",
+          "cn": "业务编码",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "htaccountbook_name",
+          "cn": "名称",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "etl_date",
+          "cn": "采集日期",
+          "sensitive": false,
+          "is_default": true
+        }
+      ],
+      "profile": {
+        "id_col": "htaccountbook_id",
+        "code_col": "htaccountbook_code",
+        "name_col": "htaccountbook_name",
+        "parent_col": "",
+        "changed_col": "",
+        "default_cols": [
+          "htaccountbook_id",
+          "htaccountbook_code",
+          "htaccountbook_name",
+          "etl_date"
+        ],
+        "search_cols": [
+          "htaccountbook_code",
+          "htaccountbook_name"
+        ],
+        "has_tree": false,
+        "pii_cols": [],
+        "active_sql": "1=1",
+        "inactive_sql": "1=0",
+        "facet_col": "",
+        "notes": "合成演示记录。"
+      }
+    },
+    {
+      "seq": 7,
+      "entity_code": "HTACCOUNTUNION",
+      "entity_cn": "账套",
+      "domain": "财务",
+      "table": "ods.ods_mdm_htaccountunion",
+      "schema": "ods",
+      "table_short": "ods_mdm_htaccountunion",
+      "stg_table": "",
+      "columns": [
+        {
+          "name": "htaccountunion_id",
+          "cn": "标识",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "htaccountunion_code",
+          "cn": "业务编码",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "htaccountunion_name",
+          "cn": "名称",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "etl_date",
+          "cn": "采集日期",
+          "sensitive": false,
+          "is_default": true
+        }
+      ],
+      "profile": {
+        "id_col": "htaccountunion_id",
+        "code_col": "htaccountunion_code",
+        "name_col": "htaccountunion_name",
+        "parent_col": "",
+        "changed_col": "",
+        "default_cols": [
+          "htaccountunion_id",
+          "htaccountunion_code",
+          "htaccountunion_name",
+          "etl_date"
+        ],
+        "search_cols": [
+          "htaccountunion_code",
+          "htaccountunion_name"
+        ],
+        "has_tree": false,
+        "pii_cols": [],
+        "active_sql": "1=1",
+        "inactive_sql": "1=0",
+        "facet_col": "",
+        "notes": "合成演示记录。"
+      }
+    },
+    {
+      "seq": 8,
+      "entity_code": "HTSYSTEM",
+      "entity_cn": "科目体系",
+      "domain": "财务",
+      "table": "ods.ods_mdm_htsystem",
+      "schema": "ods",
+      "table_short": "ods_mdm_htsystem",
+      "stg_table": "",
+      "columns": [
+        {
+          "name": "htsystem_id",
+          "cn": "标识",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "htsystem_code",
+          "cn": "业务编码",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "htsystem_name",
+          "cn": "名称",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "etl_date",
+          "cn": "采集日期",
+          "sensitive": false,
+          "is_default": true
+        }
+      ],
+      "profile": {
+        "id_col": "htsystem_id",
+        "code_col": "htsystem_code",
+        "name_col": "htsystem_name",
+        "parent_col": "",
+        "changed_col": "",
+        "default_cols": [
+          "htsystem_id",
+          "htsystem_code",
+          "htsystem_name",
+          "etl_date"
+        ],
+        "search_cols": [
+          "htsystem_code",
+          "htsystem_name"
+        ],
+        "has_tree": false,
+        "pii_cols": [],
+        "active_sql": "1=1",
+        "inactive_sql": "1=0",
+        "facet_col": "",
+        "notes": "合成演示记录。"
+      }
+    },
+    {
+      "seq": 9,
+      "entity_code": "HTACCTITLE",
+      "entity_cn": "会计科目",
+      "domain": "财务",
+      "table": "ods.ods_mdm_htacctitle",
+      "schema": "ods",
+      "table_short": "ods_mdm_htacctitle",
+      "stg_table": "",
+      "columns": [
+        {
+          "name": "htacctitle_id",
+          "cn": "标识",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "htacctitle_code",
+          "cn": "业务编码",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "htacctitle_name",
+          "cn": "名称",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "etl_date",
+          "cn": "采集日期",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "htacctitle_parentid",
+          "cn": "上级标识",
+          "sensitive": false,
+          "is_default": true
+        }
+      ],
+      "profile": {
+        "id_col": "htacctitle_id",
+        "code_col": "htacctitle_code",
+        "name_col": "htacctitle_name",
+        "parent_col": "htacctitle_parentid",
+        "changed_col": "",
+        "default_cols": [
+          "htacctitle_id",
+          "htacctitle_code",
+          "htacctitle_name",
+          "etl_date",
+          "htacctitle_parentid"
+        ],
+        "search_cols": [
+          "htacctitle_code",
+          "htacctitle_name"
+        ],
+        "has_tree": true,
+        "pii_cols": [],
+        "active_sql": "1=1",
+        "inactive_sql": "1=0",
+        "facet_col": "",
+        "notes": "合成演示记录。"
+      }
+    },
+    {
+      "seq": 10,
+      "entity_code": "HTBANK",
+      "entity_cn": "银行",
+      "domain": "金融",
+      "table": "ods.ods_mdm_htbank",
+      "schema": "ods",
+      "table_short": "ods_mdm_htbank",
+      "stg_table": "",
+      "columns": [
+        {
+          "name": "htbank_id",
+          "cn": "标识",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "htbank_code",
+          "cn": "业务编码",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "htbank_name",
+          "cn": "名称",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "etl_date",
+          "cn": "采集日期",
+          "sensitive": false,
+          "is_default": true
+        }
+      ],
+      "profile": {
+        "id_col": "htbank_id",
+        "code_col": "htbank_code",
+        "name_col": "htbank_name",
+        "parent_col": "",
+        "changed_col": "",
+        "default_cols": [
+          "htbank_id",
+          "htbank_code",
+          "htbank_name",
+          "etl_date"
+        ],
+        "search_cols": [
+          "htbank_code",
+          "htbank_name"
+        ],
+        "has_tree": false,
+        "pii_cols": [],
+        "active_sql": "1=1",
+        "inactive_sql": "1=0",
+        "facet_col": "",
+        "notes": "合成演示记录。"
+      }
+    },
+    {
+      "seq": 11,
+      "entity_code": "HTBANKTYPE",
+      "entity_cn": "银行类别",
+      "domain": "金融",
+      "table": "ods.ods_mdm_htbanktype",
+      "schema": "ods",
+      "table_short": "ods_mdm_htbanktype",
+      "stg_table": "",
+      "columns": [
+        {
+          "name": "htbanktype_id",
+          "cn": "标识",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "htbanktype_code",
+          "cn": "业务编码",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "htbanktype_name",
+          "cn": "名称",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "etl_date",
+          "cn": "采集日期",
+          "sensitive": false,
+          "is_default": true
+        }
+      ],
+      "profile": {
+        "id_col": "htbanktype_id",
+        "code_col": "htbanktype_code",
+        "name_col": "htbanktype_name",
+        "parent_col": "",
+        "changed_col": "",
+        "default_cols": [
+          "htbanktype_id",
+          "htbanktype_code",
+          "htbanktype_name",
+          "etl_date"
+        ],
+        "search_cols": [
+          "htbanktype_code",
+          "htbanktype_name"
+        ],
+        "has_tree": false,
+        "pii_cols": [],
+        "active_sql": "1=1",
+        "inactive_sql": "1=0",
+        "facet_col": "",
+        "notes": "合成演示记录。"
+      }
+    },
+    {
+      "seq": 12,
+      "entity_code": "HTCURRENCY",
+      "entity_cn": "币种",
+      "domain": "金融",
+      "table": "ods.ods_mdm_htcurrency",
+      "schema": "ods",
+      "table_short": "ods_mdm_htcurrency",
+      "stg_table": "",
+      "columns": [
+        {
+          "name": "htcurrency_id",
+          "cn": "标识",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "htcurrency_code",
+          "cn": "业务编码",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "htcurrency_name",
+          "cn": "名称",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "etl_date",
+          "cn": "采集日期",
+          "sensitive": false,
+          "is_default": true
+        }
+      ],
+      "profile": {
+        "id_col": "htcurrency_id",
+        "code_col": "htcurrency_code",
+        "name_col": "htcurrency_name",
+        "parent_col": "",
+        "changed_col": "",
+        "default_cols": [
+          "htcurrency_id",
+          "htcurrency_code",
+          "htcurrency_name",
+          "etl_date"
+        ],
+        "search_cols": [
+          "htcurrency_code",
+          "htcurrency_name"
+        ],
+        "has_tree": false,
+        "pii_cols": [],
+        "active_sql": "1=1",
+        "inactive_sql": "1=0",
+        "facet_col": "",
+        "notes": "合成演示记录。"
+      }
+    },
+    {
+      "seq": 13,
+      "entity_code": "HTCODEITEMS",
+      "entity_cn": "代码项",
+      "domain": "字典",
+      "table": "ods.ods_mdm_htcodeitems",
+      "schema": "ods",
+      "table_short": "ods_mdm_htcodeitems",
+      "stg_table": "",
+      "columns": [
+        {
+          "name": "htcodeitems_id",
+          "cn": "标识",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "htcodeitems_code",
+          "cn": "业务编码",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "htcodeitems_name",
+          "cn": "名称",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "etl_date",
+          "cn": "采集日期",
+          "sensitive": false,
+          "is_default": true
+        },
+        {
+          "name": "htcodeitems_parentid",
+          "cn": "上级标识",
+          "sensitive": false,
+          "is_default": true
+        }
+      ],
+      "profile": {
+        "id_col": "htcodeitems_id",
+        "code_col": "htcodeitems_code",
+        "name_col": "htcodeitems_name",
+        "parent_col": "htcodeitems_parentid",
+        "changed_col": "",
+        "default_cols": [
+          "htcodeitems_id",
+          "htcodeitems_code",
+          "htcodeitems_name",
+          "etl_date",
+          "htcodeitems_parentid"
+        ],
+        "search_cols": [
+          "htcodeitems_code",
+          "htcodeitems_name"
+        ],
+        "has_tree": true,
+        "pii_cols": [],
+        "active_sql": "1=1",
+        "inactive_sql": "1=0",
+        "facet_col": "",
+        "notes": "合成演示记录。"
+      }
+    }
+  ],
+  "pending_entities": []
+}

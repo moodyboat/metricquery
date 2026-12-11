@@ -1,0 +1,5 @@
+fastapi>=0.110
+uvicorn>=0.29
+JayDeBeApi>=1.2
+jpype1>=1.4
+pymysql[rsa]>=1.1

@@ -1,0 +1,1736 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>指标自助查询 · 数据资产管理与应用平台</title>
+<link rel="icon" href="brand.svg" type="image/svg+xml">
+<link rel="stylesheet" href="platform.css?v=2.7.1">
+<script src="echarts.min.js"></script>
+<script src="platform.js?v=2.7.1"></script>
+<style>
+:root{
+  --teal:var(--accent); --teal-bg:var(--subtle); --teal-bd:var(--line);
+  --bad:var(--red);
+}
+
+/* ───── 主布局 ───── */
+
+/* ───── 左侧字段面板(可拖拽指标 + 可拖拽维度) ───── */
+.panel.metrics-panel{flex:1 1 58%}
+.panel.dims-panel{flex:0 1 42%;min-height:190px}
+.searchbox{margin:2px 10px 8px;position:relative;flex-shrink:0}
+.searchbox svg{position:absolute;left:9px;top:50%;transform:translateY(-50%);pointer-events:none}
+.searchbox input{width:100%;height:30px;padding:0 10px 0 29px;border:1px solid var(--line);border-radius:6px;font-size:12.5px;outline:none;background:var(--card);color:var(--txt);font-family:inherit;transition:border-color .12s,box-shadow .12s}
+.searchbox input:focus{border-color:var(--sub);box-shadow:0 0 0 2px var(--weak-shadow)}
+.tree{overflow-y:auto;overscroll-behavior:contain;padding:0 8px 10px;flex:1}
+.l1{font-weight:600;font-size:11.5px;color:var(--muted);padding:10px 8px 3px;display:flex;align-items:center;gap:6px;letter-spacing:.01em}
+.l2{color:var(--faint);font-size:11px;padding:4px 8px 2px 14px}
+.mi{padding:5.5px 8px;border-radius:6px;cursor:grab;font-size:12.5px;display:flex;align-items:center;gap:6px;transition:background-color .12s,border-color .12s;border:1px solid transparent;user-select:none;color:var(--sub)}
+@media (hover: hover){.mi:hover{background:var(--subtle);color:var(--txt)}}
+.mi:active{cursor:grabbing}
+.mi.dragging{opacity:.45;border-style:dashed;border-color:var(--faint)}
+.mi .grip{color:var(--faint);font-size:11px;letter-spacing:-1px;flex-shrink:0}
+.mi:hover .grip{color:var(--sub)}
+.mi .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.mi .ck{width:14px;height:14px;border:1.5px solid var(--line);border-radius:3.5px;flex-shrink:0;display:flex;align-items:center;justify-content:center;background:var(--card);transition:background-color .12s,border-color .12s}
+.mi.on .ck{background:var(--accent);border-color:var(--accent)}
+.mi.on .ck::after{content:"";width:7px;height:4px;border-left:1.7px solid var(--on-accent);border-bottom:1.7px solid var(--on-accent);transform:rotate(-45deg) translateY(-1px)}
+.mi.on{background:var(--subtle);color:var(--txt)}
+.mi.on .nm{color:var(--txt);font-weight:600}
+.mi .tag{font-size:10.5px;padding:0 5px;border-radius:4px;flex-shrink:0;background:transparent;color:var(--faint);font-variant-numeric:tabular-nums}
+.mi .swatch{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+
+/* 可拖拽维度列表 */
+.dimlist{overflow-y:auto;overscroll-behavior:contain;padding:2px 10px 10px;display:flex;flex-direction:column;gap:4px;flex:1}
+.dpill{display:flex;align-items:center;gap:6px;padding:5.5px 8px;border-radius:6px;border:1px solid var(--line2);background:var(--card);cursor:grab;font-size:12.5px;user-select:none;transition:background-color .12s,border-color .12s}
+.dpill:hover{border-color:var(--line);background:var(--subtle)}
+.dpill:active{cursor:grabbing}
+.dpill.dragging{opacity:.45;border-style:dashed;border-color:var(--muted)}
+.dpill.dtpill{background:var(--subtle);border-color:var(--line)}
+.dpill.dtpill:hover{border-color:var(--faint);background:var(--subtle)}
+.dpill .grip{color:var(--faint);font-size:11px;letter-spacing:-1px}
+.dpill .dico{font-size:11px;color:var(--muted);font-weight:600;width:16px;text-align:center;flex-shrink:0}
+.dpill.dtpill .dico{color:var(--txt)}
+.dpill .dnm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;color:var(--txt)}
+.dpill .dk{font-size:10.5px;color:var(--faint);font-family:var(--mono);max-width:78px;overflow:hidden;text-overflow:ellipsis}
+.dpill .qacts{display:none;gap:3px;flex-shrink:0}
+.dpill:hover .qacts{display:inline-flex}
+.dpill:hover .dk{display:none}
+.dpill .qa{border:1px solid var(--line);background:var(--card);color:var(--sub);font-size:10.5px;padding:1px 6px;border-radius:4px;cursor:pointer;line-height:1.35;font-family:inherit}
+.dpill .qa:hover{border-color:var(--txt);color:var(--txt);background:var(--subtle)}
+.dimempty{font-size:12px;color:var(--faint);padding:16px 4px;text-align:center}
+
+/* ───── 顶部拖拽分析架 (BI Shelves) ───── */
+.shelfcard{padding:14px 18px;display:flex;flex-direction:column;gap:9px}
+.shelf-row{display:flex;align-items:stretch;gap:10px}
+.shelf-lbl{width:84px;flex-shrink:0;display:flex;align-items:center;gap:7px;font-size:12px;font-weight:500;color:var(--muted)}
+.shelf-lbl .dot{width:6px;height:6px;border-radius:50%;flex-shrink:0}
+.shelf-lbl .dot.m{background:var(--txt)}
+.shelf-lbl .dot.g{background:var(--accent)}
+.shelf-lbl .dot.f{background:var(--amber)}
+.dropzone{flex:1;min-height:36px;padding:4px 8px;border:1px dashed var(--line);border-radius:6px;background:var(--subtle);display:flex;flex-wrap:wrap;align-items:center;gap:6px;transition:border-color .12s,background-color .12s;position:relative}
+.dropzone.has-items{border-style:solid;border-color:var(--line);background:var(--card)}
+.dropzone.drag-over{border-style:dashed;border-color:var(--txt);background:var(--subtle)}
+.dropzone .ph{font-size:12px;color:var(--faint);pointer-events:none;padding:2px 4px}
+.shelf-side{display:flex;align-items:center;gap:6px;flex-shrink:0}
+
+/* 架内标签：克制单色底 + 细边框 */
+.pill{display:inline-flex;align-items:center;gap:6px;border-radius:5px;padding:3px 6px 3px 9px;font-size:12px;user-select:none;max-width:100%}
+.pill.mpill{background:var(--subtle);border:1px solid var(--line);color:var(--txt);cursor:grab;font-weight:500}
+.pill.mpill:hover{border-color:var(--faint);background:var(--subtle)}
+.pill.gpill{background:var(--subtle);border:1px solid var(--line);color:var(--txt);font-weight:500;cursor:grab}
+.pill.gpill.isdt{background:var(--subtle);border-color:var(--faint);color:var(--txt)}
+.pill .cdot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.pill .cu{font-size:11px;color:var(--faint);font-weight:400}
+.pill .idx{font-size:10px;background:var(--card);border:1px solid var(--line);border-radius:3px;padding:0 4px;color:var(--muted)}
+.pill .rm{width:16px;height:16px;border-radius:4px;border:none;background:transparent;color:var(--faint);font-size:14px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.pill .rm:hover{background:var(--weak-shadow);color:var(--bad)}
+
+/* 筛选器行内标签 */
+.fpill{display:inline-flex;align-items:center;gap:6px;background:var(--subtle);border:1px solid var(--line);border-radius:5px;padding:3px 6px 3px 9px;font-size:12px;color:var(--txt)}
+.fpill .fnm{font-weight:500;color:var(--sub);white-space:nowrap}
+.fpill select,.fpill input{height:24px;border:1px solid var(--line);border-radius:4px;padding:0 7px;font-size:12px;background:var(--card);color:var(--txt);outline:none;max-width:190px;font-family:inherit}
+.fpill select:focus,.fpill input:focus{border-color:var(--sub)}
+.fpill .rm{width:16px;height:16px;border-radius:4px;border:none;background:transparent;color:var(--faint);font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.fpill .rm:hover{background:var(--weak-shadow);color:var(--bad)}
+
+/* 粒度切换分段 */
+.granseg{display:inline-flex;background:var(--subtle);border-radius:6px;padding:2px;gap:2px}
+.granseg button{border:none;background:transparent;color:var(--muted);padding:3px 8px;border-radius:4px;font-size:11.5px;cursor:pointer;font-weight:500;font-family:inherit}
+.granseg button:hover{color:var(--txt)}
+.granseg button.on{background:var(--card);color:var(--txt);box-shadow:0 1px 2px var(--weak-shadow);font-weight:600}
+
+/* 时间与动作条 */
+.actionbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;padding-top:10px;border-top:1px solid var(--line2)}
+.dtfld{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.dtfld input[type="date"],.dtfld select{height:30px;padding:0 9px;border:1px solid var(--line);border-radius:6px;font-size:12.5px;background:var(--card);color:var(--txt);outline:none;font-family:inherit;transition:border-color .12s}
+.dtfld input:focus,.dtfld select:focus{border-color:var(--sub);box-shadow:0 0 0 2px var(--weak-shadow)}
+.quick{display:inline-flex;gap:2px;padding:2px;background:var(--subtle);border-radius:6px}
+.crange{font-size:11.5px;color:var(--faint);font-variant-numeric:tabular-nums}
+.btns{margin-left:auto;display:flex;gap:8px;align-items:center}
+
+/* ───── 未配置数据源引导横幅 ───── */
+.banner{display:none;padding:10px 14px;background:var(--card);border:1px solid var(--amber-bd);border-radius:8px;color:var(--amber);font-size:12.5px;align-items:center;gap:12px}
+.banner.on{display:block;background:var(--amber-bg)}
+.banner summary{cursor:pointer;font-weight:600}
+.banner summary span{float:right;font-size:12px;font-weight:400}
+#conn-banner-msg{margin-top:6px;overflow-wrap:anywhere}
+
+/* ───── 结果区：单层白面、无框套框 ───── */
+.rescard{padding:16px 20px;min-height:360px}
+.cardtitle{font-size:13.5px;font-weight:600;display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap;color:var(--txt)}
+.cardtitle .r{font-weight:400;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.dirty{color:var(--amber);background:var(--amber-bg);border:1px solid var(--amber-bd);border-radius:4px;padding:1px 7px;font-size:11px;font-weight:500;white-space:nowrap}
+.toolbar{display:flex;gap:8px;margin-left:auto;align-items:center;flex-wrap:wrap}
+.seg{display:inline-flex;background:var(--subtle);border-radius:6px;padding:2px;font-size:12px;gap:2px}
+.seg button{border:0;background:transparent;font:inherit;padding:3.5px 10px;border-radius:4px;cursor:pointer;color:var(--muted);transition:color .12s,background-color .12s;user-select:none}
+.seg button:hover{color:var(--txt)}
+.seg button.on{background:var(--card);color:var(--txt);font-weight:600;box-shadow:0 1px 2px var(--weak-shadow)}
+.rescard.busy .tiles,.rescard.busy .tblwrap,.rescard.busy #chartwrap,.rescard.busy #crumbs{opacity:.55;pointer-events:none;transition:opacity .15s}
+
+.crumbs{display:none;align-items:center;flex-wrap:wrap;gap:6px;margin:-4px 0 12px;font-size:12px}
+.crumbs.on{display:flex}
+.crumb{display:inline-flex;align-items:center;gap:5px;background:var(--subtle);border:1px solid var(--line);border-radius:5px;padding:2.5px 6px 2.5px 9px;cursor:pointer;color:var(--sub)}
+.crumb:hover{border-color:var(--faint);color:var(--txt)}
+.crumb.root{background:var(--subtle);border-color:var(--line);color:var(--txt);font-weight:600}
+.crumb .x{width:15px;height:15px;border-radius:3px;border:none;background:transparent;color:var(--faint);font-size:12px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.crumb .x:hover{background:var(--weak-shadow);color:var(--bad)}
+.crumbs .hint{color:var(--faint);font-size:11.5px;margin-left:4px}
+
+/* 无框 KPI 汇总条（去掉灰底套盒） */
+.tiles{display:flex;flex-wrap:wrap;gap:14px 0;margin-bottom:14px;padding:2px 0 14px;border-bottom:1px solid var(--line2)}
+.tiles:empty{display:none}
+.tile{padding:0 24px 0 0;margin-right:24px;border-right:1px solid var(--line);min-width:130px;max-width:240px}
+.tile:last-child{border-right:none;margin-right:0}
+.tile .l{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+.tile .v{font-size:20px;font-weight:600;color:var(--txt);font-variant-numeric:tabular-nums;letter-spacing:-.02em;margin-top:2px;line-height:1.25}
+.tile .d{font-size:11.5px;margin-top:2px;font-variant-numeric:tabular-nums}
+.tile .d.up{color:var(--ok)} .tile .d.dn{color:var(--bad)} .tile .d.fl{color:var(--faint)}
+
+/* 图表直接落于白面，无嵌套边框框 */
+.chartwrap{position:relative;background:var(--card);margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid var(--line2)}
+#chart{width:100%;height:340px}
+.cloading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:var(--loading-bg);z-index:5;font-size:12.5px;color:var(--sub);gap:10px}
+
+.tblwrap{overflow:auto;max-height:440px;border:none;border-top:1px solid var(--line2);border-radius:0}
+th,td{white-space:nowrap}
+th .hdot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px}
+td.void{color:var(--faint)}
+.tblwrap th:first-child,.tblwrap td:first-child{position:sticky;left:0;background:var(--card);z-index:1}
+.tblwrap th:first-child{z-index:3;background:var(--subtle)}
+@media (hover: hover){.tblwrap tbody tr:hover td:first-child{background:var(--subtle)}}
+th.sortable{cursor:pointer;user-select:none}
+th.sortable:hover{color:var(--txt)}
+th .arr{font-size:9px;margin-left:3px;color:var(--txt)}
+.delta{font-size:10.5px;margin-left:5px;font-family:inherit}
+.delta.up{color:var(--ok)} .delta.dn{color:var(--bad)}
+tbody tr.drillrow{cursor:pointer}
+tbody tr.drillskip{cursor:default}
+
+.pager{padding:10px 0 0;border-top:1px solid var(--line2);margin-top:8px}
+.pgnum{width:48px;height:26px;padding:0 6px;border:1px solid var(--line);border-radius:5px;font-size:12px;text-align:center;outline:none;font-family:inherit;color:var(--txt)}
+.sqlhead{display:none;align-items:center;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line2);font-size:12px;color:var(--muted)}
+.sqlhead.on{display:flex}
+.sqlhead .cap{font-family:var(--mono);font-size:11.5px}
+.sqlbox{margin-top:8px;background:var(--code-bg);color:var(--code-fg);font-family:var(--mono);font-size:11.5px;line-height:1.65;padding:12px 14px;border-radius:8px;white-space:pre-wrap;word-break:break-all;display:none}
+
+/* ───── 下钻维度选择器浮层 ───── */
+.drillmenu{position:fixed;display:none;z-index:120;min-width:228px;max-width:300px;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 16px 36px var(--shadow),0 2px 6px var(--weak-shadow);padding:6px}
+.drillmenu.on{display:block}
+.dm-hd{display:flex;align-items:center;gap:6px;padding:6px 9px 7px;border-bottom:1px solid var(--line2);margin-bottom:4px}
+.dm-hd .dm-t{font-size:12px;font-weight:600;color:var(--txt);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.dm-hd .dm-x{border:none;background:transparent;color:var(--faint);font-size:15px;cursor:pointer;width:20px;height:20px;border-radius:4px;display:flex;align-items:center;justify-content:center}
+.dm-hd .dm-x:hover{background:var(--subtle);color:var(--txt)}
+.dm-list{max-height:300px;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:2px}
+.dm-sep{font-size:10.5px;color:var(--faint);padding:6px 9px 2px;font-weight:500}
+.dm-item{display:flex;align-items:center;gap:7px;padding:6px 9px;border-radius:6px;border:none;background:transparent;width:100%;text-align:left;cursor:pointer;font-size:12.5px;color:var(--sub);font-family:inherit;transition:background-color .1s,color .1s}
+.dm-item:hover{background:var(--subtle);color:var(--txt)}
+.dm-item .ico{font-size:12px;width:15px;text-align:center;color:var(--muted);flex-shrink:0}
+.dm-item.trend .ico{color:var(--txt)}
+.dm-item.detail .ico{color:var(--amber)}
+.dm-item .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dm-item .rec{font-size:10px;background:var(--subtle);color:var(--txt);border:1px solid var(--line);border-radius:4px;padding:0 5px;font-weight:500;flex-shrink:0}
+.dm-item .subk{font-size:10.5px;color:var(--faint);font-family:var(--mono);flex-shrink:0}
+
+</style>
+<link rel="stylesheet" href="query-workspace.css?v=2.7.0">
+</head>
+<body>
+<aside class="app-rail" id="app-rail" aria-label="平台导航">
+  <nav aria-label="主导航">
+    <div class="nav-group" role="group" aria-label="数据分析">
+      <a class="navtab" href="index.html" aria-current="page"><span class="nav-label">指标查询</span></a>
+      <a class="navtab" href="metrics.html"><span class="nav-label">指标信息</span></a>
+      <a class="navtab" href="explore.html"><span class="nav-label">明细分析</span></a>
+    </div>
+    <div class="nav-group" role="group" aria-label="资产治理">
+      <a class="navtab" href="catalog.html"><span class="nav-label">资产目录</span></a>
+      <a class="navtab" href="mdm.html"><span class="nav-label">主数据</span></a>
+      <a class="navtab" href="standards.html"><span class="nav-label">数据标准</span></a>
+      <a class="navtab" href="ontology.html"><span class="nav-label">本体图谱</span></a>
+      <a class="navtab" href="lineage.html"><span class="nav-label">元数据与血缘</span></a>
+    </div>
+    <div class="nav-group" role="group" aria-label="质量管控">
+      <a class="navtab" href="alerts.html"><span class="nav-label">质量预警</span><span class="navbadge" id="alert-badge" style="display:none"></span></a>
+      <a class="navtab" href="reconcile.html"><span class="nav-label">业财对账</span><span class="navbadge" id="recon-badge" style="display:none"></span></a>
+    </div>
+  </nav>
+</aside>
+<div class="rail-scrim" hidden></div>
+<header class="work-heading">
+  <div class="work-title"><div class="work-group">数据分析</div><h1>指标自助查询</h1></div>
+  <div class="heading-actions"><button class="navbtn" id="btn-refresh" title="刷新指标目录"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg?v=2.7.0#refresh"/></svg>刷新目录</button></div>
+</header>
+
+<div class="layout query-workspace">
+  <!-- 左侧：可拖拽指标目录 + 动态分析维度 -->
+  <aside class="side">
+    <section class="panel metrics-panel">
+      <button type="button" class="hd" aria-expanded="true">
+        <b>指标目录</b><span class="cnt" id="mcount">加载中…</span>
+      </button>
+      <div class="searchbox">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="q" placeholder="搜索指标名称 / 编码 / 条线" aria-label="搜索指标名称 / 编码 / 条线" autocomplete="off">
+      </div>
+      <div class="tree" id="tree"></div>
+    </section>
+
+    <section class="panel dims-panel">
+      <button type="button" class="hd" aria-expanded="true">
+        <b>分析维度</b><span class="cnt" id="dcount"></span>
+      </button>
+      <div class="dimlist" id="dimlist">
+        <div class="dimempty">选择指标后显示维度</div>
+      </div>
+    </section>
+  </aside>
+
+  <!-- 右侧：BI 拖拽配置架 + 图表与交叉表结果区 -->
+  <main>
+    <details class="banner" id="conn-banner">
+      <summary>数据服务暂不可用<span>连接详情</span></summary>
+      <div id="conn-banner-msg"></div>
+    </details>
+
+    <div class="card shelfcard" id="shelves">
+      <div class="query-section-heading">
+        <h2>查询条件</h2>
+        <span class="crange" id="crange"></span>
+        <div class="result-tools">
+          <a class="btn ghost sm" id="btn-minfo" href="metrics.html" style="text-decoration:none;display:none" title="查看首个指标的基本信息和分析维度">指标信息</a>
+          <a class="btn ghost sm" id="btn-lineage" href="lineage.html" style="text-decoration:none;display:none" title="查看首指标的上游来源表及下游 BI 数据集指标级血缘">指标血缘</a>
+        </div>
+      </div>
+      <div class="shelf-fields">
+      <!-- 1. 分析指标架 -->
+      <div class="shelf-row">
+        <div class="shelf-lbl"><span class="dot m"></span>分析指标</div>
+        <div class="dropzone" id="zone-metrics" data-zone="metrics">
+          <span class="ph">点击或拖入指标，最多 8 项</span>
+        </div>
+        <div class="shelf-side">
+          <div class="dtfld">
+            <span>聚合</span>
+            <select id="agg">
+              <option value="SUM">合计 (SUM)</option>
+              <option value="AVG">平均 (AVG)</option>
+              <option value="MAX">最大 (MAX)</option>
+              <option value="MIN">最小 (MIN)</option>
+              <option value="COUNT">计数 (COUNT)</option>
+            </select>
+          </div>
+          <button class="btn ghost sm" id="btn-clear-m" title="清空已选指标">清空</button>
+        </div>
+      </div>
+
+      <!-- 2. 行 / 分组维度架 -->
+      <div class="shelf-row">
+        <div class="shelf-lbl"><span class="dot g"></span>分组维度</div>
+        <div class="dropzone" id="zone-group" data-zone="group">
+          <span class="ph">添加维度以汇总，留空查看明细</span>
+        </div>
+        <div class="shelf-side">
+          <div class="granseg" id="granseg" style="display:none" title="日期聚合粒度">
+            <button type="button" data-g="d" class="on">日</button>
+            <button type="button" data-g="m">月</button>
+            <button type="button" data-g="q">季</button>
+            <button type="button" data-g="y">年</button>
+          </div>
+          <button class="btn ghost sm" id="btn-detail" title="清空分组查看原始明细">看明细</button>
+        </div>
+      </div>
+
+      <!-- 3. 筛选器架 -->
+      <div class="shelf-row">
+        <div class="shelf-lbl"><span class="dot f"></span>筛选条件</div>
+        <div class="dropzone" id="zone-filters" data-zone="filters">
+          <span class="ph">拖入筛选维度</span>
+        </div>
+        <div class="shelf-side">
+          <button class="btn ghost sm" id="btn-clear-f" style="display:none">清除筛选</button>
+        </div>
+      </div>
+
+      <!-- 4. 日期范围与执行条 -->
+      </div>
+      <div class="actionbar">
+        <div class="dtfld"><span>日期</span><input type="date" id="start" aria-label="开始日期"><span>至</span><input type="date" id="end" aria-label="结束日期"></div>
+        <div class="quick" id="quick"></div>
+        <div class="btns">
+          <button class="btn" id="btn-go" disabled>查询</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card rescard">
+      <div class="cardtitle result-heading">
+        <h2>查询结果</h2>
+        <span class="r" id="rmeta"></span>
+        <span class="dirty" id="dirtyflag" style="display:none">条件已修改 · 结果非最新</span>
+        <div class="toolbar result-tools">
+          <button class="btn ghost sm" id="btn-sql" disabled>查看 SQL</button>
+          <button class="btn ghost sm" id="btn-csv" disabled>导出 CSV</button>
+
+          <div class="seg" id="chartseg" style="display:none" title="图表类型">
+            <button type="button" data-ct="auto" class="on">自动</button><button type="button" data-ct="line">折线</button><button type="button" data-ct="bar">柱状</button><button type="button" data-ct="pie">饼图</button>
+          </div>
+          <div class="seg" id="modeseg" style="display:none">
+            <button type="button" data-m="actual" class="on">实际值</button><button type="button" data-m="index">指数化(=100)</button>
+          </div>
+          <div class="seg" id="tblseg" style="display:none">
+            <button type="button" data-tv="pivot" class="on">交叉透视表</button><button type="button" data-tv="flat">列表</button>
+          </div>
+        </div>
+      </div>
+      <div id="query-error" class="query-error" role="alert" hidden></div>
+      <div class="crumbs" id="crumbs"></div>
+      <div class="tiles" id="tiles"></div>
+      <div class="chartwrap" id="chartwrap" style="display:none">
+        <div id="chart"></div>
+
+      </div>
+      <div class="tblwrap" id="tblwrap"><div class="result-state">从指标目录选择指标，即可查看结果</div></div>
+      <div class="pager" id="pager"></div>
+      <div class="sqlhead" id="sqlhead">
+        <span class="cap">查询语句</span>
+        <button class="btn ghost sm" id="btn-copysql" style="margin-left:auto">复制 SQL</button>
+      </div>
+      <div class="sqlbox" id="sqlbox"></div>
+    </div>
+  </main>
+</div>
+
+<div id="toast"></div>
+<div class="drillmenu" id="drillmenu" role="menu" aria-label="选择下钻维度"></div>
+
+<script>
+/* ══════════════ 状态与常量 ══════════════ */
+const $ = s => document.querySelector(s);
+const PALETTE = Platform.palette;
+const MAXSEL = 8;
+const MAXGROUP = 2;
+
+const DIMLABEL = {
+  data_dt:'数据日期', raw_dim:'维度值', cust_id:'客户编码', cust_kind:'客户类型',
+  org_id:'机构', curr_cd:'币种', dpst_type:'存款类型', dpst_name:'存款品种',
+  dpst_sub_name:'存款细类', dpst_agmt_id:'存款协议号', subj_id:'会计科目',
+  acct_sts:'账户状态', trad_sts:'交易状态', trad_type:'交易类型',
+  loan_biz_class:'贷款业务分类', loan_biz_sub_class:'贷款业务子类',
+  loan_agmt_id:'贷款合同号', prom_note_no:'借据号', loan_rate:'贷款利率', rate:'利率',
+  five_lvl:'五级分类', tlmt_type:'期限类型', term_segment:'期限区间', period:'期限',
+  guart_mode:'担保方式', guart_type:'保函/担保类型', due_dt:'到期日',
+  price_struct:'定价结构', prfrnc_loan_flag:'优惠贷款标志', prfrnce_loan_flag:'优惠贷款标志',
+  prfrnc_loan_prod_type:'优惠产品类型', prfrnce_loan_prod_type:'优惠产品类型',
+  prfrnc_loan_prod_type_name:'优惠产品名称', prfrnc_loan_yr:'优惠年度',
+  prfrnc_loan_line:'优惠条线', cap_src:'资金来源', ofst_wipe_flag:'表内表外',
+  cntr_no:'合同号', crdt_grtn_vart:'信用担保方式', biz_id:'业务编号',
+  biz_no:'业务流水号', bill_type:'票据类型', ib_fin_proj_type:'融资项目类型',
+  ib_fin_proj:'融资项目', pty_type:'交易方类型', proj_class:'项目大类',
+  proj_sub:'项目子类', type_seq:'类型序号'
+};
+const LIKE_HINTS = new Set(['cust_id','cntr_no','loan_agmt_id','dpst_agmt_id','prom_note_no','biz_id','biz_no','raw_dim']);
+const DIM_PRIORITY = [
+  'loan_biz_class','dpst_type','dpst_name','dpst_sub_name','bill_type','guart_type',
+  'ib_fin_proj_type','trad_type','proj_class','curr_cd','org_id',
+  'loan_biz_sub_class','five_lvl','guart_mode','tlmt_type','term_segment','period',
+  'cap_src','pty_type','proj_sub','price_struct','prfrnc_loan_flag','prfrnce_loan_flag',
+  'prfrnc_loan_prod_type','prfrnce_loan_prod_type','prfrnc_loan_prod_type_name',
+  'ofst_wipe_flag','crdt_grtn_vart','acct_sts','trad_sts','cust_kind','subj_id',
+  'ib_fin_proj','loan_rate','rate','due_dt','prfrnc_loan_yr','prfrnc_loan_line','type_seq',
+  'cust_id','loan_agmt_id','dpst_agmt_id','prom_note_no','cntr_no','biz_id','biz_no','raw_dim'
+];
+const DIM_RANK = Object.fromEntries(DIM_PRIORITY.map((k, i) => [k, i]));
+function sortedDimKeys(meta) {
+  return Object.keys(meta).sort((a, b) => {
+    const la = (LIKE_HINTS.has(a) || meta[a]?.mode === 'like') ? 1 : 0;
+    const lb = (LIKE_HINTS.has(b) || meta[b]?.mode === 'like') ? 1 : 0;
+    if (la !== lb) return la - lb;
+    const ra = DIM_RANK[a] ?? 500, rb = DIM_RANK[b] ?? 500;
+    if (ra !== rb) return ra - rb;
+    return (meta[b]?.count || 0) - (meta[a]?.count || 0) || a.localeCompare(b);
+  });
+}
+
+const state = {
+  catalog: [],
+  sel: [],                  // 已选指标编码(有序, 1..8)
+  groups: ['data_dt'],      // 分组维度架(0..2: []=明细, ['data_dt'], ['loan_biz_class'], ['data_dt','loan_biz_class'], ...)
+  gran: 'd',                // 日期粒度 d/m/q/y
+  filterCols: [],           // 筛选器架上的维度键列表
+  filterVals: {},           // {dim: val}
+  profile: {},              // {metric_code: {dims, dim_meta, ...}}
+  dict: {},                 // {col|codes: [{code,name}]}
+  last: null,
+  page: 1,
+  chart: null,
+  chartType: 'auto',        // auto | line | bar | pie
+  mode: 'actual',           // actual | index
+  tblView: 'pivot',         // pivot | flat (2维时生效)
+  querying: false,
+  datesTouched: false,
+  lastParams: '',
+  indexTipped: {},
+  datePin: null,
+  sort: null,
+  dragData: null,           // 当前拖拽载荷(兼容部分桌面浏览器 dataTransfer 限制)
+};
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const dimName = k => {
+  if (DIMLABEL[k]) return DIMLABEL[k];
+  for (const p of selProfiles()) if (p.dim_meta && p.dim_meta[k] && p.dim_meta[k].label) return p.dim_meta[k].label;
+  return k;
+};
+const selColor = code => PALETTE[Math.max(0, state.sel.indexOf(code)) % PALETTE.length];
+const metricOf = code => state.catalog.find(m => m.metric_code === code);
+const selProfiles = () => state.sel.map(c => state.profile[c]).filter(Boolean);
+
+function toast(msg, ok) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.style.background = ok ? 'var(--toast-ok)' : 'var(--code-bg)';
+  t.classList.add('show'); t.style.display = 'block';
+  clearTimeout(t._h);
+  t._h = setTimeout(() => t.classList.remove('show'), 3600);
+}
+function fmtNum(v) {
+  if (v === null || v === undefined || v === '') return '';
+  const n = Number(v);
+  return isFinite(n) ? n.toLocaleString('zh-CN', { maximumFractionDigits: 2 }) : String(v);
+}
+function fmtBig(v) {
+  if (v === null || v === undefined || v === '') return '—';
+  const n = Number(v); if (!isFinite(n)) return String(v);
+  const a = Math.abs(n);
+  if (a >= 1e12) return (n / 1e12).toLocaleString('zh-CN', { maximumFractionDigits: 2 }) + ' 万亿';
+  if (a >= 1e8)  return (n / 1e8).toLocaleString('zh-CN', { maximumFractionDigits: 2 }) + ' 亿';
+  if (a >= 1e4)  return (n / 1e4).toLocaleString('zh-CN', { maximumFractionDigits: 2 }) + ' 万';
+  return n.toLocaleString('zh-CN', { maximumFractionDigits: 2 });
+}
+function fmtCount(n) {
+  n = Number(n || 0);
+  if (n >= 1e8) return (n / 1e8).toFixed(1) + '亿';
+  if (n >= 1e4) return (n / 1e4).toFixed(0) + '万';
+  return String(n);
+}
+
+/* ══════════════ 健康检查与目录加载 ══════════════ */
+async function loadReconBadge(allowRetry = true) {
+  try {
+    const r = await fetch('../api/reconcile/summary').then(x => x.json());
+    if (!r.success || !r.data) return;
+    if (!r.data.ready) {
+      if (allowRetry) setTimeout(() => loadReconBadge(false), 25000);
+      return;
+    }
+    const badge = $('#recon-badge');
+    if (!badge) return;
+    if (r.data.p0 > 0) {
+      badge.textContent = r.data.p0;
+      badge.className = 'navbadge';
+      badge.title = `业财对账高危差异 ${r.data.p0} 项，总差异 ${r.data.mismatch_total} / ${r.data.total_rules} 项`;
+      badge.style.display = '';
+    } else if (r.data.mismatch_total > 0) {
+      badge.textContent = r.data.mismatch_total;
+      badge.className = 'navbadge warn';
+      badge.title = `业财对账一般差异 ${r.data.mismatch_total} / ${r.data.total_rules} 项`;
+      badge.style.display = '';
+    } else {
+      badge.style.display = 'none';
+    }
+  } catch { /* ignore */ }
+}
+
+async function loadAlertBadge(allowRetry = true) {
+  if (allowRetry) loadReconBadge(true);
+  try {
+    const r = await fetch('../api/alerts/summary').then(x => x.json());
+    if (!r.success || !r.data) return;
+    if (!r.data.ready) {
+      if (allowRetry) setTimeout(() => loadAlertBadge(false), 25000);
+      return;
+    }
+    const badge = $('#alert-badge');
+    if (!badge) return;
+    if (r.data.p0 > 0) {
+      badge.textContent = r.data.p0;
+      badge.className = 'navbadge';
+      badge.title = `当前有 ${r.data.p0} 项高危预警，共 ${r.data.total} 项预警`;
+      badge.style.display = '';
+    } else if (r.data.total > 0) {
+      badge.textContent = r.data.total;
+      badge.className = 'navbadge warn';
+      badge.title = `当前有 ${r.data.total} 项质量预警`;
+      badge.style.display = '';
+    } else {
+      badge.style.display = 'none';
+    }
+  } catch { /* 静默忽略角标错误，不影响主查询 */ }
+}
+
+async function loadCatalog(refresh = false) {
+  $('#mcount').textContent = '加载中…';
+  try {
+    const r = await fetch('../api/catalog' + (refresh ? '?refresh=1' : '')).then(x => x.json());
+    if (!r.success) {
+      $('#mcount').textContent = '加载失败';
+      if (!state.catalog.length) $('#tree').innerHTML = '<div class="source-status">指标目录暂不可用</div>';
+      $('#conn-banner-msg').textContent = r.error || '目录加载失败，请稍后重试或联系管理员。';
+      $('#conn-banner').classList.add('on');
+      return;
+    }
+    $('#conn-banner').classList.remove('on');
+    state.catalog = r.data || [];
+    $('#mcount').textContent = `共 ${state.catalog.length} 项`;
+    renderTree();
+    if (!refresh && !restoreFromHash()) {
+      const top = [...state.catalog].sort((a, b) => (b.cnt || 0) - (a.cnt || 0))[0];
+      if (top) addMetric(top.metric_code, true);
+    } else if (refresh) {
+      toast(`目录已刷新，共 ${state.catalog.length} 个指标`, true);
+    }
+  } catch (e) {
+    $('#mcount').textContent = '加载失败';
+    $('#conn-banner-msg').textContent = '目录请求失败：' + e.message;
+    $('#conn-banner').classList.add('on');
+    if (!state.catalog.length) $('#tree').innerHTML = '<div class="source-status">指标目录暂不可用</div>';
+  }
+}
+
+function restoreFromHash() {
+  const raw = location.hash.slice(1);
+  if (!raw) return false;
+  const h = new URLSearchParams(raw);
+  const codes = (h.get('metric_code') || '').split(',').map(s => s.trim()).filter(Boolean);
+  if (!codes.length) return false;
+  state.sel = [];
+  for (const c of codes.slice(0, MAXSEL)) if (metricOf(c) && !state.sel.includes(c)) state.sel.push(c);
+  if (!state.sel.length) return false;
+  if (h.get('start_dt')) { $('#start').value = h.get('start_dt'); state.datesTouched = true; }
+  if (h.get('end_dt')) { $('#end').value = h.get('end_dt'); state.datesTouched = true; }
+  const gp = (h.get('group') ?? 'data_dt').split(',').map(s => s.trim()).filter(Boolean);
+  state.groups = gp.slice(0, MAXGROUP);
+  if (h.get('gran')) state.gran = h.get('gran');
+  if (h.get('agg')) $('#agg').value = h.get('agg');
+  if (h.get('ct')) state.chartType = h.get('ct');
+  const reserved = new Set(['metric_code','start_dt','end_dt','group','gran','agg','limit','ct']);
+  state.filterCols = []; state.filterVals = {};
+  for (const [k, v] of h.entries()) {
+    if (!reserved.has(k) && v) { state.filterCols.push(k); state.filterVals[k] = v; }
+  }
+  renderAllShelves();
+  renderTree();
+  syncDateDefaults();
+  Promise.all(state.sel.map(ensureProfile)).then(() => { renderDimPalette(); renderFilterShelf(); doQuery(); });
+  return true;
+}
+
+/* ══════════════ 左侧指标树 & 维度面板 ══════════════ */
+function renderTree() {
+  if (!state.catalog.length && $('#conn-banner').classList.contains('on')) return;
+  const kw = $('#q').value.trim().toLowerCase();
+  const frag = document.createDocumentFragment();
+  let last1 = '', last2 = '';
+  for (const m of state.catalog) {
+    if (kw && !(m.metric_name || '').toLowerCase().includes(kw)
+      && !(m.metric_code || '').toLowerCase().includes(kw)
+      && !(m.lvl1_type || '').toLowerCase().includes(kw)
+      && !(m.lvl2_type || '').toLowerCase().includes(kw)) continue;
+    if (m.lvl1_type !== last1) {
+      const d = document.createElement('div'); d.className = 'l1'; d.textContent = m.lvl1_type || '其他指标';
+      frag.appendChild(d); last1 = m.lvl1_type; last2 = '';
+    }
+    if ((m.lvl2_type || '') !== last2 && m.lvl2_type) {
+      const d = document.createElement('div'); d.className = 'l2'; d.textContent = m.lvl2_type;
+      frag.appendChild(d); last2 = m.lvl2_type;
+    }
+    const on = state.sel.includes(m.metric_code);
+    const it = document.createElement('button');
+    it.type = 'button';
+    it.setAttribute('aria-pressed', String(on));
+    it.className = 'mi' + (on ? ' on' : '');
+    it.draggable = true;
+    it.dataset.code = m.metric_code;
+    it.title = `${m.metric_code}\n${m.metric_desc || m.metric_name || ''}\n数据范围: ${m.min_dt || '?'} ~ ${m.max_dt || '?'}`;
+    it.innerHTML = `<span class="grip">⋮⋮</span>`
+      + (on ? `<span class="swatch" style="background:${selColor(m.metric_code)}"></span>` : '')
+      + `<span class="ck"></span><span class="nm">${esc(m.metric_name || m.metric_code)}</span>`
+      + `<span class="tag">${fmtCount(m.cnt)}</span>`;
+    it.onclick = () => toggleMetric(m.metric_code);
+    it.addEventListener('dragstart', e => {
+      state.dragData = { kind: 'metric', code: m.metric_code, from: 'palette' };
+      e.dataTransfer.setData('text/plain', JSON.stringify(state.dragData));
+      e.dataTransfer.effectAllowed = 'copy';
+      it.classList.add('dragging');
+    });
+    it.addEventListener('dragend', () => { it.classList.remove('dragging'); clearDragHighlight(); state.dragData = null; });
+    frag.appendChild(it);
+  }
+  const tree = $('#tree'); tree.innerHTML = ''; tree.appendChild(frag);
+  if (!tree.children.length) tree.innerHTML = '<div class="empty" style="padding:24px 0">无匹配指标</div>';
+}
+
+function unionDimMeta() {
+  const merged = {};
+  for (const p of selProfiles()) {
+    const meta = p.dim_meta || {};
+    for (const [k, info] of Object.entries(meta)) {
+      if (!merged[k]) merged[k] = { ...info };
+      else {
+        merged[k].count = Math.max(merged[k].count || 0, info.count || 0);
+        merged[k].distinct = Math.max(merged[k].distinct || 0, info.distinct || 0);
+        if (info.mode === 'like') merged[k].mode = 'like';
+      }
+    }
+  }
+  return merged;
+}
+
+function renderDimPalette() {
+  const box = $('#dimlist');
+  const meta = unionDimMeta();
+  const keys = sortedDimKeys(meta);
+  $('#dcount').textContent = state.sel.length ? `(${keys.length + 1} 维)` : '';
+  if (!state.sel.length) {
+    box.innerHTML = '<div class="dimempty">选择指标后显示维度</div>';
+    return;
+  }
+  const list = [{ key: 'data_dt', label: '数据日期', isDt: true, mode: 'date' }, ...keys.map(k => ({ ...meta[k], isDt: false }))];
+  box.innerHTML = '';
+  for (const d of list) {
+    const el = document.createElement('div');
+    el.className = 'dpill' + (d.isDt ? ' dtpill' : '');
+    el.draggable = true;
+    el.dataset.dim = d.key;
+    el.tabIndex = 0;
+    el.title = `拖拽到「分组维度」或「筛选条件」(${d.key})`;
+    el.innerHTML = `<span class="grip">⋮⋮</span><span class="dico">${d.isDt ? '◷' : '◈'}</span>`
+      + `<span class="dnm">${esc(d.label || dimName(d.key))}</span>`
+      + `<span class="dk">${esc(d.key)}</span>`
+      + `<span class="qacts">`
+      + `<button class="qa" data-act="group" title="加入分组维度">+分组</button>`
+      + (d.isDt ? '' : `<button class="qa" data-act="filter" title="加入筛选条件">+筛选</button>`)
+      + `</span>`;
+    el.addEventListener('dragstart', e => {
+      state.dragData = { kind: 'dim', dim: d.key, from: 'palette' };
+      e.dataTransfer.setData('text/plain', JSON.stringify(state.dragData));
+      e.dataTransfer.effectAllowed = 'copy';
+      el.classList.add('dragging');
+    });
+    el.addEventListener('dragend', () => { el.classList.remove('dragging'); clearDragHighlight(); state.dragData = null; });
+    el.querySelectorAll('.qa').forEach(btn => btn.onclick = ev => {
+      ev.stopPropagation();
+      if (btn.dataset.act === 'group') addGroupDim(d.key);
+      else addFilterDim(d.key);
+    });
+    box.appendChild(el);
+  }
+}
+
+async function ensureProfile(code) {
+  if (state.profile[code] !== undefined) return;
+  try {
+    const r = await fetch('../api/profile/' + encodeURIComponent(code)).then(x => x.json());
+    state.profile[code] = r.success ? r.data : { cnt: 0, dims: {}, dim_meta: {} };
+  } catch (e) {
+    state.profile[code] = { cnt: 0, dims: {}, dim_meta: {} };
+  }
+}
+
+/* ══════════════ 拖拽架操作 (指标 / 分组 / 筛选) ══════════════ */
+function addMetric(code, silent = false) {
+  if (state.sel.includes(code)) return;
+  if (state.sel.length >= MAXSEL) return toast(`最多同时组合 ${MAXSEL} 个指标`);
+  state.sel.push(code);
+  onMetricsChanged();
+  if (!silent) toast(`已添加指标「${(metricOf(code) || {}).metric_name || code}」`, true);
+}
+function removeMetric(code) {
+  const i = state.sel.indexOf(code);
+  if (i < 0) return;
+  state.sel.splice(i, 1);
+  if (!state.sel.length) { state.filterCols = []; state.filterVals = {}; state.datePin = null; }
+  onMetricsChanged();
+}
+function toggleMetric(code) {
+  if (state.sel.includes(code)) removeMetric(code);
+  else addMetric(code, true);
+}
+function onMetricsChanged() {
+  renderAllShelves();
+  renderTree();
+  syncDateDefaults();
+  updateDirty();
+  if (state.sel.length) {
+    scheduleQuery();
+    Promise.all(state.sel.map(ensureProfile)).then(() => {
+      renderDimPalette();
+      renderFilterShelf();
+    });
+  } else {
+    renderDimPalette();
+    state.last = null;
+    state.lastParams = '';
+    $('#tiles').replaceChildren();
+    $('#pager').replaceChildren();
+    $('#rmeta').textContent = '';
+    $('#sqlbox').textContent = '';
+    $('#crange').textContent = '';
+    $('#sqlhead').classList.remove('on');
+    $('#btn-sql').disabled = true;
+    $('#query-error').hidden = true;
+    ['#chartwrap', '#chartseg', '#modeseg', '#tblseg', '#sqlbox'].forEach(id => $(id).style.display = 'none');
+    $('#tblwrap').innerHTML = '<div class="result-state">从指标目录选择指标，即可查看结果</div>';
+  }
+}
+
+function addGroupDim(dim) {
+  if (state.groups.includes(dim)) { toast(`「${dimName(dim)}」已在分组维度中`); return; }
+  if (state.groups.length >= MAXGROUP) {
+    state.groups[MAXGROUP - 1] = dim;
+    toast(`分组最多 2 个维度，已替换为「${state.groups.map(dimName).join(' × ')}」`, true);
+  } else {
+    state.groups.push(dim);
+  }
+  renderGroupShelf();
+  updateDirty();
+  scheduleQuery();
+}
+function removeGroupDim(dim) {
+  state.groups = state.groups.filter(g => g !== dim);
+  renderGroupShelf();
+  updateDirty();
+  scheduleQuery();
+}
+
+function addFilterDim(dim) {
+  if (dim === 'data_dt') {
+    toast('日期范围请直接在下方「日期」框中调整');
+    return;
+  }
+  if (!state.filterCols.includes(dim)) {
+    state.filterCols.push(dim);
+    renderFilterShelf();
+    toast(`已添加「${dimName(dim)}」筛选器，请选择或输入筛选值`, true);
+  }
+}
+function removeFilterDim(dim) {
+  state.filterCols = state.filterCols.filter(c => c !== dim);
+  delete state.filterVals[dim];
+  renderFilterShelf();
+  renderCrumbs();
+  updateDirty();
+  scheduleQuery();
+}
+
+function renderAllShelves() {
+  renderMetricShelf();
+  renderGroupShelf();
+  renderFilterShelf();
+  renderCrumbs();
+}
+
+function renderMetricShelf() {
+  const z = $('#zone-metrics');
+  z.classList.toggle('has-items', state.sel.length > 0);
+  $('#btn-go').disabled = !state.sel.length || state.querying;
+  $('#btn-csv').disabled = !state.sel.length;
+  $('#btn-clear-m').disabled = !state.sel.length;
+  const bl = $('#btn-lineage');
+  if (bl) {
+    if (state.sel.length) {
+      bl.href = 'lineage.html#node=' + encodeURIComponent('metric.' + state.sel[0]);
+      bl.style.display = 'inline-flex';
+    } else {
+      bl.style.display = 'none';
+    }
+  }
+  const bm = $('#btn-minfo');
+  if (bm) {
+    if (state.sel.length) {
+      bm.href = 'metrics.html#code=' + encodeURIComponent(state.sel[0]);
+      bm.style.display = 'inline-flex';
+    } else {
+      bm.style.display = 'none';
+    }
+  }
+  if (!state.sel.length) {
+    z.innerHTML = '<span class="ph">点击或拖入指标，最多 8 项</span>';
+    return;
+  }
+  z.innerHTML = '';
+  state.sel.forEach((c, idx) => {
+    const m = metricOf(c) || {};
+    const p = document.createElement('span');
+    p.className = 'pill mpill';
+    p.draggable = true;
+    p.dataset.code = c;
+    p.innerHTML = `<span class="cdot" style="background:${selColor(c)}"></span>`
+      + `<span>${esc(m.metric_name || c)}</span>`
+      + (m.metric_unit ? `<span class="cu">${esc(m.metric_unit)}</span>` : '')
+      + `<button class="rm" title="移除">×</button>`;
+    p.querySelector('.rm').onclick = () => removeMetric(c);
+    p.addEventListener('dragstart', e => {
+      state.dragData = { kind: 'metric', code: c, from: 'shelf', idx };
+      e.dataTransfer.setData('text/plain', JSON.stringify(state.dragData));
+      e.dataTransfer.effectAllowed = 'move';
+    });
+    p.addEventListener('dragover', e => {
+      if (state.dragData && state.dragData.kind === 'metric' && state.dragData.from === 'shelf') e.preventDefault();
+    });
+    p.addEventListener('drop', e => {
+      if (!state.dragData || state.dragData.kind !== 'metric' || state.dragData.from !== 'shelf') return;
+      e.preventDefault(); e.stopPropagation();
+      const fromIdx = state.dragData.idx;
+      if (fromIdx !== idx) {
+        const [moved] = state.sel.splice(fromIdx, 1);
+        state.sel.splice(idx, 0, moved);
+        renderTree(); renderMetricShelf(); updateDirty(); scheduleQuery();
+      }
+      clearDragHighlight();
+    });
+    z.appendChild(p);
+  });
+}
+
+function renderGroupShelf() {
+  const z = $('#zone-group');
+  z.classList.toggle('has-items', state.groups.length > 0);
+  const hasDt = state.groups.includes('data_dt');
+  $('#granseg').style.display = hasDt ? '' : 'none';
+  $('#granseg').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.g === state.gran));
+  if (!state.groups.length) {
+    z.innerHTML = '<span class="ph">添加维度以汇总，留空查看明细</span>';
+    return;
+  }
+  z.innerHTML = '';
+  state.groups.forEach((g, idx) => {
+    const p = document.createElement('span');
+    p.className = 'pill gpill' + (g === 'data_dt' ? ' isdt' : '');
+    p.draggable = true;
+    p.dataset.dim = g;
+    p.innerHTML = `<span class="idx">${idx === 0 ? '主' : '次'}</span>`
+      + `<span>${esc(dimName(g))}</span>`
+      + `<button class="rm" title="移除维度">×</button>`;
+    p.querySelector('.rm').onclick = () => removeGroupDim(g);
+    p.addEventListener('dragstart', e => {
+      state.dragData = { kind: 'dim', dim: g, from: 'group', idx };
+      e.dataTransfer.setData('text/plain', JSON.stringify(state.dragData));
+      e.dataTransfer.effectAllowed = 'move';
+    });
+    p.addEventListener('dragover', e => {
+      if (state.dragData && state.dragData.kind === 'dim' && state.dragData.from === 'group') e.preventDefault();
+    });
+    p.addEventListener('drop', e => {
+      if (!state.dragData || state.dragData.kind !== 'dim' || state.dragData.from !== 'group') return;
+      e.preventDefault(); e.stopPropagation();
+      const fromIdx = state.dragData.idx;
+      if (fromIdx !== idx) {
+        const [moved] = state.groups.splice(fromIdx, 1);
+        state.groups.splice(idx, 0, moved);
+        renderGroupShelf(); updateDirty(); scheduleQuery();
+      }
+      clearDragHighlight();
+    });
+    z.appendChild(p);
+  });
+}
+
+function isDimLikeMode(col) {
+  if (LIKE_HINTS.has(col)) return true;
+  const meta = unionDimMeta()[col];
+  return !!(meta && meta.mode === 'like');
+}
+
+function renderFilterShelf() {
+  const z = $('#zone-filters');
+  const cols = state.filterCols;
+  z.classList.toggle('has-items', cols.length > 0);
+  $('#btn-clear-f').style.display = cols.length ? '' : 'none';
+  if (!cols.length) {
+    z.innerHTML = '<span class="ph">添加维度以筛选数据</span>';
+    return;
+  }
+  z.innerHTML = '';
+  for (const col of cols) {
+    const wrap = document.createElement('span');
+    wrap.className = 'fpill';
+    const curVal = state.filterVals[col] || '';
+    const isLike = isDimLikeMode(col);
+    wrap.innerHTML = `<span class="fnm">${esc(dimName(col))}</span>`
+      + (isLike
+        ? `<input id="f_${esc(col)}" placeholder="模糊片段·回车" value="${esc(curVal)}">`
+        : `<select id="f_${esc(col)}"><option value="">加载中…</option></select>`)
+      + `<button class="rm" title="移除筛选">×</button>`;
+    wrap.querySelector('.rm').onclick = () => removeFilterDim(col);
+    if (isLike) {
+      const inp = wrap.querySelector('input');
+      inp.oninput = () => {
+        if (inp.value.trim()) state.filterVals[col] = inp.value.trim();
+        else delete state.filterVals[col];
+        updateDirty();
+      };
+      inp.onkeydown = e => { if (e.key === 'Enter') doQuery(); };
+      inp.onchange = () => { renderCrumbs(); scheduleQuery(); };
+    } else {
+      const sel = wrap.querySelector('select');
+      sel.onchange = () => {
+        if (sel.value) state.filterVals[col] = sel.value;
+        else delete state.filterVals[col];
+        renderCrumbs(); updateDirty(); scheduleQuery();
+      };
+      fillDimSelect(sel, col);
+    }
+    z.appendChild(wrap);
+  }
+}
+
+async function fillDimSelect(sel, col) {
+  const key = col + '|' + [...state.sel].sort().join(',');
+  if (!state.dict[key]) {
+    try {
+      const r = await fetch('../api/dimdict?col=' + encodeURIComponent(col) + '&metric_code=' + encodeURIComponent(state.sel.join(','))).then(x => x.json());
+      state.dict[key] = r.success ? (r.data || []) : [];
+    } catch (e) { state.dict[key] = []; }
+  }
+  const list = state.dict[key] || [];
+  const want = state.filterVals[col] || '';
+  const hasWant = want && list.some(o => String(o.code) === String(want));
+  sel.innerHTML = `<option value="">全部(${list.length})</option>`
+    + (want && !hasWant ? `<option value="${esc(want)}">${esc(want)}</option>` : '')
+    + list.map(o => `<option value="${esc(o.code ?? '')}">${esc(o.code ?? '')}${o.name && o.name !== o.code ? ' · ' + esc(o.name) : ''}</option>`).join('');
+  sel.value = want;
+}
+
+/* Drop Zones 接线 */
+function clearDragHighlight() {
+  document.querySelectorAll('.dropzone.drag-over').forEach(el => el.classList.remove('drag-over'));
+}
+function getDragPayload(e) {
+  if (state.dragData) return state.dragData;
+  try { return JSON.parse(e.dataTransfer.getData('text/plain') || 'null'); } catch { return null; }
+}
+function setupDropZones() {
+  document.querySelectorAll('.dropzone').forEach(z => {
+    const zone = z.dataset.zone;
+    z.addEventListener('dragover', e => {
+      const d = getDragPayload(e);
+      if (!d) return;
+      const ok = (zone === 'metrics' && d.kind === 'metric')
+        || ((zone === 'group' || zone === 'filters') && d.kind === 'dim');
+      if (!ok) return;
+      e.preventDefault();
+      z.classList.add('drag-over');
+    });
+    z.addEventListener('dragleave', e => {
+      if (!z.contains(e.relatedTarget)) z.classList.remove('drag-over');
+    });
+    z.addEventListener('drop', e => {
+      e.preventDefault();
+      z.classList.remove('drag-over');
+      const d = getDragPayload(e);
+      if (!d) return;
+      if (zone === 'metrics' && d.kind === 'metric') {
+        addMetric(d.code);
+      } else if (zone === 'group' && d.kind === 'dim') {
+        if (d.from !== 'group') addGroupDim(d.dim);
+      } else if (zone === 'filters' && d.kind === 'dim') {
+        if (d.from === 'group') removeGroupDim(d.dim);
+        addFilterDim(d.dim);
+      }
+      state.dragData = null;
+    });
+  });
+}
+
+/* ══════════════ 日期默认(针对千万级主表智能窗口) ══════════════ */
+function syncDateDefaults() {
+  const ms = state.sel.map(c => metricOf(c)).filter(Boolean);
+  if (!ms.length) return;
+  const min = ms.map(m => m.min_dt).filter(Boolean).sort()[0] || '';
+  const max = ms.map(m => m.max_dt).filter(Boolean).sort().reverse()[0] || '';
+  const maxCnt = Math.max(...ms.map(m => Number(m.cnt || 0)));
+  if (!state.datesTouched) {
+    $('#end').value = max;
+    let days = maxCnt >= 1_000_000 ? 30 : (maxCnt >= 100_000 ? 90 : 365);
+    let label = days === 30 ? '近30日' : (days === 90 ? '近90日' : '近1年');
+    let start = min;
+    if (max) {
+      const dt = new Date(max + 'T00:00:00Z');
+      dt.setUTCDate(dt.getUTCDate() - days);
+      const s1 = dt.toISOString().slice(0, 10);
+      if (!min || s1 > min) start = s1;
+      else label = '全部';
+    }
+    $('#start').value = start;
+    markQuick(label);
+  }
+  $('#crange').textContent = `可查日期 ${min || '—'} 至 ${max || '—'}`;
+}
+function markQuick(label) {
+  document.querySelectorAll('#quick button').forEach(a => a.classList.toggle('on', !!label && a.textContent === label));
+}
+
+/* ══════════════ 查询执行 ══════════════ */
+let _qt = null;
+function scheduleQuery() { clearTimeout(_qt); _qt = setTimeout(doQuery, 260); }
+function updateDirty() {
+  const el = $('#dirtyflag');
+  const dirty = !!state.lastParams && state.sel.length > 0 && params().toString() !== state.lastParams;
+  el.style.display = dirty ? '' : 'none';
+}
+function params() {
+  const p = new URLSearchParams();
+  p.set('metric_code', state.sel.join(','));
+  if ($('#start').value) p.set('start_dt', $('#start').value);
+  if ($('#end').value) p.set('end_dt', $('#end').value);
+  p.set('group', state.groups.join(','));
+  if (state.groups.includes('data_dt')) p.set('gran', state.gran);
+  p.set('agg', $('#agg').value);
+  for (const [k, v] of Object.entries(state.filterVals)) if (v) p.set(k, v);
+  return p;
+}
+function chartLoading(on) {
+  const w = $('#chartwrap'), ex = w.querySelector('.cloading');
+  if (on && !ex) {
+    const d = document.createElement('div'); d.className = 'cloading';
+    d.innerHTML = '<div class="spinner"></div>数据查询中…';
+    w.appendChild(d);
+  }
+  if (!on && ex) ex.remove();
+}
+async function doQuery() {
+  if (!state.sel.length) return;
+  if (state.querying) return;
+  const used = params();
+  state.querying = true;
+  $('#query-error').hidden = true;
+  const btn = $('#btn-go'); btn.disabled = true; btn.textContent = '查询中…';
+  document.querySelector('.rescard').classList.add('busy');
+  chartLoading(true);
+  try {
+    const r = await fetch('../api/query?' + used).then(x => x.json());
+    if (!state.sel.length || used.toString() !== params().toString()) return;
+    if (!r.success) throw new Error(r.error || '查询失败');
+    state.last = r.data; state.page = 1; state.sort = null;
+    state.lastParams = used.toString();
+    const hashP = new URLSearchParams(used);
+    if (state.chartType !== 'auto') hashP.set('ct', state.chartType);
+    history.replaceState(null, '', '#' + hashP.toString());
+    $('#rmeta').textContent = `${r.data.mode === 'group' ? r.data.keys.length + ' 组' : r.data.rows.length + ' 条明细'} · ${r.data.elapsed_ms} ms`;
+    $('#sqlbox').textContent = r.data.sql || '';
+    $('#btn-sql').disabled = !r.data.sql;
+    renderCrumbs();
+    if (r.data.truncated) toast('结果行数达到上限已截断，可缩小日期或添加维度筛选');
+    renderResult();
+  } catch (e) {
+    if (state.sel.length && used.toString() === params().toString()) {
+      $('#query-error').textContent = '查询失败：' + e.message;
+      $('#query-error').hidden = false;
+    }
+  } finally {
+    chartLoading(false);
+    state.querying = false; btn.disabled = !state.sel.length; btn.textContent = '查询';
+    if (state.sel.length && used.toString() !== params().toString()) scheduleQuery();
+    document.querySelector('.rescard').classList.remove('busy');
+    updateDirty();
+  }
+}
+
+/* ══════════════ 面包屑与下钻 ══════════════ */
+function monthEnd(y, m) { return String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0'); }
+function renderCrumbs() {
+  const box = $('#crumbs');
+  const active = Object.entries(state.filterVals).filter(([, v]) => v);
+  if (!active.length && !state.datePin) { box.className = 'crumbs'; box.innerHTML = ''; return; }
+  const sep = '<span style="color:var(--faint)">▸</span>';
+  let html = `<span class="crumb root" id="crumb-root" title="清除全部下钻和筛选">全部</span>`;
+  if (state.datePin) {
+    html += sep + `<span class="crumb"><span>日期 <b>${esc(state.datePin.label)}</b></span><button class="x" id="x-pin">×</button></span>`;
+  }
+  for (const [c, v] of active) {
+    html += sep + `<span class="crumb"><span>${esc(dimName(c))} = <b>${esc(v)}</b></span><button class="x" data-xf="${esc(c)}">×</button></span>`;
+  }
+  html += `<span class="hint">点击图表/表格行继续下钻</span>`;
+  box.className = 'crumbs on';
+  box.innerHTML = html;
+  $('#crumb-root').onclick = () => {
+    state.filterCols = []; state.filterVals = {}; unpinDate(true);
+    renderFilterShelf(); renderCrumbs(); updateDirty(); scheduleQuery();
+  };
+  const xp = $('#x-pin');
+  if (xp) xp.onclick = () => { unpinDate(true); renderCrumbs(); updateDirty(); scheduleQuery(); };
+  box.querySelectorAll('[data-xf]').forEach(b => b.onclick = () => removeFilterDim(b.dataset.xf));
+}
+function unpinDate(restore) {
+  if (!state.datePin) return;
+  if (restore && state.datePin.prevStart !== undefined) {
+    $('#start').value = state.datePin.prevStart;
+    $('#end').value = state.datePin.prevEnd;
+  }
+  state.datePin = null;
+}
+function closeDrillMenu() {
+  const m = $('#drillmenu');
+  if (m) { m.classList.remove('on'); m.innerHTML = ''; }
+}
+function openDrillMenu(title, items, ev) {
+  const m = $('#drillmenu'); if (!m) return;
+  let html = `<div class="dm-hd"><span class="dm-t" title="${esc(title)}">${esc(title)}</span><button class="dm-x" type="button" aria-label="关闭">×</button></div><div class="dm-list">`;
+  items.forEach((it, i) => {
+    if (it.sep) { html += `<div class="dm-sep">${esc(it.sep)}</div>`; return; }
+    html += `<button type="button" class="dm-item ${it.cls || ''}" data-i="${i}">`
+      + `<span class="ico">${it.ico || '◈'}</span>`
+      + `<span class="nm">${esc(it.label)}</span>`
+      + (it.rec ? `<span class="rec">推荐</span>` : (it.sub ? `<span class="subk">${esc(it.sub)}</span>` : ''))
+      + `</button>`;
+  });
+  html += `</div>`;
+  m.innerHTML = html;
+  m.dataset.openedAt = String(Date.now());
+  m.classList.add('on');
+  m.onclick = e => e.stopPropagation();
+  m.querySelector('.dm-x').onclick = closeDrillMenu;
+  m.querySelectorAll('.dm-item').forEach(btn => {
+    btn.onclick = () => {
+      const action = items[+btn.dataset.i]?.action;
+      closeDrillMenu();
+      if (action) action();
+    };
+  });
+  const cx = ev?.clientX ?? window.innerWidth / 2;
+  const cy = ev?.clientY ?? window.innerHeight / 2;
+  const rect = m.getBoundingClientRect();
+  const left = Math.max(10, Math.min(cx + 8, window.innerWidth - rect.width - 12));
+  const top = Math.max(10, Math.min(cy + 8, window.innerHeight - rect.height - 12));
+  m.style.left = left + 'px';
+  m.style.top = top + 'px';
+}
+
+function drillDate(key, targetDim) {
+  key = String(key);
+  let s, e, label;
+  if (/^\d{4}$/.test(key)) { s = key + '-01-01'; e = key + '-12-31'; label = key + '年'; }
+  else if (/^\d{4}-Q\d$/.test(key)) {
+    const y = +key.slice(0, 4), q = +key.slice(6), m1 = (q - 1) * 3 + 1, m2 = q * 3;
+    s = `${y}-${String(m1).padStart(2, '0')}-01`; e = `${y}-${String(m2).padStart(2, '0')}-${monthEnd(y, m2)}`; label = key;
+  } else if (/^\d{4}-\d{2}$/.test(key)) {
+    const y = +key.slice(0, 4), m = +key.slice(5); s = `${key}-01`; e = `${key}-${monthEnd(y, m)}`; label = key;
+  } else { s = e = key.slice(0, 10); label = s; }
+  if (!state.datePin) state.datePin = { prevStart: $('#start').value, prevEnd: $('#end').value };
+  Object.assign(state.datePin, { start: s, end: e, label });
+  $('#start').value = s; $('#end').value = e; state.datesTouched = true; markQuick('');
+  if (targetDim === '__DETAIL__') {
+    state.groups = [];
+    renderGroupShelf(); renderCrumbs(); updateDirty(); scheduleQuery();
+    toast(`已下钻 ${label} 原始明细`, true);
+    return;
+  }
+  const meta = unionDimMeta();
+  const chosen = targetDim || sortedDimKeys(meta).find(k => !state.filterVals[k]);
+  if (chosen) state.groups = [chosen];
+  renderGroupShelf(); renderCrumbs(); updateDirty(); scheduleQuery();
+  toast(`已下钻 ${label}${chosen ? ' 的「' + dimName(chosen) + '」分布' : ''}`, true);
+}
+
+function promptDrillDate(key, ev) {
+  const meta = unionDimMeta();
+  const keys = sortedDimKeys(meta).filter(k => !state.filterVals[k]);
+  const eqKeys = keys.filter(k => !isDimLikeMode(k));
+  const likeKeys = keys.filter(k => isDimLikeMode(k));
+  if (!keys.length) { drillDate(key, '__DETAIL__'); return; }
+  const items = [];
+  if (eqKeys.length) {
+    items.push({ sep: '按业务维度拆解' });
+    eqKeys.forEach((k, idx) => items.push({
+      ico: '◈', label: `按 ${dimName(k)}`, rec: idx === 0,
+      action: () => drillDate(key, k),
+    }));
+  }
+  if (likeKeys.length) {
+    items.push({ sep: '按标识符维度拆解' });
+    likeKeys.forEach(k => items.push({
+      ico: '⌕', label: `按 ${dimName(k)}`,
+      action: () => drillDate(key, k),
+    }));
+  }
+  items.push({ sep: '原始数据' });
+  items.push({ ico: '☰', cls: 'detail', label: '查看该期原始明细', action: () => drillDate(key, '__DETAIL__') });
+  openDrillMenu(`下钻 ${key} · 选择维度`, items, ev);
+}
+
+function drillDims(pairs, targetGroup = 'data_dt') {
+  const ok = pairs.filter(([c, v]) => c && c !== 'data_dt' && v && v !== '—');
+  if (!ok.length) return;
+  for (const [c, v] of ok) {
+    if (!state.filterCols.includes(c)) state.filterCols.push(c);
+    state.filterVals[c] = String(v);
+  }
+  if (targetGroup === 'data_dt') {
+    unpinDate(true);
+    state.groups = ['data_dt'];
+  } else if (targetGroup === '__DETAIL__') {
+    state.groups = [];
+  } else {
+    state.groups = [targetGroup];
+  }
+  renderGroupShelf(); renderFilterShelf(); renderCrumbs(); updateDirty(); scheduleQuery();
+  const condStr = ok.map(([c, v]) => `${dimName(c)}=${v}`).join(' · ');
+  const tail = targetGroup === 'data_dt' ? '（历史趋势）' : (targetGroup === '__DETAIL__' ? '（原始明细）' : `（按 ${dimName(targetGroup)} 细分）`);
+  toast(`已下钻：${condStr}${tail}`, true);
+}
+
+function promptDrillDims(pairs, ev) {
+  const ok = pairs.filter(([c, v]) => c && c !== 'data_dt' && v && v !== '—');
+  if (!ok.length) return;
+  const used = new Set([...Object.keys(state.filterVals).filter(k => state.filterVals[k]), ...ok.map(([c]) => c)]);
+  const meta = unionDimMeta();
+  const nextKeys = sortedDimKeys(meta).filter(k => !used.has(k));
+  const eqKeys = nextKeys.filter(k => !isDimLikeMode(k));
+  const likeKeys = nextKeys.filter(k => isDimLikeMode(k));
+  const title = ok.map(([c, v]) => `${dimName(c)}=${v}`).join(' · ');
+  const items = [
+    { ico: '◷', cls: 'trend', label: '查看历史趋势（按数据日期）', rec: true, action: () => drillDims(ok, 'data_dt') },
+  ];
+  if (eqKeys.length) {
+    items.push({ sep: '继续按业务维度细分' });
+    eqKeys.forEach(k => items.push({ ico: '◈', label: `细分：按 ${dimName(k)}`, action: () => drillDims(ok, k) }));
+  }
+  if (likeKeys.length) {
+    items.push({ sep: '按标识符维度细分' });
+    likeKeys.forEach(k => items.push({ ico: '⌕', label: `细分：按 ${dimName(k)}`, action: () => drillDims(ok, k) }));
+  }
+  items.push({ sep: '原始数据' });
+  items.push({ ico: '☰', cls: 'detail', label: '查看匹配原始明细', action: () => drillDims(ok, '__DETAIL__') });
+  openDrillMenu(`下钻 ${title}`, items, ev);
+}
+
+/* ══════════════ 结果渲染 (KPI + 图表 + 交叉透视表/宽表/明细) ══════════════ */
+function renderResult() {
+  const d = state.last; if (!d) return;
+  const gkeys = d.group_keys || (d.group ? d.group.split(',') : []);
+  const is2D = d.mode === 'group' && gkeys.length === 2;
+  $('#tblseg').style.display = is2D ? '' : 'none';
+  $('#tblseg').querySelectorAll('button').forEach(a => a.classList.toggle('on', a.dataset.tv === state.tblView));
+  if (d.mode === 'group') {
+    if (!d.keys.length) {
+      $('#tiles').innerHTML = ''; $('#chartwrap').style.display = 'none';
+      $('#chartseg').style.display = 'none'; $('#modeseg').style.display = 'none';
+      $('#tblwrap').innerHTML = '<div class="result-state">当前条件下无数据，可调整日期或筛选条件</div>';
+      $('#pager').innerHTML = ''; return;
+    }
+    $('#chartwrap').style.display = '';
+    $('#chartseg').style.display = '';
+    $('#chartseg').querySelectorAll('button').forEach(a => a.classList.toggle('on', a.dataset.ct === state.chartType));
+    renderTilesGrouped(d);
+    drawChart(d);
+  } else {
+    $('#chartwrap').style.display = 'none';
+    $('#chartseg').style.display = 'none';
+    $('#modeseg').style.display = 'none';
+    renderTilesDetail(d);
+  }
+  renderTable(1);
+}
+
+function renderTilesGrouped(d) {
+  const codes = d.metrics.map(m => m.code);
+  const isDt = d.group === 'data_dt';
+  let html = `<div class="tile" style="--tc:var(--sub)"><div class="v">${d.keys.length}</div><div class="l">分组数 (${esc(d.group_label || d.group)})</div></div>`;
+  let totalC = 0;
+  for (const c of codes) totalC += (d.counts[c] || []).reduce((a, b) => a + (b || 0), 0);
+  html += `<div class="tile" style="--tc:var(--muted)"><div class="v">${fmtNum(totalC)}</div><div class="l">覆盖记录数</div></div>`;
+  for (const m of d.metrics) {
+    const vs = (d.series[m.code] || []).filter(x => x !== null && x !== undefined).map(Number).filter(isFinite);
+    if (!vs.length) continue;
+    const sum = vs.reduce((a, b) => a + b, 0);
+    let body;
+    if (isDt) {
+      const last = vs[vs.length - 1], first = vs[0];
+      const chg = first !== 0 ? (last - first) / Math.abs(first) * 100 : null;
+      body = `<div class="v">${fmtBig(last)}<span style="font-size:11px;color:var(--faint);font-weight:400;margin-left:4px">${esc(m.unit || '')}</span></div>`
+        + `<div class="d ${chg === null ? 'fl' : (chg >= 0 ? 'up' : 'dn')}">首期 ${fmtBig(first)} → ${chg === null ? '—' : (chg >= 0 ? '▲ ' : '▼ ') + Math.abs(chg).toFixed(1) + '%'}</div>`;
+    } else {
+      body = `<div class="v">${fmtBig(sum)}</div><div class="d fl">${esc(d.agg)} 汇总${m.unit ? ' · ' + esc(m.unit) : ''}</div>`;
+    }
+    html += `<div class="tile" style="--tc:${selColor(m.code)}"><div class="l" title="${esc(m.name)}">${esc(m.name)}</div>${body}</div>`;
+  }
+  $('#tiles').innerHTML = html;
+}
+
+function renderTilesDetail(d) {
+  const rows = d.rows || [];
+  const vs = rows.map(r => Number(r[3])).filter(isFinite);
+  const sum = vs.reduce((a, b) => a + b, 0);
+  $('#tiles').innerHTML = `
+    <div class="tile" style="--tc:var(--series-2)"><div class="v">${rows.length}</div><div class="l">返回明细行</div></div>
+    <div class="tile" style="--tc:var(--accent)"><div class="v">${fmtBig(sum)}</div><div class="l">当前明细合计</div></div>
+    <div class="tile" style="--tc:var(--series-4)"><div class="v">${fmtBig(vs.length ? sum / vs.length : 0)}</div><div class="l">当前明细均值</div></div>
+    <div class="tile" style="--tc:var(--muted)"><div class="v" style="font-size:15px">${esc(rows[0]?.[0] || '—')}</div><div class="l">最新数据日期</div></div>`;
+}
+
+/* ══════════════ ECharts 图表(含 1D / 2D 交叉 / 趋势拆分 / 饼图) ══════════════ */
+function fmtAxisTrim(x) {
+  let s = Math.abs(x) >= 100 ? x.toFixed(0) : Math.abs(x) >= 10 ? x.toFixed(1) : x.toFixed(2);
+  return s.includes('.') ? s.replace(/0+$/, '').replace(/\.$/, '') : s;
+}
+function fmtAxis(v) {
+  if (v === null || v === undefined || !isFinite(v)) return '—';
+  const a = Math.abs(v);
+  if (a >= 1e12) return fmtAxisTrim(v / 1e12) + '万亿';
+  if (a >= 1e8)  return fmtAxisTrim(v / 1e8) + '亿';
+  if (a >= 1e4)  return fmtAxisTrim(v / 1e4) + '万';
+  return String(v);
+}
+
+function onChartClick(p) {
+  const d = state.last; if (!d || d.mode !== 'group') return;
+  const gkeys = d.group_keys || (d.group ? d.group.split(',') : []);
+  const ev = p.event?.event || p.event;
+  if (ev && ev.stopPropagation) ev.stopPropagation();
+  if (gkeys.length === 1 && gkeys[0] === 'data_dt') {
+    if (p.name) promptDrillDate(String(p.name), ev);
+  } else if (gkeys.length === 1) {
+    const full = (state.chartKeyMap && state.chartKeyMap.get(p.name)) ?? p.name;
+    promptDrillDims([[gkeys[0], full]], ev);
+  } else if (gkeys.length === 2) {
+    const rowVal = (state.chartKeyMap && state.chartKeyMap.get(p.name)) ?? p.name;
+    const colVal = p.seriesName;
+    if (gkeys[0] === 'data_dt') promptDrillDims([[gkeys[1], colVal]], ev);
+    else promptDrillDims([[gkeys[0], rowVal], [gkeys[1], colVal]], ev);
+  }
+}
+
+function drawChart(d) {
+  const el = $('#chart');
+  if (typeof echarts === 'undefined') {
+    el.innerHTML = '<div style="padding:40px 0;text-align:center;color:var(--red)">图表组件未加载(echarts.min.js)</div>';
+    return;
+  }
+  if (!state.chart) { state.chart = echarts.init(el); state.chart.on('click', onChartClick); }
+  const gkeys = d.group_keys || (d.group ? d.group.split(',') : []);
+  const is2D = gkeys.length === 2 && Array.isArray(d.key_parts);
+
+  /* 二维交叉图: 行=g0, 系列=TOP8 的 g1 (取首指标展示) */
+  if (is2D) {
+    $('#modeseg').style.display = 'none'; state.mode = 'actual';
+    const m0 = d.metrics[0];
+    const rowSet = [], colTotals = {};
+    const cell = {};
+    d.key_parts.forEach((pair, i) => {
+      const r = pair[0] === null ? '—' : String(pair[0]);
+      const c = pair[1] === null ? '—' : String(pair[1]);
+      const v = d.series[m0.code][i];
+      if (!rowSet.includes(r)) rowSet.push(r);
+      const nv = v === null || v === undefined ? 0 : Number(v);
+      colTotals[c] = (colTotals[c] || 0) + Math.abs(isFinite(nv) ? nv : 0);
+      cell[r + '\0' + c] = v === null || v === undefined ? null : Number(v);
+    });
+    const isRowDt = gkeys[0] === 'data_dt';
+    const topCols = Object.entries(colTotals).sort((a, b) => b[1] - a[1]).slice(0, 8).map(x => x[0]);
+    const xRows = isRowDt ? rowSet : rowSet.slice(0, 15);
+    state.chartKeyMap = new Map(xRows.map(r => [r, r]));
+    const wantLine = state.chartType === 'line' || (state.chartType === 'auto' && isRowDt);
+    const series = topCols.map((col, ci) => ({
+      name: col,
+      type: wantLine ? 'line' : 'bar',
+      smooth: wantLine ? 0.3 : false,
+      showSymbol: xRows.length <= 24,
+      barMaxWidth: 20,
+      itemStyle: { color: PALETTE[ci % PALETTE.length] },
+      data: xRows.map(r => cell[r + '\0' + col] ?? null),
+    }));
+    const opt = {
+      color: PALETTE,
+      grid: { left: 74, right: 36, top: 44, bottom: isRowDt ? 58 : 36 },
+      tooltip: { trigger: 'axis', valueFormatter: v => v == null ? '—' : fmtNum(v) },
+      legend: { top: 6, type: 'scroll', textStyle: { fontSize: 12, color: 'var(--sub)' } },
+      ...(isRowDt ? { dataZoom: [{ type: 'inside' }, { type: 'slider', height: 15, bottom: 10 }] } : {}),
+      xAxis: { type: 'category', data: xRows, axisLabel: { fontSize: 11, color: 'var(--muted)' } },
+      yAxis: { type: 'value', scale: true, axisLabel: { fontSize: 11, color: 'var(--muted)', formatter: fmtAxis }, splitLine: { lineStyle: { color: 'var(--line2)' } } },
+      series,
+    };
+    Platform.setChartOption(state.chart, opt, true);
+    state.chart.resize();
+    return;
+  }
+
+  /* 一维图 */
+  const isDt = gkeys[0] === 'data_dt';
+  const seg = $('#modeseg');
+  if (isDt && d.metrics.length > 1) {
+    seg.style.display = '';
+    seg.querySelectorAll('button').forEach(a => a.classList.toggle('on', a.dataset.m === state.mode));
+  } else { seg.style.display = 'none'; state.mode = 'actual'; }
+
+  let keys = d.keys.slice();
+  const idxOf = new Map(d.keys.map((k, i) => [k, i]));
+  let labels = keys.map(k => k === null ? '—' : String(k));
+  if (!isDt) {
+    const c0 = d.metrics[0].code;
+    keys = [...keys].sort((a, b) => Math.abs(Number(d.series[c0][idxOf.get(b)] || 0)) - Math.abs(Number(d.series[c0][idxOf.get(a)] || 0))).slice(0, 15);
+    labels = keys.map(k => (k === null ? '—' : String(k)).slice(0, 18));
+    state.chartKeyMap = new Map(labels.map((l, i) => [l, keys[i] === null ? '—' : String(keys[i])]));
+  } else {
+    state.chartKeyMap = new Map(labels.map((l, i) => [l, String(keys[i])]));
+  }
+
+  /* 饼图模式 */
+  if (state.chartType === 'pie' && !isDt) {
+    const m0 = d.metrics[0];
+    const pieData = keys.map((k, i) => ({
+      name: labels[i],
+      value: Math.abs(Number(d.series[m0.code][idxOf.get(k)] || 0)),
+    })).filter(x => x.value > 0);
+    Platform.setChartOption(state.chart, {
+      color: PALETTE,
+      tooltip: { trigger: 'item', formatter: p => `${esc(p.name)}<br>${esc(m0.name)}: <b>${fmtNum(p.value)}</b> (${p.percent}%)` },
+      legend: { type: 'scroll', orient: 'vertical', right: 16, top: 20, bottom: 20, textStyle: { fontSize: 12 } },
+      series: [{ type: 'pie', radius: ['42%', '72%'], center: ['40%', '52%'], data: pieData, itemStyle: { borderRadius: 5, borderColor: 'var(--card)', borderWidth: 2 } }],
+    }, true);
+    state.chart.resize();
+    return;
+  }
+
+  const units = [...new Set(d.metrics.map(m => m.unit || ''))];
+  const axMap = {};
+  if (units.length <= 2) units.forEach((u, i) => axMap[u] = i);
+  else units.forEach(u => axMap[u] = 0);
+  if (units.length > 2 && state.mode === 'actual' && d.metrics.length > 1 && isDt) {
+    const sig = [...state.sel].sort().join(',');
+    if (!state.indexTipped[sig]) { toast('所选指标单位超过 2 种，已自动切为指数化对比', true); state.indexTipped[sig] = 1; }
+    state.mode = 'index';
+    seg.querySelectorAll('button').forEach(a => a.classList.toggle('on', a.dataset.m === state.mode));
+  }
+  const indexed = state.mode === 'index';
+  const wantLine = state.chartType === 'line' || (state.chartType === 'auto' && isDt);
+  const nAx = indexed ? 1 : Math.min(units.length, 2);
+
+  const series = d.metrics.map(m => {
+    let vals = keys.map(k => d.series[m.code][idxOf.get(k)]);
+    if (indexed) {
+      const j0 = vals.findIndex(v => v !== null && v !== undefined && isFinite(Number(v)));
+      const base = j0 >= 0 ? Number(vals[j0]) : null;
+      vals = vals.map(v => (v == null || !base) ? null : Math.round(Number(v) / base * 10000) / 100);
+    } else {
+      vals = vals.map(v => v == null ? null : Number(v));
+    }
+    const color = selColor(m.code);
+    const ax = indexed ? 0 : axMap[m.unit || ''];
+    const name = m.name + (indexed ? '' : (m.unit ? `(${m.unit})` : ''));
+    if (wantLine) {
+      return {
+        name, type: 'line', data: vals, smooth: .3, showSymbol: keys.length <= 24, connectNulls: true,
+        lineStyle: { width: 2.2, color }, itemStyle: { color }, yAxisIndex: ax,
+        ...(d.metrics.length === 1 && !indexed ? { areaStyle: { opacity: .17, color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color }, { offset: 1, color: 'transparent' }] } } } : {}),
+      };
+    }
+    return {
+      name, type: 'bar', data: vals, barMaxWidth: 20,
+      itemStyle: { color, borderRadius: isDt ? [3, 3, 0, 0] : [0, 3, 3, 0] },
+      ...(isDt ? { yAxisIndex: ax } : { xAxisIndex: ax }),
+    };
+  });
+
+  const valAxes = [];
+  for (let i = 0; i < nAx; i++) {
+    valAxes.push({
+      type: 'value', scale: true, splitLine: { lineStyle: { color: 'var(--line2)' } },
+      axisLabel: { fontSize: 11, color: 'var(--muted)', formatter: v => indexed ? String(v) : fmtAxis(v) },
+      ...(nAx === 2 ? { name: i === 0 ? '左' : '右', nameTextStyle: { color: 'var(--muted)', fontSize: 11 } } : {}),
+    });
+  }
+  const catAxis = {
+    type: 'category', data: labels,
+    axisLabel: { fontSize: 11, color: 'var(--muted)', width: 120, overflow: 'truncate' },
+    splitLine: { show: false }, axisLine: { lineStyle: { color: 'var(--line)' } },
+  };
+  const horizontal = !wantLine && !isDt;
+  const opt = {
+    color: PALETTE,
+    grid: { left: horizontal ? 120 : 76, right: nAx === 2 ? 72 : 36, top: 42, bottom: isDt ? 58 : 26 },
+    tooltip: { trigger: 'axis', valueFormatter: v => v == null ? '—' : (indexed ? String(v) : fmtNum(v)) },
+    legend: { top: 6, type: 'scroll', textStyle: { fontSize: 12, color: 'var(--sub)' } },
+    ...(isDt ? { dataZoom: [{ type: 'inside' }, { type: 'slider', height: 15, bottom: 10 }] } : {}),
+    ...(horizontal ? { yAxis: catAxis, xAxis: valAxes } : { xAxis: catAxis, yAxis: valAxes }),
+    series,
+  };
+  Platform.setChartOption(state.chart, opt, true);
+  state.chart.resize();
+}
+
+/* ══════════════ 表格渲染(交叉透视表 / 宽表 / 明细) ══════════════ */
+function renderTable(page) {
+  const d = state.last; if (!d) return;
+  const gkeys = d.group_keys || (d.group ? d.group.split(',') : []);
+  const is2D = d.mode === 'group' && gkeys.length === 2 && Array.isArray(d.key_parts);
+
+  /* 二维交叉透视表视图 */
+  if (is2D && state.tblView === 'pivot') {
+    const m0 = d.metrics[0];
+    const rList = [], cList = [], cell = {}, rSum = {};
+    d.key_parts.forEach((pair, i) => {
+      const r = pair[0] === null ? '—' : String(pair[0]);
+      const c = pair[1] === null ? '—' : String(pair[1]);
+      const v = d.series[m0.code][i];
+      if (!rList.includes(r)) rList.push(r);
+      if (!cList.includes(c)) cList.push(c);
+      cell[r + '\0' + c] = v;
+      if (v != null && isFinite(Number(v))) rSum[r] = (rSum[r] || 0) + Number(v);
+    });
+    const showCols = cList.slice(0, 30);
+    const per = 25, pages = Math.max(1, Math.ceil(rList.length / per));
+    page = Math.min(Math.max(page, 1), pages); state.page = page;
+    const viewR = rList.slice((page - 1) * per, page * per);
+    const html = `<table><thead><tr><th>${esc(dimName(gkeys[0]))} \\ ${esc(dimName(gkeys[1]))}</th>`
+      + showCols.map(c => `<th class="num">${esc(c)}</th>`).join('')
+      + `<th class="num">行合计</th></tr></thead><tbody>`
+      + viewR.map(r => `<tr><td><b>${esc(r)}</b></td>`
+        + showCols.map(c => {
+          const v = cell[r + '\0' + c];
+          return v == null ? '<td class="void">—</td>' : `<td class="num">${fmtNum(v)}</td>`;
+        }).join('')
+        + `<td class="num"><b>${rSum[r] !== undefined ? fmtNum(rSum[r]) : '—'}</b></td></tr>`).join('')
+      + `</tbody></table>`;
+    $('#tblwrap').innerHTML = html;
+    renderPager(page, pages, rList.length, cList.length > 30 ? `（列取前 30 / 共 ${cList.length} 列）` : '');
+    return;
+  }
+
+  /* 常规宽表或明细表 */
+  const per = 20;
+  const isDt = d.mode === 'group' && gkeys.length === 1 && gkeys[0] === 'data_dt';
+  const n = d.metrics.length;
+  let rows;
+  if (d.mode === 'group') {
+    const rawRows = d.keys.map((k, i) => [k, ...d.metrics.map(m => d.series[m.code][i]), ...d.metrics.map(m => d.counts[m.code][i])]);
+    const s = state.sort;
+    const idx = s ? s.idx : 0, dir = s ? s.dir : (isDt ? -1 : 1);
+    rows = [...rawRows].sort((a, b) => {
+      const x = a[idx], y = b[idx];
+      if (idx > 0) {
+        const nx = (x == null || !isFinite(Number(x))) ? null : Number(x);
+        const ny = (y == null || !isFinite(Number(y))) ? null : Number(y);
+        if (nx === null && ny === null) return 0;
+        if (nx === null) return 1; if (ny === null) return -1;
+        return (nx - ny) * dir;
+      }
+      return String(x ?? '').localeCompare(String(y ?? ''), 'zh') * dir;
+    });
+  } else {
+    rows = d.rows || [];
+  }
+  const pages = Math.max(1, Math.ceil(rows.length / per));
+  page = Math.min(Math.max(page, 1), pages); state.page = page;
+  const view = rows.slice((page - 1) * per, page * per);
+
+  let html;
+  if (d.mode === 'group') {
+    const thSort = (i, label) => `<th class="${i > 0 ? 'num' : ''} sortable" data-idx="${i}">${label}${state.sort && state.sort.idx === i ? `<span class="arr">${state.sort.dir > 0 ? '▲' : '▼'}</span>` : ''}</th>`;
+    const heads = d.metrics.map((m, ci) => thSort(1 + ci, `<span class="hdot" style="background:${selColor(m.code)}"></span>${esc(m.name)}${m.unit ? `<span style="color:var(--muted);font-weight:400"> ${esc(m.unit)}</span>` : ''}`)).join('')
+      + (n === 1 ? thSort(1 + n, '明细行数') : '');
+    html = `<table><thead><tr>${thSort(0, esc(d.group_label || d.group))}${heads}</tr></thead><tbody>`
+      + view.map(r => {
+        const cells = d.metrics.map((_, i) => r[1 + i] == null ? '<td class="void">—</td>' : `<td class="num">${fmtNum(r[1 + i])}</td>`).join('');
+        const cnt = n === 1 ? `<td class="num" style="color:var(--muted)">${fmtNum(r[1 + n])}</td>` : '';
+        return `<tr class="drillrow" data-key="${esc(r[0] ?? '')}"><td>${r[0] == null ? '<span class="void">—</span>' : esc(r[0])}</td>${cells}${cnt}</tr>`;
+      }).join('') + `</tbody></table>`;
+  } else {
+    const parsed = view.map(r => {
+      const s = String(r[2] || '').trim();
+      if (!s || s === '{}') return {};
+      if (!s.startsWith('{')) return { raw_dim: s };
+      try { const o = JSON.parse(s.replace(/,\s*}/g, '}')); return (o && typeof o === 'object') ? o : {}; } catch { return { raw_dim: s }; }
+    });
+    const keys = [...new Set(parsed.flatMap(o => Object.keys(o)))];
+    html = `<table><thead><tr><th>数据日期</th><th>指标名称</th>`
+      + keys.map(k => `<th>${esc(dimName(k.toLowerCase()))}</th>`).join('')
+      + `<th class="num">指标值</th></tr></thead><tbody>`
+      + view.map((r, i) => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td>`
+        + keys.map(k => { const v = parsed[i][k]; return v == null || v === '' ? '<td class="void">—</td>' : `<td>${esc(v)}</td>`; }).join('')
+        + `<td class="num">${fmtNum(r[3])}</td></tr>`).join('') + `</tbody></table>`;
+  }
+  $('#tblwrap').innerHTML = view.length ? html : '<div class="empty">无数据</div>';
+  renderPager(page, pages, rows.length);
+
+  if (d.mode === 'group') {
+    document.querySelectorAll('#tblwrap th.sortable').forEach(th => {
+      th.onclick = () => {
+        const i = +th.dataset.idx;
+        state.sort = (state.sort && state.sort.idx === i) ? { idx: i, dir: -state.sort.dir } : { idx: i, dir: i === 0 ? 1 : -1 };
+        renderTable(1);
+      };
+    });
+    document.querySelectorAll('#tblwrap tbody tr.drillrow').forEach(tr => {
+      tr.title = isDt ? '点击选择下钻维度或查看当日明细' : '点击选择下钻趋势、细分维度或查看明细';
+      tr.onclick = ev => {
+        ev.stopPropagation();
+        const key = tr.dataset.key; if (!key) return;
+        if (isDt) { promptDrillDate(key, ev); return; }
+        const parts = key.split('|');
+        promptDrillDims(gkeys.map((g, i) => [g, parts[i] ?? key]), ev);
+      };
+    });
+  }
+}
+
+function renderPager(page, pages, total, extra = '') {
+  $('#pager').innerHTML = pages > 1
+    ? `<button class="btn ghost sm" id="pg-prev">上一页</button> 第 <input class="pgnum" id="pgnum" value="${page}"> / ${pages} 页（共 ${total} 行${extra}） <button class="btn ghost sm" id="pg-next">下一页</button>`
+    : (total > 0 ? `<span>共 ${total} 行${extra}</span>` : '');
+  if (pages > 1) {
+    $('#pg-prev').onclick = () => renderTable(state.page - 1);
+    $('#pg-next').onclick = () => renderTable(state.page + 1);
+    $('#pgnum').onchange = e => { const n = parseInt(e.target.value, 10); renderTable(isFinite(n) ? n : state.page); };
+  }
+}
+
+/* ══════════════ 初始化与事件绑定 ══════════════ */
+function init() {
+  document.querySelectorAll('.side .hd').forEach(toggle => {
+    const panel = toggle.closest('.panel');
+    const setOpen = open => {
+      panel.classList.toggle('folded', !open);
+      toggle.setAttribute('aria-expanded', String(open));
+    };
+    if (matchMedia('(max-width:690px)').matches && panel !== panel.parentElement.firstElementChild) setOpen(false);
+    toggle.onclick = () => setOpen(panel.classList.contains('folded'));
+  });
+  setupDropZones();
+  $('#q').addEventListener('input', renderTree);
+  $('#btn-refresh').onclick = () => loadCatalog(true);
+  $('#agg').onchange = () => { updateDirty(); scheduleQuery(); };
+  $('#btn-clear-m').onclick = () => { state.sel = []; state.filterCols = []; state.filterVals = {}; onMetricsChanged(); };
+  $('#btn-detail').onclick = () => { state.groups = []; renderGroupShelf(); updateDirty(); scheduleQuery(); };
+  $('#btn-clear-f').onclick = () => { state.filterCols = []; state.filterVals = {}; renderFilterShelf(); renderCrumbs(); updateDirty(); scheduleQuery(); };
+  $('#granseg').onclick = e => {
+    const b = e.target.closest('button[data-g]'); if (!b) return;
+    state.gran = b.dataset.g; renderGroupShelf(); updateDirty(); scheduleQuery();
+  };
+  $('#quick').innerHTML = [['最新1日', 0.5], ['近7日', 7], ['近30日', 30], ['近90日', 90], ['近1年', 365], ['全部', 0]]
+    .map(([l, dd]) => `<button type="button" data-d="${dd}">${l}</button>`).join('');
+  document.querySelectorAll('#quick button').forEach(a => a.onclick = () => {
+    const ms = state.sel.map(c => metricOf(c)).filter(Boolean);
+    const max = ms.map(m => m.max_dt).filter(Boolean).sort().reverse()[0]; if (!max) return;
+    $('#end').value = max;
+    const dd = Number(a.dataset.d);
+    if (dd === 0) $('#start').value = ms.map(m => m.min_dt).filter(Boolean).sort()[0] || '';
+    else if (dd === 0.5) $('#start').value = max;
+    else { const dt = new Date(max + 'T00:00:00Z'); dt.setUTCDate(dt.getUTCDate() - dd); $('#start').value = dt.toISOString().slice(0, 10); }
+    state.datesTouched = true; markQuick(a.textContent); updateDirty(); doQuery();
+  });
+  $('#start').onchange = $('#end').onchange = () => { state.datesTouched = true; markQuick(''); updateDirty(); scheduleQuery(); };
+  $('#btn-go').onclick = doQuery;
+  $('#btn-sql').onclick = () => {
+    const b = $('#sqlbox'), h = $('#sqlhead');
+    const show = b.style.display !== 'block';
+    b.style.display = show ? 'block' : 'none'; h.classList.toggle('on', show);
+    if (show) b.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
+  $('#btn-copysql').onclick = async () => {
+    const sql = $('#sqlbox').textContent;
+    try { await navigator.clipboard.writeText(sql); toast('SQL 已复制', true); }
+    catch {
+      const ta = document.createElement('textarea'); ta.value = sql; document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); ta.remove(); toast('SQL 已复制', true);
+    }
+  };
+  $('#btn-csv').onclick = () => {
+    if (!state.sel.length) return toast('请先选择指标');
+    window.location = '../api/query.csv?' + params().toString();
+  };
+  $('#chartseg').onclick = e => {
+    const a = e.target.closest('button[data-ct]'); if (!a) return;
+    state.chartType = a.dataset.ct;
+    $('#chartseg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === a));
+    if (state.last) drawChart(state.last);
+  };
+  $('#modeseg').onclick = e => {
+    const a = e.target.closest('button[data-m]'); if (!a) return;
+    state.mode = a.dataset.m; if (state.last) drawChart(state.last);
+  };
+  $('#tblseg').onclick = e => {
+    const a = e.target.closest('button[data-tv]'); if (!a) return;
+    state.tblView = a.dataset.tv;
+    $('#tblseg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === a));
+    renderTable(1);
+  };
+  window.addEventListener('resize', () => { closeDrillMenu(); state.chart && state.chart.resize(); });
+  document.addEventListener('click', e => {
+    const m = $('#drillmenu');
+    if (!m || !m.classList.contains('on')) return;
+    if (Date.now() - Number(m.dataset.openedAt || 0) < 120) return;
+    if (!m.contains(e.target)) closeDrillMenu();
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrillMenu(); });
+  window.addEventListener('hashchange', () => location.reload());
+  renderAllShelves();
+  loadCatalog(false);
+  loadAlertBadge(true);
+}
+init();
+</script>
+</body>
+</html>

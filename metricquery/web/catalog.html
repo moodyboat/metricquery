@@ -1,0 +1,1021 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>资产目录 · 数据资产管理与应用平台</title>
+<link rel="icon" href="brand.svg" type="image/svg+xml">
+<link rel="stylesheet" href="platform.css?v=2.7.1">
+<script src="echarts.min.js"></script>
+<script src="platform.js?v=2.7.1"></script>
+<style>
+/* 分层台账和分布图共用同一比较基准。 */
+.catalog-distribution{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(310px,1fr);gap:16px;align-items:stretch}
+.layer-ledger,.chart-stack{min-width:0;overflow:hidden}
+.layer-row{display:grid;grid-template-columns:minmax(120px,1.6fr) minmax(50px,.55fr) minmax(80px,.8fr) minmax(70px,.85fr);align-items:center;gap:10px;padding:9px 18px}
+.layer-head{font-size:11px;color:var(--muted);background:var(--subtle);border-bottom:1px solid var(--line)}
+.layer-row>:nth-child(n+2){text-align:right}
+button.layer-row{border:0;border-bottom:1px solid var(--line2);border-radius:0;font:inherit;color:var(--txt);background:var(--card);width:100%;text-align:left;cursor:pointer}
+button.layer-row:last-child{border-bottom:0}
+button.layer-row:hover,button.layer-row:focus-visible{background:var(--pri-bg)}
+button.layer-row:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.layer-name{display:flex;flex-direction:column;gap:1px;overflow-wrap:anywhere}
+.layer-name b{font-weight:600;font-size:13px}
+.layer-name small{color:var(--muted);font:10.5px/1.3 var(--mono)}
+.layer-num{font:600 14px/1.3 var(--mono)}
+.layer-scale,.coverage{color:var(--sub);font-size:12px;font-variant-numeric:tabular-nums}
+.coverage{display:flex;align-items:center;justify-content:flex-end;gap:6px}
+.coverage meter{width:40px;height:5px;appearance:none;border:0;background:var(--line);border-radius:0}
+.coverage meter::-webkit-meter-bar{height:5px;border:0;border-radius:0;background:var(--line)}
+.coverage meter::-webkit-meter-optimum-value{background:var(--accent)}
+.coverage meter::-moz-meter-bar{background:var(--accent)}
+.coverage span{min-width:31px}
+.chart-stack{display:grid;grid-template-rows:repeat(2,minmax(0,1fr))}
+.chartbox+.chartbox{border-top:1px solid var(--line)}
+.chartbox .cardhd,.layer-ledger .cardhd{justify-content:space-between}
+.chartcanvas{width:100%;height:100%;min-height:225px}
+.chartbox{min-width:0;display:grid;grid-template-rows:auto minmax(0,1fr)}
+.ws-side{width:clamp(350px,30vw,460px)}
+.tbl-scroll{max-height:calc(100vh - 255px);overflow:auto;overscroll-behavior:contain}
+.ws-cnt{margin-left:auto;font-size:12px;color:var(--faint);font-variant-numeric:tabular-nums}
+
+.d-acts{display:flex;flex-wrap:wrap;gap:6px}
+.col-tbl-wrap{max-height:360px;overflow:auto;overscroll-behavior:contain;border-top:1px solid var(--line2);background:var(--card)}
+.col-tbl-wrap th,.col-tbl-wrap td{padding:7.5px 6px}
+.col-tbl-wrap th{background:transparent;position:sticky;top:0;background:var(--card)}
+
+.rel-chips{display:flex;flex-direction:column}
+.rel-item{display:flex;align-items:center;gap:10px;padding:8px 4px;border-bottom:1px solid var(--line2);background:transparent;font-size:12px;cursor:pointer;transition:background-color .12s;border-radius:4px}
+@media (hover: hover){.rel-item:hover{background:var(--subtle)}}
+.rel-item .rn{font-weight:500;color:var(--txt)}
+.rel-item .rc{font-size:11px;color:var(--faint);font-family:var(--mono)}
+
+.sql-pre{background:var(--code-bg);color:var(--code-fg);font-family:var(--mono);font-size:11.5px;line-height:1.62;padding:12px 14px;border-radius:8px;white-space:pre-wrap;word-break:break-word;max-height:320px;overflow:auto;overscroll-behavior:contain}
+.view-tbls{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.vt-chip,.vm-chip{display:inline-flex;align-items:center;gap:4px;padding:2.5px 8px;border-radius:5px;background:var(--subtle);border:1px solid transparent;color:var(--txt);font-size:11.5px;text-decoration:none;transition:border-color .12s,background-color .12s}
+.vt-chip{font-family:var(--mono);font-size:11px;color:var(--sub)}
+.vt-chip:hover,.vm-chip:hover{border-color:var(--faint);background:var(--card)}
+.vm-chip .vm-cd{font-family:var(--mono);font-size:10.5px;color:var(--faint)}
+.chk{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--sub);cursor:pointer;user-select:none}
+
+@media (max-width:1220px){
+  .ws-side{width:100%}
+}
+@media (max-width:1000px){
+  .catalog-distribution{grid-template-columns:minmax(0,1fr)}
+  .chart-stack{display:grid;grid-template-rows:auto;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .chartbox+.chartbox{border-top:0;border-left:1px solid var(--line)}
+}
+@media (max-width:740px){
+  .chart-stack{grid-template-columns:minmax(0,1fr)}
+  .chartbox+.chartbox{border-top:1px solid var(--line);border-left:0}
+  .layer-row{grid-template-columns:minmax(80px,1fr) minmax(40px,.55fr) minmax(55px,.65fr) minmax(60px,.65fr);padding:9px 10px;gap:5px}
+  .coverage meter{width:22px}
+  .ws-toolbar .fld{max-width:100%}
+  .ws-toolbar select{min-width:0;max-width:100%}
+}
+.dwd-coverage,.enum-meta,.enum-pages{display:flex;align-items:center;flex-wrap:wrap;gap:6px 16px;font-variant-numeric:tabular-nums}
+.dwd-coverage{padding:10px 16px;background:var(--subtle);color:var(--sub);border-top:1px solid var(--line);font-size:12px}
+.enum-filter{display:flex;align-items:center;gap:6px;margin-bottom:8px;color:var(--sub)}
+.enum-actions{text-align:right}.enum-actions button{display:inline-block;white-space:nowrap;margin-left:6px}
+.enum-panel{display:grid;gap:12px;min-width:0}.enum-meta{justify-content:space-between;color:var(--muted)}
+.enum-search{width:100%;border:1px solid var(--line);border-radius:var(--radius);background:var(--card);padding:6px 10px}
+.enum-rows{max-height:48vh;overflow:auto}.enum-rows th{position:sticky;top:0;background:var(--subtle)}
+.enum-rows .coverage{white-space:nowrap}.enum-pages{justify-content:flex-end}.enum-warning{color:var(--amber)}
+.dim-search{padding:6px 10px;border:1px solid var(--line);border-radius:var(--radius);background:var(--card);font:inherit}
+#dim-binding-wrap[hidden]{display:none}#pane-dim{flex-direction:column;min-width:0}#dim-rows{max-height:65vh;overflow:auto}#dim-rows th,#dim-rows td{white-space:nowrap}#dim-pager{display:flex;align-items:center;justify-content:flex-end;gap:10px}
+</style>
+</head>
+<body>
+<aside class="app-rail" id="app-rail" aria-label="平台导航">
+  <nav aria-label="主导航">
+    <div class="nav-group" role="group" aria-label="数据分析">
+      <a class="navtab" href="index.html"><span class="nav-label">指标查询</span></a>
+      <a class="navtab" href="metrics.html"><span class="nav-label">指标信息</span></a>
+      <a class="navtab" href="explore.html"><span class="nav-label">明细分析</span></a>
+    </div>
+    <div class="nav-group" role="group" aria-label="资产治理">
+      <a class="navtab" href="catalog.html" aria-current="page"><span class="nav-label">资产目录</span></a>
+      <a class="navtab" href="mdm.html"><span class="nav-label">主数据</span></a>
+      <a class="navtab" href="standards.html"><span class="nav-label">数据标准</span></a>
+      <a class="navtab" href="ontology.html"><span class="nav-label">本体图谱</span></a>
+      <a class="navtab" href="lineage.html"><span class="nav-label">元数据与血缘</span></a>
+    </div>
+    <div class="nav-group" role="group" aria-label="质量管控">
+      <a class="navtab" href="alerts.html"><span class="nav-label">质量预警</span><span class="navbadge" id="alert-badge" style="display:none"></span></a>
+      <a class="navtab" href="reconcile.html"><span class="nav-label">业财对账</span><span class="navbadge" id="recon-badge" style="display:none"></span></a>
+    </div>
+  </nav>
+</aside>
+<div class="rail-scrim" hidden></div>
+<header class="work-heading">
+  <div class="work-title"><div class="work-group">资产治理</div><h1>资产目录</h1></div>
+  <div class="heading-actions">
+      <span class="sync-meta"><span class="sync-dot" id="live-dot"></span><span id="livetxt">检测中…</span></span>
+      <button type="button" class="btn ghost sm" id="btn-sync-meta">采集元数据</button>
+  </div>
+</header>
+
+<div class="page">
+  <section class="stat-strip">
+    <div class="stat-items">
+      <div class="stat-item"><div class="sl">数据表</div><div class="sv" id="k-tables">—</div></div>
+      <div class="stat-item"><div class="sl">物理字段</div><div class="sv" id="k-cols">—</div></div>
+      <div class="stat-item"><div class="sl">BI 数据集</div><div class="sv" id="k-bi">—</div></div>
+      <div class="stat-item"><div class="sl">监管表</div><div class="sv" id="k-reg">—</div></div>
+      <div class="stat-item"><div class="sl">血缘关系</div><div class="sv" id="k-lin">—</div></div>
+    </div>
+
+  </section>
+
+  <section class="tabbar">
+    <div class="linetabs" id="main-tabs">
+      <button type="button" data-tab="overview" class="on">资产概览</button>
+      <button type="button" data-tab="tables">物理表目录 <span class="bcnt" id="b-tables">0</span></button>
+      <button type="button" data-tab="biviews">BI 数据集 <span class="bcnt" id="b-bi">0</span></button>
+      <button type="button" data-tab="regulatory">监管表映射 <span class="bcnt" id="b-reg">0</span></button>
+      <button type="button" data-tab="dim">DIM 码表维护</button>
+      <button type="button" data-tab="ontology">编码体系 <span class="bcnt" id="b-ont">0</span></button>
+    </div>
+    <div class="tab-tools">
+      <a class="btn ghost sm" href="ontology.html">进入本体图谱 →</a>
+    </div>
+  </section>
+
+  <!-- 1. 资产概览 -->
+  <section id="pane-overview" style="display:flex;flex-direction:column;gap:14px">
+    <div class="catalog-distribution">
+      <div class="card layer-ledger">
+        <div class="cardhd"><b>数仓分层目录</b><span class="sub" id="layer-count"></span></div>
+        <div class="layer-row layer-head" aria-hidden="true"><span>数仓分层</span><span>数据表</span><span>数据规模</span><span>表注释率</span></div>
+        <div id="layer-grid" aria-label="按数仓分层浏览物理表"></div>
+        <div class="dwd-coverage" id="dwd-coverage" aria-label="DWD 实库中文注释覆盖率"></div>
+      </div>
+      <div class="card chart-stack">
+        <div class="chartbox">
+          <div class="cardhd"><b>ODS 来源系统</b><span class="sub">数据表数量</span></div>
+          <div id="chart-ods" class="chartcanvas"></div>
+        </div>
+        <div class="chartbox">
+          <div class="cardhd"><b>业务主题分布</b><span class="sub">数据表数量</span></div>
+          <div id="chart-domain" class="chartcanvas"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="overflow:hidden">
+      <div class="cardhd">
+        <b>采集记录</b>
+        <div class="right"><a class="link-sm" href="lineage.html#tab=health" style="color:var(--sub)">变更审计 →</a></div>
+      </div>
+      <div style="max-height:200px;overflow:auto" id="runs-wrap"></div>
+    </div>
+  </section>
+
+  <!-- 2. 物理表目录 -->
+  <section id="pane-tables" class="ws-shell" style="display:none">
+    <div class="ws-toolbar">
+      <div class="fld"><span>分层</span><select id="f-layer"><option value="all">全部分层</option></select></div>
+      <div class="fld"><span>主题</span><select id="f-domain"><option value="all">全部主题</option></select></div>
+      <div class="fld"><input id="f-kw" class="search-inp" style="width:260px" placeholder="搜索表名、中文名、主键或来源系统" autocomplete="off"></div>
+      <label class="chk"><input type="checkbox" id="f-tmp"> 含临时表</label>
+      <label class="chk"><input type="checkbox" id="f-live"> 仅在线</label>
+      <span class="ws-cnt" id="t-list-cnt"></span>
+      <button class="btn ghost sm" id="btn-t-reset">重置</button>
+    </div>
+    <div class="ws-body">
+      <div class="ws-main">
+        <div class="tbl-scroll" id="t-tblwrap"></div>
+        <div class="pager" id="t-pager"></div>
+      </div>
+      <aside class="ws-side" id="t-detail">
+        <div class="empty">请选择左侧数据表</div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- 3. BI 数据集 -->
+  <section id="pane-biviews" class="ws-shell" style="display:none">
+    <div class="ws-toolbar">
+      <div class="fld"><span>分类</span><select id="bi-cat"><option value="all">全部分类</option></select></div>
+      <div class="fld">
+        <span>血缘</span>
+        <select id="bi-hasm">
+          <option value="all">全部</option>
+          <option value="yes">含指标血缘</option>
+          <option value="wildcard">全量通配</option>
+          <option value="no">仅表级</option>
+        </select>
+      </div>
+      <div class="fld"><input id="bi-kw" class="search-inp" style="width:260px" placeholder="搜索数据集、目录、底表或指标" autocomplete="off"></div>
+      <span class="ws-cnt" id="bi-cnt"></span>
+      <a class="btn ghost sm" href="lineage.html#tab=bimetric">指标血缘</a>
+      <button type="button" class="btn sm" id="btn-add-bi">新增数据集</button>
+    </div>
+    <div class="ws-body">
+      <div class="ws-main">
+        <div class="tbl-scroll" id="bi-tblwrap"></div>
+        <div class="pager" id="bi-pager"></div>
+      </div>
+      <aside class="ws-side" id="bi-detail">
+        <div class="empty">请选择左侧数据集</div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- 4. 监管表映射 -->
+  <section id="pane-regulatory" class="ws-shell" style="display:none">
+    <div class="ws-toolbar">
+      <div class="fld"><input id="reg-kw" class="search-inp" style="width:260px" placeholder="搜索监管表 DM_*、中文名或中台表" autocomplete="off"></div>
+      <div class="fld">
+        <span>状态</span>
+        <select id="reg-grade">
+          <option value="all">全部状态</option>
+          <option value="✅">已映射</option>
+          <option value="◐">部分映射</option>
+          <option value="⚠️">待补充</option>
+        </select>
+      </div>
+      <span class="ws-cnt" id="reg-cnt"></span>
+    </div>
+    <div class="tbl-scroll" id="reg-tblwrap"></div>
+  </section>
+
+  <!-- 5. 编码体系 -->
+  <section id="pane-ontology" class="ws-shell" style="display:none">
+    <div class="ws-toolbar">
+      <div class="fld"><input id="ont-kw" class="search-inp" style="width:240px" placeholder="筛选编号、样例或字段" autocomplete="off"></div>
+      <span class="ws-cnt" id="ont-id-cnt"></span>
+      <button type="button" class="btn ghost sm" id="btn-add-id">新增编码</button>
+    </div>
+    <div class="tbl-scroll" id="ont-id-wrap"></div>
+  </section>
+  <section id="pane-dim" class="ws-shell" style="display:none">
+    <div class="ws-toolbar">
+      <label class="fld"><span>维护对象</span><select id="dim-kind"><option value="standard">标准码及中文含义</option><option value="dwd">DWD 码值字段与标准引用</option><option value="values">DWD 字段枚举释义</option><option value="ods">ODS 源码转码</option><option value="dws">DWS 维度绑定</option></select></label>
+      <label id="dim-binding-wrap" class="fld" hidden><span>字段范围</span><select id="dim-binding"><option value="live">当前物理字段</option><option value="pending">待引用标准</option><option value="bound">已引用标准</option><option value="all">全部登记（含历史）</option></select></label>
+      <input id="dim-q" class="dim-search" type="search" aria-label="搜索 DIM 记录" placeholder="表名、字段、标准编号或码值">
+      <label class="chk"><input id="dim-issues" type="checkbox"> 仅看码表问题</label>
+      <button class="btn ghost sm" id="dim-refresh">重新读取</button><button class="btn sm" id="dim-add" disabled>新增记录</button>
+      <span class="ws-cnt" id="dim-meta" aria-live="polite"></span>
+    </div>
+    <div class="tbl-scroll" id="dim-rows"></div><div class="pager" id="dim-pager"></div>
+  </section>
+</div>
+
+<div id="toast"></div>
+<script src="catalog-dim.js?v=2.9.0"></script>
+
+<script>
+const $ = s => document.querySelector(s);
+const { esc, toast, apiGet, apiPost, apiPut, apiDelete, fmtInt, copyText, parseHash, openModal } = Platform;
+
+const state = {
+  tab: 'overview',
+  overview: null,
+  tPage: 1, tItems: [], tSelected: null, dTab: 'cols', detailCache: null, previewCache: null,
+  ontology: null,
+  biPage: 1, biItems: [], biSelected: null,
+  charts: {},
+};
+
+const LAYER_SHORT = {
+  ods: 'ODS', dwd: 'DWD', dim: 'DIM', rec: 'REC',
+  dws: 'DWS', ads: 'ADS', rs_dwd: 'RS_DWD', rs_app: 'RS_APP', mig: 'MIG', jg_dm: 'DM',
+};
+
+function statusDot(s) {
+  const txt = String(s || '').trim();
+  if (!txt) return '<span class="void">—</span>';
+  if (txt.includes('在线') || txt.includes('实时')) return '<span class="st ok">在线</span>';
+  if (txt.includes('✅') || txt.includes('已验证') || txt.includes('锁定')) return '<span class="st ok">已映射</span>';
+  if (txt.includes('◐') || txt.includes('部分') || txt.includes('候选')) return '<span class="st warn">部分映射</span>';
+  if (txt.includes('⚠️') || txt.includes('缺口') || txt.includes('失败') || txt.includes('自编')) return '<span class="st">待补充</span>';
+  return `<span class="st">${esc(txt)}</span>`;
+}
+
+function cleanRegTables(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '—';
+  const tbls = s.match(/\b(?:dwd|ods|dws|dim|bl|ads|rec|rs_dwd|mig)_[a-z0-9_]+\b/ig);
+  if (tbls && tbls.length) return [...new Set(tbls)].join(', ');
+  return s.replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim() || '—';
+}
+
+function switchTab(tab, reload = false) {
+  state.tab = tab;
+  document.querySelectorAll('#main-tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  ['overview', 'tables', 'biviews', 'regulatory', 'ontology', 'dim'].forEach(t => {
+    $('#pane-' + t).style.display = t === tab ? 'flex' : 'none';
+  });
+  if (tab === 'dim') {
+    DimEditor.load();
+  } else if (tab === 'overview') {
+    resizeOverviewCharts();
+  } else if (tab === 'tables' && (reload || !state.tItems.length)) {
+    loadTables(1);
+  } else if ((tab === 'ontology' || tab === 'regulatory') && !state.ontology) {
+    loadOntology();
+  } else if (tab === 'biviews' && !state.biItems.length) {
+    loadBiViews(1);
+  }
+}
+
+async function loadOverview() {
+  try {
+    const [d, runs] = await Promise.all([apiGet('assets/overview'), apiGet('governance/runs?limit=8')]);
+    state.overview = d;
+    const m = d.meta || {}, oc = d.ontology_counts || {}, lm = d.lineage_meta || {};
+    $('#k-tables').textContent = fmtInt(m.total_tables);
+    $('#k-cols').textContent = fmtInt(m.total_columns);
+    $('#k-bi').textContent = fmtInt(oc.bi_views);
+    $('#k-reg').textContent = fmtInt(oc.regulatory_tables);
+    $('#k-lin').textContent = fmtInt(lm.edge_count);
+
+    $('#b-tables').textContent = m.total_tables || 0;
+    $('#b-bi').textContent = oc.bi_views || 0;
+    $('#b-reg').textContent = oc.regulatory_tables || 0;
+    $('#b-ont').textContent = oc.identifications || 0;
+
+    const lastMeta = (d.last_sync && d.last_sync.metadata) ? ` · 采集于 ${d.last_sync.metadata.slice(5, 16)}` : '';
+    $('#live-dot').classList.toggle('off', !d.live_connected);
+    $('#livetxt').textContent = (d.live_connected ? `在线 ${fmtInt(d.live_table_count)} 表` : '离线模式') + lastMeta;
+
+    const curL = $('#f-layer').value || 'all', curD = $('#f-domain').value || 'all';
+    $('#f-layer').innerHTML = '<option value="all">全部分层</option>'
+      + (d.layers || []).map(l => `<option value="${esc(l.id)}">${esc(l.name)} (${l.table_count})</option>`).join('');
+    $('#f-domain').innerHTML = '<option value="all">全部主题</option>'
+      + (d.domains || []).map(x => `<option value="${esc(x.name)}">${esc(x.name)} (${x.count})</option>`).join('');
+    $('#f-layer').value = curL; $('#f-domain').value = curD;
+
+    renderOverviewCards(d);
+    drawOverviewCharts(d);
+    renderRuns(runs.runs || []);
+
+    const h = parseHash();
+    if (h.get('table') && !state.tSelected) {
+      const parts = h.get('table').split('.');
+      if (parts.length === 2) {
+        $('#f-layer').value = parts[0].toLowerCase();
+        state.tSelected = `${parts[0].toLowerCase()}.${parts[1].toLowerCase()}`;
+        switchTab('tables');
+        loadTableDetail(parts[0], parts[1]);
+      } else {
+        switchTab('tables');
+      }
+    } else if (h.get('tab') && state.tab === 'overview') {
+      if (h.get('tab') === 'biviews' && h.get('view')) {
+        $('#bi-kw').value = h.get('view');
+        state.biSelected = h.get('view');
+      }
+      if (['overview', 'tables', 'biviews', 'regulatory', 'ontology', 'dim'].includes(h.get('tab'))) {
+        switchTab(h.get('tab'));
+      }
+    }
+  } catch (e) {
+    toast('加载失败：' + e.message);
+  }
+}
+
+function renderOverviewCards(d) {
+  const audit = d.dwd_comments;
+  const fraction = (n, total) => total ? `${fmtInt(n)} / ${fmtInt(total)}（${percentText(100 * n / total)}）` : '无对象';
+  $('#dwd-coverage').innerHTML = audit
+    ? `<b>DWD 实库中文注释</b><span>表　${fraction(audit.named_tables, audit.tables)}</span><span>字段　${fraction(audit.named_columns, audit.columns)}</span>`
+    : '<b>DWD 实库中文注释</b><span>当前无法核验</span>';
+  const layers = d.layers || [];
+  $('#layer-count').textContent = layers.length + ' 个分层';
+  $('#layer-grid').innerHTML = layers.map(l => {
+    const name = String(l.name || '').replace(/\s*\([^)]*\)\s*$/, '');
+    const code = LAYER_SHORT[l.id] || l.id.toUpperCase();
+    const pct = l.id === 'dwd' && audit?.tables ? 100 * audit.named_tables / audit.tables
+      : (l.active_count ? 100 * (l.cn_count || 0) / l.active_count : 0);
+    const scale = l.col_count ? fmtInt(l.col_count) + ' 列' : fmtInt(l.active_count || 0) + ' 活跃';
+    return `<button type="button" class="layer-row" data-layer="${esc(l.id)}" aria-label="${esc(name)}（${esc(code)}），${fmtInt(l.table_count)} 张表，${scale}，表注释率 ${percentText(pct)}。查看物理表目录">
+      <span class="layer-name"><b>${esc(name)}</b><small>${esc(code)}</small></span>
+      <span class="layer-num">${fmtInt(l.table_count)}</span>
+      <span class="layer-scale">${scale}</span>
+      <span class="coverage"><meter min="0" max="100" value="${pct}" aria-hidden="true"></meter><span>${percentText(pct)}</span></span>
+    </button>`;
+  }).join('');
+  $('#layer-grid').onclick = event => {
+    const row = event.target.closest('[data-layer]');
+    if (!row) return;
+    $('#f-layer').value = row.dataset.layer;
+    $('#f-domain').value = 'all'; $('#f-kw').value = '';
+    $('#f-tmp').checked = false; $('#f-live').checked = false;
+    state.tSelected = null;
+    switchTab('tables', true);
+  };
+}
+
+function renderRuns(list) {
+  if (!list.length) {
+    $('#runs-wrap').innerHTML = '<div class="empty" style="padding:20px">暂无采集记录</div>';
+    return;
+  }
+  const typeLbl = { metadata: '元数据采集', standards: '标准同步', lineage: '血缘重算' };
+  $('#runs-wrap').innerHTML = `<table><thead><tr><th>任务</th><th>完成时间</th><th class="num">耗时</th><th>状态</th><th>结果</th></tr></thead><tbody>`
+    + list.map(r => `<tr>
+      <td style="font-weight:500">${esc(typeLbl[r.task_type] || r.task_type)}</td>
+      <td class="mono" style="font-size:11.5px;color:var(--faint)">${esc(r.finished_at)}</td>
+      <td class="num" style="color:var(--sub)">${fmtInt(r.duration_ms)} ms</td>
+      <td>${r.status === 'ok' ? '<span class="st ok">成功</span>' : '<span class="st err">失败</span>'}</td>
+      <td style="color:var(--sub)">${esc(r.message)}</td>
+    </tr>`).join('') + '</tbody></table>';
+}
+
+function resizeOverviewCharts() {
+  if (state.tab === 'overview') Object.values(state.charts).forEach(chart => chart.resize());
+}
+
+function drawOverviewCharts(d) {
+  if (typeof echarts === 'undefined') return;
+  const barBase = (labels, vals, color) => ({
+    animation: false,
+    grid: { left: 16, right: 46, top: 12, bottom: 12, containLabel: true },
+    tooltip: { trigger: 'axis', backgroundColor: 'var(--code-bg)', borderWidth: 0, textStyle: { color: 'var(--code-fg)', fontSize: 12 } },
+    xAxis: { type: 'value', axisLabel: { fontSize: 11, color: 'var(--muted)' }, splitLine: { lineStyle: { color: 'var(--line2)' } } },
+    yAxis: { type: 'category', data: labels, axisTick: { show: false }, axisLine: { lineStyle: { color: 'var(--line2)' } }, axisLabel: { fontSize: 11, color: 'var(--sub)', width: 120, overflow: 'truncate' } },
+    series: [{ type: 'bar', barMaxWidth: 8, data: vals, itemStyle: { color, borderRadius: 0 }, label: { show: true, position: 'right', fontSize: 11, color: 'var(--muted)' } }],
+  });
+
+  const ods = (d.ods_systems || []).slice(0, 10).reverse();
+  if (state.charts.ods) state.charts.ods.dispose();
+  const c1 = echarts.init($('#chart-ods'));
+  Platform.setChartOption(c1, barBase(ods.map(x => `${x.code} · ${x.name}`), ods.map(x => x.count), 'var(--accent)'));
+  state.charts.ods = c1;
+
+  const doms = (d.domains || []).slice(0, 10).reverse();
+  if (state.charts.domain) state.charts.domain.dispose();
+  const c2 = echarts.init($('#chart-domain'));
+  Platform.setChartOption(c2, barBase(doms.map(x => x.name), doms.map(x => x.count), 'var(--series-2)'));
+  state.charts.domain = c2;
+}
+
+/* ══════ 物理表目录 ══════ */
+async function loadTables(page = 1) {
+  state.tPage = page;
+  const p = new URLSearchParams({
+    layer: $('#f-layer').value, domain: $('#f-domain').value, kw: $('#f-kw').value.trim(),
+    include_temp: $('#f-tmp').checked ? '1' : '0', only_live: $('#f-live').checked ? '1' : '0',
+    page: String(page), page_size: '40',
+  });
+  $('#t-tblwrap').innerHTML = '<div class="loading-box"><div class="spinner"></div>加载中…</div>';
+  try {
+    const d = await apiGet('assets/tables?' + p);
+    state.tItems = d.items || [];
+    $('#t-list-cnt').textContent = `${fmtInt(d.total)} 张`;
+    if (!state.tItems.length) {
+      state.tSelected = null;
+      $('#t-tblwrap').innerHTML = '<div class="empty">无匹配数据表</div>';
+      $('#t-pager').replaceChildren(); $('#t-detail').replaceChildren();
+      return;
+    }
+    $('#t-tblwrap').innerHTML = `<table><thead><tr>
+      <th>分层</th><th>表名 / 中文名</th><th>主题</th><th class="num">字段</th><th class="num">落标</th><th class="num">血缘</th><th>状态</th>
+    </tr></thead><tbody>`
+      + state.tItems.map(t => `<tr class="clickable ${state.tSelected === t.id ? 'sel' : ''}" data-s="${esc(t.schema)}" data-t="${esc(t.table)}">
+        <td class="mono" style="font-size:11px;color:var(--faint);font-weight:600">${esc(LAYER_SHORT[t.layer] || String(t.layer || '').toUpperCase())}</td>
+        <td><div style="font-weight:500">${esc(t.cn || t.table)}</div><div class="mono" style="font-size:11px;color:var(--faint)">${esc(t.schema)}.${esc(t.table)}</div></td>
+        <td style="color:var(--sub)">${esc(t.domain || '—')}</td>
+        <td class="num" style="color:var(--sub)">${t.col_count || '—'}</td>
+        <td class="num" style="color:var(--sub)">${t.std_col_count || '—'}</td>
+        <td class="num" style="color:var(--faint)">${t.up_count || 0} / ${t.down_count || 0}</td>
+        <td>${t.in_live ? '<span class="st ok">在线</span>' : '<span class="st">已收录</span>'}</td>
+      </tr>`).join('') + '</tbody></table>';
+
+    document.querySelectorAll('#t-tblwrap tbody tr').forEach(tr => tr.onclick = () => {
+      document.querySelectorAll('#t-tblwrap tbody tr.sel').forEach(x => x.classList.remove('sel'));
+      tr.classList.add('sel');
+      loadTableDetail(tr.dataset.s, tr.dataset.t);
+    });
+    const pages = Math.max(1, Math.ceil(d.total / d.page_size));
+    $('#t-pager').innerHTML = pages > 1
+      ? `<button class="btn ghost sm" id="tp-prev" ${page <= 1 ? 'disabled' : ''}>上一页</button> 第 <b>${page}</b> / ${pages} 页 <button class="btn ghost sm" id="tp-next" ${page >= pages ? 'disabled' : ''}>下一页</button>`
+      : `<span>共 ${fmtInt(d.total)} 张</span>`;
+    if (pages > 1) { $('#tp-prev').onclick = () => loadTables(page - 1); $('#tp-next').onclick = () => loadTables(page + 1); }
+    if (!state.tSelected) $('#t-tblwrap tbody tr').click();
+  } catch (e) {
+    $('#t-tblwrap').innerHTML = `<div class="empty" style="color:var(--red)">${esc(e.message)}</div>`;
+  }
+}
+
+async function loadTableDetail(schema, table, refresh = state.overview?.live_connected !== false) {
+  const selected = `${schema.toLowerCase()}.${table.toLowerCase()}`;
+  state.tSelected = selected;
+  state.dTab = 'cols';
+  state.previewCache = null;
+  $('#t-detail').innerHTML = '<div class="loading-box"><div class="spinner"></div>加载中…</div>';
+  try {
+    const detail = await apiGet(`assets/table/${encodeURIComponent(schema)}/${encodeURIComponent(table)}?refresh=${refresh}`);
+    if (state.tSelected !== selected) return;
+    state.detailCache = detail;
+    renderTableDetail();
+  } catch (e) {
+    if (state.tSelected === selected) $('#t-detail').innerHTML = `<div class="empty" style="color:var(--red)">${esc(e.message)}</div>`;
+  }
+}
+
+function renderTableDetail() {
+  const d = state.detailCache; if (!d) return;
+  const t = d.table;
+  const cnRate = t.col_count ? percentText(100 * (t.cn_col_count || 0) / t.col_count) : '—';
+  const stdRate = t.col_count ? Math.round((t.std_col_count || 0) / t.col_count * 100) : 0;
+  const nid = `${t.schema}.${t.table.toLowerCase()}`;
+
+  let tabBody = '';
+  if (state.dTab === 'cols') {
+    tabBody = `
+      <input id="d-col-kw" placeholder="搜索字段名、中文名或标准编号" style="width:100%;height:30px;padding:0 10px;border:1px solid var(--line);border-radius:6px;font-size:12px;margin-bottom:8px;outline:none;background:var(--card)">
+      <label class="enum-filter"><input type="checkbox" id="d-enums-only"> 只看码值字段（${(d.columns || []).filter(c => c.enum_info).length}）</label>
+      ${d.reference_warning ? `<p class="enum-warning">${esc(d.reference_warning)}</p>` : ''}
+      ${d.enum_warning ? `<p class="enum-warning">${esc(d.enum_warning)}</p>` : ''}
+      <div class="col-tbl-wrap" id="d-col-wrap">${renderColsTable(d.columns || [], '')}</div>`;
+  } else if (state.dTab === 'preview') {
+    if (!state.previewCache) {
+      tabBody = `<div class="empty" style="padding:32px 12px">${t.in_live
+        ? '<button class="btn sm" id="btn-do-preview">抽样前 20 行</button>'
+        : '当前表未在线'}</div>`;
+    } else {
+      const pv = state.previewCache;
+      tabBody = `<div style="font-size:11.5px;color:var(--faint);margin-bottom:6px">${pv.rows.length} 行 · ${pv.elapsed_ms} ms${pv.truncated_cols ? '（前 40 列）' : ''}</div>`
+        + `<div class="col-tbl-wrap"><table><thead><tr>${pv.headers.map(h => `<th>${esc(h.cn || h.name)}<div class="mono" style="font-size:10px;font-weight:400">${esc(h.name)}</div></th>`).join('')}</tr></thead><tbody>`
+        + (pv.rows.length ? pv.rows.map(r => `<tr>${r.map(v => v == null ? '<td class="void">—</td>' : `<td>${esc(String(v).slice(0, 60))}</td>`).join('')}</tr>`).join('') : '<tr><td colspan="99" class="empty">0 行</td></tr>')
+        + `</tbody></table></div>`;
+    }
+  } else {
+    const up = d.upstream || [], dn = d.downstream || [];
+    tabBody = `
+      <div style="font-size:11.5px;font-weight:600;color:var(--faint);margin-bottom:6px">直接上游 (${up.length})</div>
+      <div class="rel-chips" style="margin-bottom:12px">${up.length ? up.map(x => `<div class="rel-item" data-lin="${esc(x.id)}"><span class="mono" style="font-size:10.5px;color:var(--faint);width:42px">${esc(x.layer || '上游')}</span><div><div class="rn">${esc(x.cn || x.name)}</div><div class="rc">${esc(x.id)}</div></div></div>`).join('') : '<div style="font-size:12px;color:var(--faint)">无</div>'}</div>
+      <div style="font-size:11.5px;font-weight:600;color:var(--faint);margin-bottom:6px">直接下游 (${dn.length})</div>
+      <div class="rel-chips">${dn.length ? dn.map(x => `<div class="rel-item" data-lin="${esc(x.id)}"><span class="mono" style="font-size:10.5px;color:var(--faint);width:42px">${esc(x.layer || '下游')}</span><div><div class="rn">${esc(x.cn || x.name)}</div><div class="rc">${esc(x.id)}</div></div></div>`).join('') : '<div style="font-size:12px;color:var(--faint)">无</div>'}</div>`;
+  }
+
+  $('#t-detail').innerHTML = `
+    <div class="d-top">
+      <div style="min-width:0">
+        <div class="d-title">${esc(t.cn || t.table)}</div>
+        <div class="d-sub">
+          <span>${esc(t.schema)}.${esc(t.table)}</span>
+          <span>·</span><span>${esc(LAYER_SHORT[t.layer] || String(t.layer || '').toUpperCase())}</span>
+          ${t.domain ? `<span>·</span><span>${esc(t.domain)}</span>` : ''}
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;flex-shrink:0">
+        ${t.cols_live ? '<span class="st ok">实库结构</span>' : '<span class="st">治理库快照</span>'}
+        ${t.queryable ? '<button type="button" class="btn ghost sm" id="btn-refresh-table">刷新结构</button>' : ''}
+        <button type="button" class="btn ghost sm" id="btn-edit-tbl">维护目录</button>
+      </div>
+    </div>
+    <div class="kv-list">
+      <div class="kv-item"><div class="k">来源系统</div><div class="v">${esc(t.source_sys || '—')}</div></div>
+      <div class="kv-item"><div class="k">加载策略</div><div class="v">${esc(t.load_strategy || '—')}</div></div>
+      <div class="kv-item full"><div class="k">数据库表注释</div><div class="v">${esc(t.db_comment || '未填写')}</div></div>
+      <div class="kv-item"><div class="k">字段规模</div><div class="v mono">${t.col_count} 列</div></div>
+      <div class="kv-item"><div class="k">注释 / 落标</div><div class="v mono">${esc(cnRate)} / ${stdRate}%</div></div>
+      <div class="kv-item full"><div class="k">逻辑主键</div><div class="v mono">${esc(t.pk || '—')}</div></div>
+    </div>
+    <div class="dtabs" id="dtabs">
+      <button type="button" data-dt="cols" class="${state.dTab === 'cols' ? 'on' : ''}">字段 (${(d.columns || []).length})</button>
+      <button type="button" data-dt="preview" class="${state.dTab === 'preview' ? 'on' : ''}">数据预览</button>
+      <button type="button" data-dt="lineage" class="${state.dTab === 'lineage' ? 'on' : ''}">血缘 (${(d.upstream || []).length + (d.downstream || []).length})</button>
+    </div>
+    <div>${tabBody}</div>
+    <div class="sd-foot">
+      ${t.in_live ? `<a class="sd-link pri" href="explore.html#schema=${encodeURIComponent(t.schema)}&table=${encodeURIComponent(t.table)}">明细分析 →</a>` : ''}
+      <a class="sd-link" href="lineage.html#node=${encodeURIComponent(nid)}">血缘图谱</a>
+      <a class="sd-link" href="ontology.html#table=${encodeURIComponent(t.table)}">本体定位</a>
+      <a class="sd-link" href="../api/assets/table/${encodeURIComponent(t.schema)}/${encodeURIComponent(t.table)}/columns.csv" style="margin-left:auto">导出 CSV</a>
+    </div>`;
+
+  const refreshTable = $('#btn-refresh-table');
+  if (refreshTable) refreshTable.onclick = () => loadTableDetail(t.schema, t.table, true);
+  $('#btn-edit-tbl').onclick = () => openEditTableModal(t);
+  $('#dtabs').onclick = e => { const b = e.target.closest('button[data-dt]'); if (b) { state.dTab = b.dataset.dt; renderTableDetail(); } };
+  const ckw = $('#d-col-kw');
+  if (ckw) {
+    const only = $('#d-enums-only');
+    function filterColumns() {
+      const cols = only.checked ? d.columns.filter(c => c.enum_info) : d.columns;
+      $('#d-col-wrap').innerHTML = renderColsTable(cols, ckw.value.trim().toLowerCase());
+      bindColEditButtons();
+    }
+    ckw.oninput = only.onchange = filterColumns;
+  }
+  bindColEditButtons();
+  const bp = $('#btn-do-preview');
+  if (bp) bp.onclick = async () => {
+    bp.disabled = true; bp.textContent = '抽样中…';
+    try { state.previewCache = await apiGet(`assets/table/${encodeURIComponent(t.schema)}/${encodeURIComponent(t.table)}/preview?limit=20`); renderTableDetail(); }
+    catch (e) { toast('预览失败：' + e.message); bp.disabled = false; bp.textContent = '重试'; }
+  };
+  document.querySelectorAll('#t-detail [data-lin]').forEach(el => el.onclick = () => { location.href = 'lineage.html#node=' + encodeURIComponent(el.dataset.lin); });
+}
+
+function renderColsTable(cols, kw) {
+  const list = kw ? cols.filter(c => `${c.name} ${c.cn} ${c.code_set || ''} ${c.de_code || ''} ${c.type}`.toLowerCase().includes(kw)) : cols;
+  if (!list.length) return '<div class="empty" style="padding:18px">无匹配字段</div>';
+  return `<table><thead><tr><th style="width:28px">#</th><th>字段 / 数据库注释</th><th>类型</th><th>标准</th><th style="width:44px"></th></tr></thead><tbody>`
+    + list.map(c => `<tr>
+      <td class="num" style="color:var(--faint)">${c.pos || ''}</td>
+      <td style="max-width:165px">
+        <div class="mono" style="font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(c.name)}">${esc(c.name)}${c.pk ? ' <span class="tag">PK</span>' : ''}</div>
+        <div style="font-size:11.5px;color:var(--faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(c.db_comment || '')}">${esc(c.db_comment || '未填写注释')}</div>
+        ${c.custom_cn && c.custom_cn !== c.db_comment ? `<small>目录别名 · ${esc(c.custom_cn)}</small>` : ''}
+      </td>
+      <td class="mono" style="font-size:11px;color:var(--faint);white-space:nowrap">${esc(c.type || '')}</td>
+      <td class="mono" style="font-size:11px;white-space:nowrap">
+        ${c.de_code ? `<a class="link-sm" href="standards.html#element=${encodeURIComponent(c.de_code)}">${esc(c.de_code)}</a>` : ''}
+        ${c.de_code && c.code_set ? ' / ' : ''}
+        ${c.code_set && ['ods','dwd'].includes(state.detailCache?.table.schema) ? c.code_set.split('/').map(no => `<button class="link-sm" type="button" data-dim-standard="${esc(no)}">${esc(no)}</button>`).join(' / ') : c.code_set ? `<a class="link-sm" style="color:var(--sub)" href="standards.html#codeset=${encodeURIComponent(c.code_set)}" title="${esc(c.code_set_name || '')}">${esc(c.code_set)}</a>` : ''}
+        ${!c.de_code && !c.code_set ? '<span class="void">—</span>' : ''}
+      </td>
+      <td class="enum-actions">${['ods','dwd'].includes(state.detailCache?.table.schema) ? `<button class="link-sm" type="button" data-bind-dim="${esc(c.name)}">${c.enum_info?.registered?(c.enum_info.sets.length?'已引用标准':'已标码值 · 待引用'):(state.detailCache.table.schema==='dwd'?'标记为码值':'登记 DIM')}</button>` : ''}${c.enum_info ? `<button type="button" class="link-sm" data-enum="${esc(c.name)}">枚举分布</button>` : ''}<button type="button" class="link-sm" data-ecol="${esc(c.name)}" style="font-size:11.5px;color:var(--faint)">落标</button></td>
+    </tr>`).join('') + '</tbody></table>';
+}
+
+function bindColEditButtons() {
+  const d = state.detailCache; if (!d) return;
+  document.querySelectorAll('#d-col-wrap [data-bind-dim]').forEach(btn => {
+    btn.onclick=()=>{
+      const c=d.columns.find(c=>c.name===btn.dataset.bindDim);
+      if(d.table.schema==='dwd' && !c.enum_info?.registered){
+        DimEditor.markField(d.table,c,()=>loadTableDetail(d.table.schema,d.table.table,true));
+      } else {
+        DimEditor.focusField(d.table,c);
+      }
+    };
+  });
+  document.querySelectorAll('#d-col-wrap [data-dim-standard]').forEach(btn=>{
+    btn.onclick=()=>DimEditor.focusStandard(btn.dataset.dimStandard);
+  });
+  document.querySelectorAll('#d-col-wrap [data-enum]').forEach(btn => {
+    btn.onclick = () => showDistribution(d.table, btn.dataset.enum);
+  });
+  document.querySelectorAll('#d-col-wrap [data-ecol]').forEach(btn => {
+    btn.onclick = () => {
+      const col = (d.columns || []).find(c => c.name === btn.dataset.ecol);
+      if (col) openEditColModal(d.table, col);
+    };
+  });
+}
+
+function percentText(value) {
+  if (value > 0 && value < .01) return '<0.01%';
+  if (value < 100 && value > 99.99) return '>99.99%';
+  return Number(value.toFixed(2)) + '%';
+}
+
+async function showDistribution(t, field) {
+  const { mask } = openModal({
+    title: '枚举分布 · ' + field, wide: true,
+    bodyHtml: '<div class="enum-panel" aria-live="polite">正在读取码表并统计记录…</div>'
+  });
+  const panel = mask.querySelector('.enum-panel');
+  mask.querySelector('#pm-cancel').textContent = '关闭';
+  async function load() {
+    panel.textContent = '正在读取码表并统计记录…';
+    try {
+      const d = await apiGet(`assets/table/${encodeURIComponent(t.schema)}/${encodeURIComponent(t.table)}/column/${encodeURIComponent(field)}/distribution`);
+      if (!panel.isConnected) return;
+      const items = d.items;
+      const kind = row => row.code === null ? 'NULL' : row.code === '' ? '空字符串' : row.code;
+      const meaning = row => row.code === null ? '数据库空值' : row.code === '' ? '空字符串' :
+        row.labels.length > 1 ? '释义待核对 · '+row.labels.join(' / ') : row.labels.length ? (/[\u3400-\u9fff]/.test(row.labels[0]) ? row.labels[0] : row.labels[0]+' · 缺少中文释义') : '未登记释义';
+      const hasTargets = d.ods || items.some(r => r.targets.length);
+      const missing = items.filter(r => r.code !== null && r.code !== '' && !r.labels.length).length;
+      panel.innerHTML = `<div class="enum-meta"><b>${esc(t.schema)}.${esc(t.table)} · ${esc(d.cn || field)}</b>
+        <span>${t.schema==="dwd" && d.registered ? '<button class="link-sm" data-field-values>维护字段释义</button> · ' : ''}${esc(d.source)}${['dwd','ods'].includes(t.schema) && !d.registered ? ' · DIM 未登记' : ''}${d.sets.length ? ' · ' + esc(d.sets.join(' / ')) : ''}</span></div>
+        <div class="enum-meta"><span>${d.live ? '全表 ' + fmtInt(d.total) + ' 条记录，占比含空值' : '仅有治理元数据，实际分布不可用'}</span>
+        <span>${fmtInt(items.length)} 项枚举${missing ? ' · ' + fmtInt(missing) + ' 项未登记释义' : ''}</span></div>
+        <input class="enum-search" type="search" aria-label="搜索码值或中文含义" placeholder="搜索码值或中文含义">
+        <div class="enum-rows"></div><div class="enum-pages"></div>`;
+      const search = panel.querySelector('input');
+      let page = 1;
+      function render() {
+        const kw = search.value.trim().toLowerCase();
+        const filtered = items.filter(r => (kind(r) + ' ' + meaning(r)).toLowerCase().includes(kw));
+        const pages = Math.max(1, Math.ceil(filtered.length / 50));
+        const rows = filtered.slice((page - 1) * 50, page * 50);
+        panel.querySelector('.enum-rows').innerHTML = rows.length ? `<table><thead><tr><th>码值</th><th>中文含义</th>${hasTargets ? '<th>转码目标 / 标准释义</th>' : ''}<th class="num">记录数</th><th class="num">全表占比</th></tr></thead><tbody>`
+          + rows.map(r => `<tr><td class="mono">${esc(kind(r))}</td><td>${esc(meaning(r))}${r.evidence ? '<br><small>'+esc(r.evidence.join(' / '))+'</small>' : ''}</td>${hasTargets ? `<td>${r.targets.map(([no,code,mapped,standard])=>esc([no,code,standard || '目标码未登记'].join(' · ')) + (mapped && mapped!==standard ? '<br>转码表：'+esc(mapped):'')).join('<br>') || '—'}</td>` : ''}
+            <td class="num">${d.live ? fmtInt(r.count) : '—'}</td><td><span class="coverage">${d.live && d.total ? `<meter aria-hidden="true" min="0" max="100" value="${r.pct}"></meter>${esc(percentText(r.pct))}` : '—'}</span></td></tr>`).join('') + '</tbody></table>'
+          : `<div class="empty">${kw ? '无匹配码值' : d.live ? '表中无记录，字典未定义枚举' : '缺少可用字典'}</div>`;
+        const pager = panel.querySelector('.enum-pages');
+        pager.innerHTML = pages > 1 ? `<button class="btn ghost sm" type="button" data-dir="-1" ${page === 1 ? 'disabled' : ''}>上一页</button><span>${page} / ${pages}</span><button class="btn ghost sm" type="button" data-dir="1" ${page === pages ? 'disabled' : ''}>下一页</button>` : '';
+        pager.onclick = e => { const b = e.target.closest('[data-dir]'); if (b) { page += Number(b.dataset.dir); render(); } };
+      }
+      const editValues = panel.querySelector('[data-field-values]');
+      if (editValues) editValues.onclick = () => {
+        mask.querySelector('#pm-cancel').click();
+        DimEditor.focusField(t, {name:field}, 'values');
+      };
+      search.oninput = () => { page = 1; render(); };
+      render();
+    } catch (e) {
+      panel.innerHTML = `<div class="enum-warning">${esc(e.message)}</div><button class="btn ghost sm" type="button">重新读取</button>`;
+      panel.querySelector('button').onclick = load;
+    }
+  }
+  await load();
+}
+
+function openEditTableModal(t) {
+  openModal({
+    title: `编辑表属性 · ${t.schema}.${t.table}`,
+    bodyHtml: `<div class="form-grid">
+      <div class="form-fld"><label>目录业务别名</label><input id="et-cn" value="${esc(t.custom_cn || '')}"></div>
+      <div class="form-fld"><label>业务主题</label><input id="et-dom" value="${esc(t.domain || '')}"></div>
+      <div class="form-fld"><label>来源系统</label><input id="et-sys" value="${esc(t.source_sys || '')}"></div>
+      <div class="form-fld"><label>逻辑主键</label><input id="et-pk" value="${esc(t.pk || '')}"></div>
+      <div class="form-fld"><label>加载策略</label><input id="et-load" value="${esc(t.load_strategy || '')}"></div>
+      <div class="form-fld"><label>责任部门</label><input id="et-own" value="${esc(t.owner_dept || '')}"></div>
+      <div class="form-fld full"><label>业务说明</label><textarea id="et-desc" style="min-height:60px;font-family:inherit">${esc(t.biz_desc || '')}</textarea></div>
+    </div>`,
+    onSubmit: async m => {
+      const updated = await apiPut(`assets/table/${encodeURIComponent(t.schema)}/${encodeURIComponent(t.table)}`, {
+        custom_cn: m.querySelector('#et-cn').value, domain: m.querySelector('#et-dom').value,
+        source_sys: m.querySelector('#et-sys').value, pk: m.querySelector('#et-pk').value,
+        load_strategy: m.querySelector('#et-load').value, owner_dept: m.querySelector('#et-own').value,
+        biz_desc: m.querySelector('#et-desc').value,
+      });
+      state.detailCache = updated; renderTableDetail(); loadTables(state.tPage); loadOverview();
+      toast('已保存', true);
+    },
+  });
+}
+
+function openEditColModal(t, c) {
+  const dimOwned = ['ods','dwd'].includes(t.schema);
+  openModal({
+    title: `字段落标 · ${t.table}.${c.name}`,
+    bodyHtml: `<div class="form-grid">
+      <div class="form-fld full"><label>目录业务别名（${esc(c.type || '—')}）</label><input id="ec-cn" value="${esc(c.custom_cn || '')}"></div>
+      <div class="form-fld"><label>数据元编号</label><input id="ec-de" value="${esc(c.de_code || '')}" placeholder="DE-0001"></div>
+      ${dimOwned ? '' : `<div class="form-fld"><label>代码集编号</label><input id="ec-cs" value="${esc(c.code_set || '')}" placeholder="DM0029"></div>`}
+      <div class="form-fld full"><label><input type="checkbox" id="ec-pk" ${c.pk ? 'checked' : ''}> 主键 (PK)</label></div>
+    </div>`,
+    onSubmit: async m => {
+      const updated = await apiPut(`assets/table/${encodeURIComponent(t.schema)}/${encodeURIComponent(t.table)}/column/${encodeURIComponent(c.name)}`, {
+        custom_cn: m.querySelector('#ec-cn').value, de_code: m.querySelector('#ec-de').value,
+        ...(dimOwned ? {} : {code_set: m.querySelector('#ec-cs').value}), pk: m.querySelector('#ec-pk').checked,
+        desc: c.desc || '', type: c.type || '',
+      });
+      state.detailCache = updated; renderTableDetail(); loadTables(state.tPage);
+      toast('已保存', true);
+    },
+  });
+}
+
+/* ══════ 监管映射与编码体系 ══════ */
+async function loadOntology() {
+  try { state.ontology = await apiGet('assets/ontology'); renderOntIds(); renderRegulatory(); }
+  catch (e) { toast('加载失败：' + e.message); }
+}
+
+function renderOntIds() {
+  const d = state.ontology; if (!d) return;
+  const kw = ($('#ont-kw').value || '').trim().toLowerCase();
+  const list = (d.identifications || []).filter(x => !kw || `${x.name} ${x.sample} ${x.location} ${x.system} ${x.semantic}`.toLowerCase().includes(kw));
+  $('#ont-id-cnt').textContent = `${list.length} 项`;
+  $('#ont-id-wrap').innerHTML = `<table><thead><tr><th>编码名称</th><th>样例</th><th>涉及表/字段</th><th>归属系统</th><th>说明</th><th>状态</th><th style="width:36px"></th></tr></thead><tbody>`
+    + list.map(x => `<tr>
+      <td style="font-weight:500">${esc(x.name)}</td>
+      <td class="mono" style="font-size:11.5px;color:var(--txt)">${esc(x.sample)}</td>
+      <td class="mono" style="font-size:11px;color:var(--faint)">${esc(x.location)}</td>
+      <td style="color:var(--sub)">${esc(x.system)}</td>
+      <td style="color:var(--sub)">${esc(x.semantic)}</td>
+      <td>${statusDot(x.status)}</td>
+      <td><button type="button" class="link-sm" data-del-id="${x.id}" style="color:var(--faint);font-size:11px">删</button></td>
+    </tr>`).join('') + '</tbody></table>';
+  document.querySelectorAll('[data-del-id]').forEach(b => b.onclick = async () => {
+    if (!confirm('确认删除该编码记录？')) return;
+    await apiDelete('assets/ontology/identifications/' + b.dataset.delId);
+    loadOntology(); loadOverview(); toast('已删除', true);
+  });
+}
+
+function renderRegulatory() {
+  const d = state.ontology; if (!d) return;
+  const kw = ($('#reg-kw').value || '').trim().toLowerCase();
+  const gr = $('#reg-grade').value;
+  const list = (d.regulatory_mappings || []).filter(x => {
+    if (gr !== 'all' && !(x.grade || '').includes(gr)) return false;
+    if (kw && !`${x.jg_table} ${x.cn} ${x.existing_dw} ${x.final_mapping} ${x.source_sys}`.toLowerCase().includes(kw)) return false;
+    return true;
+  });
+  $('#reg-cnt').textContent = `${list.length} 张`;
+  $('#reg-tblwrap').innerHTML = `<table><thead><tr><th>监管表</th><th>中文名</th><th>源系统</th><th class="num">数据量</th><th>对应中台表</th><th>加载方式</th><th>状态</th><th style="width:68px"></th></tr></thead><tbody>`
+    + list.map(x => `<tr>
+      <td class="mono" style="font-weight:500;white-space:nowrap">${esc(x.jg_table)}</td>
+      <td style="font-weight:500">${esc(String(x.cn || '').replace(/[（(]推定[）)]/g, '').trim())}</td>
+      <td style="color:var(--sub);white-space:nowrap">${esc(x.source_sys || '—')}</td>
+      <td class="num" style="color:var(--sub)">${x.row_count ? fmtInt(x.row_count) : '—'}</td>
+      <td class="mono" style="font-size:11.5px;color:var(--faint);max-width:300px">${esc(cleanRegTables(x.existing_dw || x.final_mapping))}</td>
+      <td style="color:var(--sub);white-space:nowrap">${esc(x.load_strategy || '—')}</td>
+      <td style="white-space:nowrap">${statusDot(x.grade)}</td>
+      <td style="white-space:nowrap;text-align:right"><a class="link-sm" style="color:var(--sub)" href="lineage.html#node=${encodeURIComponent('jg_dm.' + x.jg_table.toLowerCase())}">血缘</a></td>
+    </tr>`).join('') + '</tbody></table>';
+}
+
+/* ══════ BI 数据集 ══════ */
+async function loadBiViews(page = 1) {
+  state.biPage = page;
+  const p = new URLSearchParams({
+    category: $('#bi-cat').value, has_metrics: $('#bi-hasm').value,
+    kw: $('#bi-kw').value.trim(), page: String(page), page_size: '35',
+  });
+  $('#bi-tblwrap').innerHTML = '<div class="loading-box"><div class="spinner"></div>加载中…</div>';
+  try {
+    const d = await apiGet('assets/bi-views?' + p);
+    state.biItems = d.items || [];
+    const curCat = $('#bi-cat').value;
+    $('#bi-cat').innerHTML = '<option value="all">全部分类</option>'
+      + (d.categories || []).map(c => `<option value="${esc(c.name)}">${esc(c.name)} (${c.count})</option>`).join('');
+    $('#bi-cat').value = curCat;
+    $('#bi-cnt').textContent = `${fmtInt(d.total)} 个`;
+    $('#bi-tblwrap').innerHTML = state.biItems.length ? `<table><thead><tr><th>分类</th><th>数据集名称 / 目录</th><th class="num">底表</th><th class="num">指标</th></tr></thead><tbody>`
+      + state.biItems.map((v, i) => {
+        const mCnt = (v.source_metrics || []).length;
+        const mCell = mCnt > 0 ? mCnt : (v.metric_mode === 'wildcard' ? '全量' : '—');
+        return `<tr class="clickable ${state.biSelected === v.id ? 'sel' : ''}" data-i="${i}">
+          <td style="color:var(--faint);white-space:nowrap">${esc(v.category)}</td>
+          <td>
+            <div style="font-weight:500">${esc(v.name)}</div>
+            ${v.folder_path ? `<div style="font-size:11px;color:var(--faint)">${esc(v.folder_path)}</div>` : ''}
+          </td>
+          <td class="num" style="color:var(--sub)">${(v.source_tables || []).length}</td>
+          <td class="num" style="color:${mCnt > 0 ? 'var(--txt)' : 'var(--faint)'};font-weight:${mCnt > 0 ? 500 : 400}">${mCell}</td>
+        </tr>`;
+      }).join('') + '</tbody></table>' : '<div class="empty">无匹配数据集</div>';
+    document.querySelectorAll('#bi-tblwrap tbody tr').forEach(tr => tr.onclick = () => {
+      document.querySelectorAll('#bi-tblwrap tbody tr.sel').forEach(x => x.classList.remove('sel'));
+      tr.classList.add('sel'); showBiDetail(state.biItems[+tr.dataset.i]);
+    });
+    const pages = Math.max(1, Math.ceil(d.total / d.page_size));
+    $('#bi-pager').innerHTML = pages > 1
+      ? `<button class="btn ghost sm" id="bp-prev" ${page <= 1 ? 'disabled' : ''}>上一页</button> 第 <b>${page}</b> / ${pages} 页 <button class="btn ghost sm" id="bp-next" ${page >= pages ? 'disabled' : ''}>下一页</button>`
+      : `<span>共 ${fmtInt(d.total)} 个</span>`;
+    if (pages > 1) { $('#bp-prev').onclick = () => loadBiViews(page - 1); $('#bp-next').onclick = () => loadBiViews(page + 1); }
+    const hit = state.biItems.find(x => x.id === state.biSelected) || state.biItems[0];
+    if (hit) {
+      $('#bi-tblwrap tbody tr[data-i="' + state.biItems.indexOf(hit) + '"]').classList.add('sel');
+      showBiDetail(hit);
+    } else { state.biSelected = null; $('#bi-detail').replaceChildren(); }
+  } catch (e) {
+    $('#bi-tblwrap').innerHTML = `<div class="empty" style="color:var(--red)">${esc(e.message)}</div>`;
+  }
+}
+
+function showBiDetail(v) {
+  if (!v) return;
+  state.biSelected = v.id;
+  const tblChips = (v.source_tables || []).map(t => `<a class="vt-chip" href="lineage.html#node=${encodeURIComponent(t)}">${esc(t)}</a>`).join('');
+  const mDet = v.source_metrics_detail && v.source_metrics_detail.length
+    ? v.source_metrics_detail
+    : (v.source_metrics || []).map(c => ({ metric_code: c, metric_name: c }));
+  const mChips = mDet.map(m => `<a class="vm-chip" href="lineage.html#node=${encodeURIComponent('metric.' + m.metric_code)}" title="${esc(m.metric_code)}"><span>${esc(m.metric_name || m.metric_code)}</span><span class="vm-cd">${esc(m.metric_code)}</span></a>`).join('');
+  const modeTxt = v.metric_mode === 'explicit' ? '含指标血缘' : (v.metric_mode === 'wildcard' ? '全量通配' : '表级');
+
+  $('#bi-detail').innerHTML = `
+    <div class="d-top">
+      <div style="min-width:0">
+        <div class="d-title">${esc(v.name)}</div>
+        <div class="d-sub">
+          <span>${esc(v.category)}</span>
+          <span>·</span><span>${modeTxt}</span>
+          ${v.folder_path ? `<span>·</span><span>${esc(v.folder_path)}</span>` : ''}
+        </div>
+      </div>
+      <div style="display:flex;gap:6px;flex-shrink:0">
+        <button type="button" class="btn ghost sm" id="btn-edit-bi">编辑</button>
+        <button type="button" class="btn ghost sm" id="btn-del-bi" style="color:var(--faint)">删除</button>
+      </div>
+    </div>
+    <div>
+      <div class="sec-hd"><span>关联指标 (${mDet.length})</span></div>
+      <div class="view-tbls" style="max-height:150px;overflow-y:auto">${mChips || `<span style="font-size:12px;color:var(--faint)">${v.metric_mode === 'wildcard' ? '全量直查指标表' : '无'}</span>`}</div>
+    </div>
+    <div>
+      <div class="sec-hd"><span>依赖底表 (${(v.source_tables || []).length})</span></div>
+      <div class="view-tbls">${tblChips || '<span style="font-size:12px;color:var(--faint)">无</span>'}</div>
+    </div>
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px">
+      <b style="font-size:12px;color:var(--muted)">查询 SQL</b>
+      <button class="sd-link" id="btn-copy-bisql">复制 SQL</button>
+    </div>
+    <pre class="sql-pre">${esc(v.sql_preview || '')}</pre>
+    <div class="sd-foot">
+      <a class="sd-link pri" href="lineage.html#node=${encodeURIComponent('bi.' + v.id)}">血缘图谱 →</a>
+      <a class="sd-link" href="lineage.html#tab=bimetric&view=${encodeURIComponent(v.name)}">指标清单</a>
+    </div>`;
+  $('#btn-copy-bisql').onclick = () => copyText(v.sql_preview || '', '已复制');
+  $('#btn-edit-bi').onclick = () => openBiModal(v);
+  $('#btn-del-bi').onclick = async () => {
+    if (!confirm(`确认删除数据集「${v.name}」？`)) return;
+    await apiDelete('assets/bi-views/' + encodeURIComponent(v.id));
+    loadBiViews(state.biPage); loadOverview(); toast('已删除', true);
+  };
+}
+
+function openBiModal(v = null) {
+  openModal({
+    title: v ? `编辑数据集 · ${v.name}` : '新增 BI 数据集',
+    wide: true,
+    bodyHtml: `<div class="form-grid">
+      <div class="form-fld"><label>数据集名称 *</label><input id="bm-name" value="${esc(v ? v.name : '')}"></div>
+      <div class="form-fld"><label>分类</label><input id="bm-cat" value="${esc(v ? v.category : '综合分析')}"></div>
+      <div class="form-fld full"><label>目录路径</label><input id="bm-folder" value="${esc(v ? (v.folder_path || '') : '')}"></div>
+      <div class="form-fld full"><label>SQL（保存后自动解析血缘）</label>
+        <textarea id="bm-sql" style="min-height:170px">${esc(v ? v.sql_preview : '')}</textarea>
+      </div>
+    </div>`,
+    onSubmit: async m => {
+      const saved = await apiPost('assets/bi-views', {
+        id: v ? v.id : '', name: m.querySelector('#bm-name').value,
+        category: m.querySelector('#bm-cat').value, folder_path: m.querySelector('#bm-folder').value,
+        sql_preview: m.querySelector('#bm-sql').value,
+      });
+      loadBiViews(1); loadOverview(); showBiDetail(saved);
+      toast(`已保存，解析 ${(saved.source_tables || []).length} 表 / ${(saved.source_metrics || []).length} 指标`, true);
+    },
+  });
+}
+
+async function runMetaSync() {
+  openModal({
+    title: '采集元数据',
+    okText: '开始采集',
+    bodyHtml: `<div style="font-size:12.5px;color:var(--sub)">扫描在线数据源表与字段结构并更新变更日志。</div>
+    <label class="chk" style="margin-top:4px"><input type="checkbox" id="sm-ods"> 同时扫描 ODS 层字段</label>`,
+    onSubmit: async m => {
+      const incOds = m.querySelector('#sm-ods').checked;
+      const res = await apiPost('governance/sync', { scope: 'metadata', include_ods_cols: incOds });
+      const mr = (res.results && res.results.metadata) || {};
+      toast(`采集完成：${mr.live_tables || 0} 表、${mr.scanned_columns || 0} 列`, true);
+      await loadOverview();
+      if (state.tab === 'tables') {
+        await loadTables(state.tPage);
+        if (state.tSelected) {
+          const [schema, table] = state.tSelected.split('.');
+          await loadTableDetail(schema, table);
+        }
+      }
+    },
+  });
+}
+
+function init() {
+  DimEditor.init();
+  $('#main-tabs').onclick = e => { const b = e.target.closest('button[data-tab]'); if (b) switchTab(b.dataset.tab); };
+  $('#btn-sync-meta').onclick = runMetaSync;
+  $('#btn-add-bi').onclick = () => openBiModal(null);
+  $('#btn-add-id').onclick = () => openModal({
+    title: '新增编码体系',
+    bodyHtml: `<div class="form-grid">
+      <div class="form-fld"><label>编码名称 *</label><input id="oi-nm"></div>
+      <div class="form-fld"><label>归属系统</label><input id="oi-sys"></div>
+      <div class="form-fld"><label>样例</label><input id="oi-smp"></div>
+      <div class="form-fld"><label>涉及表/字段</label><input id="oi-loc"></div>
+      <div class="form-fld full"><label>说明</label><input id="oi-sem"></div>
+    </div>`,
+    onSubmit: async m => {
+      await apiPost('assets/ontology/identifications', {
+        name: m.querySelector('#oi-nm').value, system: m.querySelector('#oi-sys').value,
+        sample: m.querySelector('#oi-smp').value, location: m.querySelector('#oi-loc').value,
+        semantic: m.querySelector('#oi-sem').value,
+      });
+      loadOntology(); loadOverview(); toast('已保存', true);
+    },
+  });
+
+  let tm = null;
+  const triggerTables = () => { clearTimeout(tm); tm = setTimeout(() => loadTables(1), 220); };
+  $('#f-layer').onchange = () => loadTables(1);
+  $('#f-domain').onchange = () => loadTables(1);
+  $('#f-tmp').onchange = () => loadTables(1);
+  $('#f-live').onchange = () => loadTables(1);
+  $('#f-kw').addEventListener('input', triggerTables);
+  $('#btn-t-reset').onclick = () => {
+    $('#f-layer').value = 'all'; $('#f-domain').value = 'all'; $('#f-kw').value = '';
+    $('#f-tmp').checked = false; $('#f-live').checked = false; loadTables(1);
+  };
+  $('#ont-kw').addEventListener('input', renderOntIds);
+  $('#reg-kw').addEventListener('input', renderRegulatory);
+  $('#reg-grade').onchange = renderRegulatory;
+  let bm = null;
+  $('#bi-cat').onchange = () => loadBiViews(1);
+  $('#bi-hasm').onchange = () => loadBiViews(1);
+  $('#bi-kw').addEventListener('input', () => { clearTimeout(bm); bm = setTimeout(() => loadBiViews(1), 220); });
+  window.addEventListener('resize', resizeOverviewCharts);
+
+  if (new URLSearchParams(location.hash.slice(1)).get("tab") === "dim") switchTab("dim");
+  Platform.loadAlertBadge();
+  loadOverview();
+}
+init();
+</script>
+</body>
+</html>

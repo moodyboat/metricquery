@@ -1,0 +1,1282 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>元数据与血缘分析 · 数据资产管理与应用平台</title>
+<link rel="icon" href="brand.svg" type="image/svg+xml">
+<link rel="stylesheet" href="platform.css?v=2.7.1">
+<script src="echarts.min.js"></script>
+<script src="platform.js?v=2.7.1"></script>
+<style>
+/* 一体化血缘工作台（左对象索引 + 中图谱画布 + 右详查面板） */
+.graph-ws{height:clamp(566px,calc(100vh - 210px),840px)}
+.graph-body{display:flex;align-items:stretch;flex:1;min-height:0}
+.node-side{width:clamp(202px,15vw,248px);flex-shrink:0;border-right:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden;background:var(--card)}
+.graph-center{flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden;background:var(--card)}
+.detail-side{width:clamp(270px,21vw,344px);flex-shrink:0;border-left:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden;background:var(--card)}
+
+.pane-hd{padding:13px 14px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-shrink:0}
+.pane-hd b{font-size:13px;font-weight:600;color:var(--txt)}
+.pane-hd .sub{font-size:11.5px;color:var(--faint);font-variant-numeric:tabular-nums}
+
+.ns-search{padding:9px 10px;border-bottom:1px solid var(--line2);display:flex;flex-direction:column;gap:6px}
+.ns-search input,.ns-search select{width:100%;height:30px;padding:0 9px;border:1px solid var(--line);border-radius:6px;font-size:12px;outline:none;background:var(--card);color:var(--txt);font-family:inherit;transition:border-color .12s}
+.ns-search input:focus,.ns-search select:focus{border-color:var(--sub);box-shadow:0 0 0 2px var(--weak-shadow)}
+.ns-list{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:6px}
+.nitem{width:100%;display:block;text-align:left;font:inherit;background:transparent;padding:8px;border-radius:3px;cursor:pointer;border:none;border-bottom:1px solid var(--line2);transition:background-color .1s}
+@media (hover: hover){.nitem:hover{background:var(--subtle)}}
+.nitem.on{background:var(--pri-bg);box-shadow:inset 2px 0 0 var(--accent)}
+.nitem .nt1{display:flex;align-items:center;gap:5px}
+.nitem .nnm{font-size:12.5px;font-weight:500;color:var(--txt);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.nitem.on .nnm{font-weight:600}
+.nitem .ndeg{font-size:10.5px;color:var(--faint);font-variant-numeric:tabular-nums;flex-shrink:0}
+.nitem .nt2{font-size:10.5px;font-family:var(--mono);color:var(--faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
+
+.gtoolbar{padding:8px 14px;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;align-items:center;gap:6px;background:var(--card);min-height:46px}
+.gstage{flex:1;position:relative;overflow:hidden;background:radial-gradient(circle,var(--line) .85px,transparent 1px) 0 0/16px 16px,var(--subtle);min-height:0;touch-action:none;cursor:grab;user-select:none;overscroll-behavior:contain}
+.gstage:active{cursor:grabbing}
+.gstage svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.glegend{padding:8px 12px;border-top:1px solid var(--line2);display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:11px;color:var(--muted);background:var(--card)}
+.gleg-dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;vertical-align:middle}
+.g-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--faint);font-size:12.5px}
+
+.ln-edge{fill:none;stroke:var(--faint);stroke-width:1.4;opacity:.55;transition:opacity .12s,stroke .12s}
+.ln-edge.metric{stroke:var(--series-2);stroke-width:1.65;stroke-dasharray:5,3;opacity:.75}
+.ln-edge.hi{stroke:var(--txt);stroke-width:2.2;opacity:1}
+.ln-edge.metric.hi{stroke:var(--series-2);stroke-width:2.3;stroke-dasharray:none;opacity:1}
+.ln-edge.dim{opacity:.1}
+.gleg-line{display:inline-block;width:16px;height:0;vertical-align:middle;margin-right:4px;border-top:2px solid var(--faint)}
+.gleg-line.metric{border-top:2px dashed var(--series-2)}
+.ln-node{cursor:pointer;transition:opacity .12s}
+.ln-node.dim{opacity:.18}
+.ln-node rect.box{fill:var(--card);stroke:var(--line);stroke-width:1.1;rx:3}
+.ln-node:hover rect.box{stroke:var(--sub);stroke-width:1.6}
+.ln-node.focus rect.box{stroke:var(--rail-active);stroke-width:2;fill:var(--rail-active)}
+.ln-node.focus text{fill:var(--on-rail)}
+.ln-node.focus text:not(:first-of-type){fill:var(--rail-text)}
+.ln-node:focus-visible rect.box{stroke:var(--accent);stroke-width:3}
+
+.dbody{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:18px 20px;display:flex;flex-direction:column;gap:14px}
+.d-id{font-family:var(--mono);font-size:11.5px;color:var(--muted);word-break:break-all;margin-top:3px}
+.d-acts{display:flex;flex-wrap:wrap;gap:6px}
+.d-sec-hd{font-size:12px;font-weight:600;color:var(--muted);display:flex;align-items:center;justify-content:space-between;gap:6px}
+.mini-list{display:flex;flex-direction:column;max-height:210px;overflow-y:auto;overscroll-behavior:contain}
+.mini-row{display:flex;align-items:center;gap:7px;padding:7px 4px;border-bottom:1px solid var(--line2);border-radius:4px;background:transparent;cursor:pointer;font-size:12px;transition:background-color .1s}
+@media (hover: hover){.mini-row:hover{background:var(--subtle)}}
+.mini-row .mr-nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;color:var(--txt)}
+.mini-row .mr-code{font-family:var(--mono);font-size:10.5px;color:var(--faint);flex-shrink:0}
+.d-kv{display:grid;grid-template-columns:1fr 1fr;gap:0;border-top:1px solid var(--line2);font-size:12px}
+.d-kv > div{padding:8px 10px 8px 0;border-bottom:1px solid var(--line2)}
+.d-kv .k{color:var(--muted);font-size:11px}
+.d-kv .v{color:var(--txt);font-weight:500;word-break:break-word;margin-top:2px}
+.col-lin-box{max-height:240px;overflow:auto;overscroll-behavior:contain;border-top:1px solid var(--line2)}
+.col-lin-box table{font-size:11.5px;table-layout:fixed}
+.col-lin-box th,.col-lin-box td{padding:6.5px 6px;word-break:break-all}
+.col-lin-box th{background:var(--card)}
+
+.bm-summary{display:flex;flex-wrap:wrap;gap:16px;align-items:center;padding:9px 18px;background:var(--subtle);border-bottom:1px solid var(--line2);font-size:12px;color:var(--muted)}
+.bm-summary b{color:var(--txt);font-variant-numeric:tabular-nums}
+.bm-chips{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.mchip{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:4px;background:var(--subtle);border:1px solid transparent;color:var(--txt);font-size:11.5px;cursor:pointer;text-decoration:none;max-width:100%;transition:border-color .12s,background-color .12s}
+.mchip:hover{background:var(--card);border-color:var(--faint)}
+.mchip .mc-cd{font-family:var(--mono);font-size:10.5px;color:var(--faint)}
+.tchip{display:inline-flex;align-items:center;padding:2px 7px;border-radius:4px;background:var(--subtle);border:1px solid var(--line);color:var(--sub);font-family:var(--mono);font-size:11px;cursor:pointer;text-decoration:none;transition:border-color .12s,color .12s}
+.tchip:hover{border-color:var(--faint);color:var(--txt);background:var(--card)}
+.bchip{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:4px;background:var(--subtle);border:1px solid transparent;color:var(--txt);font-size:11.5px;cursor:pointer;text-decoration:none;transition:border-color .12s,background-color .12s}
+.bchip:hover{background:var(--card);border-color:var(--faint)}
+.sql-pre{background:var(--code-bg);color:var(--code-fg);font-family:var(--mono);font-size:11.5px;line-height:1.62;padding:12px 14px;border-radius:8px;white-space:pre-wrap;word-break:break-word;max-height:360px;overflow:auto;overscroll-behavior:contain}
+
+.chart-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.chartcanvas{width:100%;height:280px}
+.parse-preview{border:1px solid var(--line);border-radius:6px;padding:10px 12px;background:var(--subtle);font-size:12px;display:flex;flex-direction:column;gap:6px}
+
+#g-stat{padding:5px 14px;background:var(--subtle);border-top:1px solid var(--line);font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+#g-stat:empty{display:none}
+#hot-chips{max-width:100%}
+.glegend span{white-space:nowrap}
+@media (max-width:1120px){
+  .graph-ws{height:auto;max-height:none}
+  .graph-body{display:grid;grid-template-columns:minmax(188px,22%) minmax(0,1fr)}
+  .node-side,.graph-center{width:auto;height:560px}
+  .detail-side{grid-column:1/-1;width:100%;border-left:0;border-top:1px solid var(--line);max-height:520px}
+}
+@media (max-width:760px){
+  .graph-body,.chart-row{grid-template-columns:minmax(0,1fr)}
+  .node-side{width:100%;border-right:0;height:auto}
+  .node-side .ns-search{display:grid;grid-template-columns:minmax(100px,.8fr) minmax(0,1.4fr)}
+  .ns-list{max-height:152px;flex:auto}
+  .graph-center{height:540px;border-top:1px solid var(--line)}
+  .gtoolbar{padding:8px}
+  .graph-center .subtabs button{padding:5px 6px}
+  .glegend{gap:4px 9px}
+  .detail-side{max-height:none}
+  .ws-toolbar .fld{max-width:100%}
+  .ws-toolbar input{max-width:100%}
+}
+</style>
+</head>
+<body>
+<aside class="app-rail" id="app-rail" aria-label="平台导航">
+  <nav aria-label="主导航">
+    <div class="nav-group" role="group" aria-label="数据分析">
+      <a class="navtab" href="index.html"><span class="nav-label">指标查询</span></a>
+      <a class="navtab" href="metrics.html"><span class="nav-label">指标信息</span></a>
+      <a class="navtab" href="explore.html"><span class="nav-label">明细分析</span></a>
+    </div>
+    <div class="nav-group" role="group" aria-label="资产治理">
+      <a class="navtab" href="catalog.html"><span class="nav-label">资产目录</span></a>
+      <a class="navtab" href="mdm.html"><span class="nav-label">主数据</span></a>
+      <a class="navtab" href="standards.html"><span class="nav-label">数据标准</span></a>
+      <a class="navtab" href="ontology.html"><span class="nav-label">本体图谱</span></a>
+      <a class="navtab" href="lineage.html" aria-current="page"><span class="nav-label">元数据与血缘</span></a>
+    </div>
+    <div class="nav-group" role="group" aria-label="质量管控">
+      <a class="navtab" href="alerts.html"><span class="nav-label">质量预警</span><span class="navbadge" id="alert-badge" style="display:none"></span></a>
+      <a class="navtab" href="reconcile.html"><span class="nav-label">业财对账</span><span class="navbadge" id="recon-badge" style="display:none"></span></a>
+    </div>
+  </nav>
+</aside>
+<div class="rail-scrim" hidden></div>
+<header class="work-heading">
+  <div class="work-title"><div class="work-group">资产治理</div><h1>元数据与血缘分析</h1></div>
+  <div class="heading-actions">
+      <span class="sync-meta" id="sync-lin-txt"></span>
+      <button type="button" class="btn ghost sm" id="btn-sync-lin">重算血缘</button>
+      <button type="button" class="btn ghost sm" id="btn-parse-sql">SQL 解析</button>
+      <button type="button" class="btn sm" id="btn-add-edge">登记血缘</button>
+  </div>
+</header>
+
+<div class="page">
+  <section class="stat-strip">
+    <div class="stat-items">
+      <div class="stat-item"><div class="sl">血缘节点</div><div class="sv" id="k-nodes">—</div></div>
+      <div class="stat-item"><div class="sl">血缘关系边</div><div class="sv" id="k-edges">—</div><div class="ss" id="ks-edges">—</div></div>
+      <div class="stat-item"><div class="sl">BI 指标级血缘</div><div class="sv" id="k-bm">—</div><div class="ss" id="ks-bm">—</div></div>
+      <div class="stat-item"><div class="sl">字段级映射</div><div class="sv" id="k-cols">—</div></div>
+      <div class="stat-item"><div class="sl">物理表</div><div class="sv" id="k-tbls">—</div><div class="ss" id="ks-tbls">—</div></div>
+      <div class="stat-item"><div class="sl">变更记录</div><div class="sv" id="k-chgs">—</div></div>
+    </div>
+
+  </section>
+
+  <section class="tabbar">
+    <div class="linetabs" id="main-tabs">
+      <button type="button" data-tab="graph" class="on">端到端血缘图谱</button>
+      <button type="button" data-tab="bimetric">BI 指标级血缘 <span class="bcnt" id="b-bm">0</span></button>
+      <button type="button" data-tab="collin">字段级血缘 <span class="bcnt" id="b-cl">0</span></button>
+      <button type="button" data-tab="health">元数据健康度与变更审计</button>
+    </div>
+    <label class="tab-tools fld">快速定位<select id="hot-chips"><option value="">选择常用对象</option></select></label>
+  </section>
+
+  <!-- 1. 端到端血缘图谱 -->
+  <section id="pane-graph" class="ws-shell graph-ws">
+    <div class="graph-body">
+      <aside class="node-side">
+        <div class="pane-hd"><b>对象索引</b><span class="sub" id="n-cnt"></span></div>
+        <div class="ns-search">
+          <select id="n-type">
+            <option value="all">全部节点类型</option>
+            <option value="bi_view">BI 数据集 / 视图</option>
+            <option value="metric">DWS 轻汇指标</option>
+            <option value="table">物理表 / 视图</option>
+            <option value="regulatory">监管集市 DM_*</option>
+            <option value="bl">人工补录 BL_*</option>
+          </select>
+          <input id="n-kw" placeholder="搜索表名 / 指标编码或中文名 / BI数据集" autocomplete="off">
+        </div>
+        <div class="ns-list" id="ns-list"><div class="loading-box"><div class="spinner"></div>加载节点…</div></div>
+      </aside>
+
+      <div class="graph-center">
+        <div class="gtoolbar">
+          <div class="subtabs" id="dir-seg">
+            <button type="button" data-d="both" class="on">双向全链路</button>
+            <button type="button" data-d="up">仅上游</button>
+            <button type="button" data-d="down">仅下游</button>
+          </div>
+          <div class="subtabs" id="lvl-seg" title="切换表级与指标级血缘粒度">
+            <button type="button" data-l="all" class="on">表+指标</button>
+            <button type="button" data-l="table">仅表级</button>
+            <button type="button" data-l="metric">仅指标级</button>
+          </div>
+          <div class="fld">
+            <span>深度</span>
+            <select id="g-depth">
+              <option value="1">1 跳</option>
+              <option value="2" selected>2 跳</option>
+              <option value="3">3 跳</option>
+              <option value="4">4 跳</option>
+            </select>
+          </div>
+
+          <div style="margin-left:auto;display:flex;gap:4px">
+            <button class="btn ghost sm" id="z-out" title="缩小">−</button>
+            <button class="btn ghost sm" id="z-fit" title="适配画布">适配</button>
+            <button class="btn ghost sm" id="z-in" title="放大">+</button>
+          </div>
+        </div>
+        <div class="gstage" id="gstage">
+          <svg id="gsvg" aria-label="可缩放的对象血缘图"></svg>
+          <div class="g-empty" id="g-empty">请选择节点</div>
+        </div>
+        <div id="g-stat" role="status"></div>
+        <div class="glegend">
+          <span><i class="gleg-dot" style="background:var(--series-7)"></i>STG / 补录</span>
+          <span><i class="gleg-dot" style="background:var(--series-2)"></i>ODS</span>
+          <span><i class="gleg-dot" style="background:var(--accent)"></i>DWD / DIM</span>
+          <span><i class="gleg-dot" style="background:var(--txt)"></i>DWS / 指标</span>
+          <span><i class="gleg-dot" style="background:var(--series-8)"></i>ADS / MIG</span>
+          <span><i class="gleg-dot" style="background:var(--ok)"></i>BI / DM</span>
+          <span style="margin-left:auto"><i class="gleg-line"></i>表级</span>
+          <span><i class="gleg-line metric"></i>指标级</span>
+        </div>
+      </div>
+
+      <aside class="detail-side">
+        <div class="pane-hd"><b>对象详情</b></div>
+        <div class="dbody" id="g-detail">
+          <div class="empty">请选择节点</div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- 2. BI 指标级血缘查询 -->
+  <section id="pane-bimetric" class="ws-shell" style="display:none">
+    <div class="ws-toolbar">
+      <div class="subtabs" id="bm-mode">
+        <button type="button" data-m="by_view" class="on">按 BI 数据集查指标</button>
+        <button type="button" data-m="by_metric">按指标反查数据集</button>
+        <button type="button" data-m="detail">指标血缘明细</button>
+      </div>
+      <div class="fld"><input id="bm-view" class="search-inp" style="width:160px" placeholder="BI 数据集名称 / 目录" autocomplete="off"></div>
+      <div class="fld"><input id="bm-metric" class="search-inp" style="width:165px" placeholder="指标编码 / 中文名" autocomplete="off"></div>
+      <div class="fld"><select id="bm-cat" style="max-width:130px" aria-label="数据集分类"><option value="all">全部分类</option></select></div>
+      <div class="fld"><select id="bm-dom" style="max-width:130px" aria-label="指标域"><option value="all">全部指标域</option></select></div>
+      <div class="fld" id="bm-mmode-wrap">
+        <select id="bm-mmode" style="max-width:130px" aria-label="血缘形态">
+          <option value="explicit">含指标级血缘</option>
+          <option value="all">全部 BI 数据集</option>
+          <option value="wildcard">全量通配指标表</option>
+          <option value="table_only">纯表级无指标</option>
+        </select>
+      </div>
+      <span id="bm-title" style="display:none">BI 数据集指标级血缘清单</span>
+      <span class="sub" id="bm-cnt" style="margin-left:auto;font-size:12px;color:var(--faint)"></span>
+      <button type="button" class="btn ghost sm" id="bm-reset">重置</button>
+      <a class="btn ghost sm" id="bm-csv" href="../api/lineage/bi-metrics.csv">导出 CSV</a>
+    </div>
+    <div class="bm-summary" id="bm-summary"></div>
+    <div class="tblwrap" id="bm-wrap" style="max-height:calc(100vh - 300px);border:none;border-radius:0"></div>
+    <div class="pager" id="bm-pager"></div>
+  </section>
+
+  <!-- 3. 字段级血缘 -->
+  <section id="pane-collin" class="ws-shell" style="display:none">
+    <div class="ws-toolbar">
+      <div class="fld"><span>来源</span><select id="cl-origin"><option value="all">全部来源</option></select></div>
+      <div class="fld"><input id="cl-tbl" class="search-inp" style="width:190px" placeholder="表名（源或目标）" autocomplete="off"></div>
+      <div class="fld"><input id="cl-col" class="search-inp" style="width:180px" placeholder="字段名（如 CUST_ID）" autocomplete="off"></div>
+      <div class="fld"><input id="cl-kw" class="search-inp" style="width:210px" placeholder="搜索转换表达式" autocomplete="off"></div>
+      <span class="sub" id="cl-cnt" style="margin-left:auto;font-size:12px;color:var(--faint)"></span>
+    </div>
+    <div class="tblwrap" id="cl-wrap" style="max-height:calc(100vh - 260px);border:none;border-radius:0"></div>
+    <div class="pager" id="cl-pager"></div>
+  </section>
+
+  <!-- 3. 元数据健康度与变更审计 -->
+  <section id="pane-health" style="display:none;flex-direction:column;gap:12px">
+    <div class="chart-row">
+      <div class="card">
+        <div class="cardhd">
+          <b>元数据变更审计</b>
+          <span class="sub" id="h-chg-cnt"></span>
+          <div class="right"><button type="button" class="btn ghost sm" id="btn-sync-all">重跑全量统计</button></div>
+        </div>
+        <div class="tblwrap" id="h-chg-wrap" style="max-height:290px;border:none;border-radius:0"></div>
+      </div>
+      <div class="card">
+        <div class="cardhd"><b>采集与重算流水</b><span class="sub" id="h-run-cnt"></span></div>
+        <div class="tblwrap" id="h-run-wrap" style="max-height:290px;border:none;border-radius:0"></div>
+      </div>
+    </div>
+
+    <div class="chart-row">
+      <div class="card" style="padding:12px 14px">
+        <div class="cardhd" style="padding:0 0 8px"><b>各数据层表注率 / 列注率 / 落标率（%）</b></div>
+        <div id="chart-health" class="chartcanvas"></div>
+      </div>
+      <div class="card" style="padding:12px 14px">
+        <div class="cardhd" style="padding:0 0 8px"><b>分层元数据健康度台账</b></div>
+        <div class="tblwrap" id="h-layer-wrap" style="max-height:280px;border:none;border-radius:0"></div>
+      </div>
+    </div>
+
+    <div class="chart-row">
+      <div class="card">
+        <div class="cardhd"><b>待清理临时 / 备份物理表</b><span class="sub" id="h-tmp-cnt"></span></div>
+        <div class="tblwrap" id="h-tmp-wrap" style="max-height:330px;border:none;border-radius:0"></div>
+      </div>
+      <div class="card">
+        <div class="cardhd"><b>核心层缺失中文表注清单</b><span class="sub" id="h-nocn-cnt"></span></div>
+        <div class="tblwrap" id="h-nocn-wrap" style="max-height:330px;border:none;border-radius:0"></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const { esc, toast, apiGet, apiPost, apiDelete, fmtInt, parseHash, layerTag, openModal } = Platform;
+
+const LAYER_COLORS = {
+  0: 'var(--series-7)', 1: 'var(--series-2)', 2: 'var(--accent)', 3: 'var(--txt)', 4: 'var(--series-8)', 5: 'var(--ok)',
+};
+
+const state = {
+  tab: 'graph', overview: null, health: null, nodes: [],
+  focusId: null, dir: 'both', depth: 2, level: 'all', graph: null,
+  vb: { x: 0, y: 0, w: 1000, h: 600 }, pan: null,
+  bmMode: 'by_view', bmPage: 1, bmData: null, bmExpanded: new Set(),
+  clPage: 1, charts: {},
+};
+
+const USAGE_LABELS = {
+  case_expr: 'CASE条件计算',
+  in_filter: 'IN过滤',
+  eq_filter: '等值过滤',
+  name_filter: '按名称匹配',
+  manual: '人工登记',
+  sql_ref: 'SQL引用',
+};
+
+function switchTab(tab) {
+  state.tab = tab;
+  document.querySelectorAll('#main-tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  $('#pane-graph').style.display = tab === 'graph' ? 'flex' : 'none';
+  $('#pane-bimetric').style.display = tab === 'bimetric' ? 'flex' : 'none';
+  $('#pane-collin').style.display = tab === 'collin' ? 'flex' : 'none';
+  $('#pane-health').style.display = tab === 'health' ? 'flex' : 'none';
+  if (tab === 'bimetric') loadBiMetrics(1);
+  if (tab === 'collin') loadColLineage(1);
+  if (tab === 'health') loadHealth();
+}
+
+async function initOverview(first = false) {
+  try {
+    const [ov, hl] = await Promise.all([apiGet('lineage/overview'), apiGet('metadata/health')]);
+    state.overview = ov; state.health = hl;
+    const m = ov.meta || {}, hm = hl.meta || {};
+    $('#k-nodes').textContent = fmtInt(m.node_count);
+    $('#k-edges').textContent = fmtInt(m.edge_count);
+    $('#ks-edges').textContent = `表级 ${fmtInt(m.table_edge_count || 0)} · 指标级 ${fmtInt(m.metric_edge_count || 0)}`;
+    $('#k-bm').textContent = fmtInt(m.bi_metric_count || 0);
+    $('#ks-bm').textContent = `${fmtInt(m.bi_views_with_metrics || 0)} 数据集 · ${fmtInt(m.metrics_used_by_bi || 0)} 指标`;
+    $('#b-bm').textContent = m.bi_metric_count || 0;
+    $('#k-cols').textContent = fmtInt(m.col_lineage_count);
+    $('#b-cl').textContent = m.col_lineage_count || 0;
+    $('#k-tbls').textContent = fmtInt(hm.total_tables);
+    $('#ks-tbls').textContent = `${fmtInt(hm.total_columns)} 列 · ${hl.live_connected ? '实时在线' : '离线库'}`;
+    $('#k-chgs').textContent = fmtInt((hl.change_logs || []).length);
+    const lastL = (ov.last_sync && ov.last_sync.lineage) ? `上次重算 ${ov.last_sync.lineage.slice(5, 16)}` : '';
+    $('#sync-lin-txt').textContent = lastL;
+
+    if (first) {
+      const quickIds = [
+        ['bi.主要信贷业务余额趋势图', '信贷趋势图 BI'],
+        ['bi.4.1.2.18存贷款日变动表', '存贷款日变动表 BI'],
+        ['metric.FC-CRD-02-0001-B', '贷款余额指标'],
+        ['dwd.dwd_agr_crd_loan', '贷款协议 DWD'],
+        ['dws.dws_metric_val', '轻汇指标主表'],
+        ['jg_dm.dm_zhxx', '账户 DM_ZHXX'],
+      ];
+      const quick = $('#hot-chips');
+      quick.innerHTML = '<option value="">选择常用对象</option>' + quickIds.map(([id, label]) =>
+        `<option value="${esc(id)}">${esc(label)}</option>`).join('');
+      quick.onchange = () => {
+        if (quick.value) { switchTab('graph'); traceNode(quick.value); quick.value = ''; }
+      };
+
+      await loadNodeList();
+      applyHashState(true);
+    } else {
+      await loadNodeList();
+      if (state.tab === 'graph' && state.focusId) traceNode(state.focusId);
+      if (state.tab === 'bimetric') loadBiMetrics(state.bmPage);
+      if (state.tab === 'health') loadHealth();
+    }
+  } catch (e) {
+    toast('加载血缘概览失败：' + e.message);
+  }
+}
+
+function applyHashState(isFirst = false) {
+  const h = parseHash();
+  const tab = h.get('tab');
+  if (h.has('view')) $('#bm-view').value = h.get('view') || '';
+  if (h.has('metric')) $('#bm-metric').value = h.get('metric') || '';
+  if (h.get('mode') && ['by_view', 'by_metric', 'detail'].includes(h.get('mode'))) {
+    setBmMode(h.get('mode'), false);
+  }
+  const targetNode = h.get('node') || (isFirst ? 'bi.主要信贷业务余额趋势图' : '');
+  if (tab && ['graph', 'bimetric', 'collin', 'health'].includes(tab)) {
+    switchTab(tab);
+    if (tab === 'graph' && targetNode) traceNode(targetNode);
+    else if (targetNode) state.focusId = targetNode;
+  } else if (targetNode && targetNode !== state.focusId) {
+    switchTab('graph');
+    traceNode(targetNode);
+  } else if (isFirst) {
+    traceNode('bi.主要信贷业务余额趋势图');
+  }
+}
+
+async function loadNodeList() {
+  const p = new URLSearchParams({ node_type: $('#n-type').value, kw: $('#n-kw').value.trim(), limit: '140' });
+  try {
+    const list = await apiGet('lineage/nodes?' + p);
+    state.nodes = list || [];
+    $('#n-cnt').textContent = `${state.nodes.length} 项`;
+    $('#ns-list').innerHTML = state.nodes.length ? state.nodes.map(n => {
+      const extra = n.node_type === 'bi_view' && n.metric_up_count
+        ? `<span class="tag pri" style="padding:0 4px;font-size:10px">${n.metric_up_count}指标</span>`
+        : (n.node_type === 'metric' && n.bi_down_count
+          ? `<span class="tag ok" style="padding:0 4px;font-size:10px">${n.bi_down_count}BI</span>`
+          : '');
+      return `<button type="button" class="nitem ${state.focusId === n.id ? 'on' : ''}" data-id="${esc(n.id)}">
+        <div class="nt1">${layerTag(n.node_type === 'table' ? n.schema : n.node_type)}<span class="nnm" title="${esc(n.cn || n.name)}">${esc(n.cn || n.name)}</span>${extra}<span class="ndeg">${n.up_count}→${n.down_count}</span></div>
+        <div class="nt2">${esc(n.id)}</div>
+      </button>`;
+    }).join('') : '<div class="empty" style="padding:18px">无匹配节点</div>';
+    document.querySelectorAll('#ns-list .nitem').forEach(el => el.onclick = () => traceNode(el.dataset.id));
+  } catch (e) {
+    $('#ns-list').innerHTML = `<div class="empty" style="color:var(--red)">${esc(e.message)}</div>`;
+  }
+}
+
+async function traceNode(nodeId) {
+  state.focusId = nodeId;
+  history.replaceState(null, '', '#node=' + encodeURIComponent(nodeId));
+  document.querySelectorAll('#ns-list .nitem').forEach(el => el.classList.toggle('on', el.dataset.id === nodeId));
+  $('#g-empty').style.display = 'flex';
+  $('#g-empty').innerHTML = '<div class="spinner" style="margin-right:8px"></div>计算血缘子图…';
+  try {
+    const p = new URLSearchParams({
+      node_id: nodeId, direction: state.dir, depth: String(state.depth),
+      level: state.level, max_nodes: '90',
+    });
+    const g = await apiGet('lineage/trace?' + p);
+    state.graph = g; state.focusId = g.focus_id;
+    $('#g-empty').style.display = 'none';
+    const mPart = g.metric_edge_count ? `（表级 ${g.table_edge_count} / 指标级 ${g.metric_edge_count}）` : '';
+    $('#g-stat').textContent = `上游 ${g.upstream_count} · 下游 ${g.downstream_count} · ${g.nodes.length} 节点 / ${g.edges.length} 边${mPart}${g.truncated ? '（已截断）' : ''}`;
+    renderSvgGraph(g);
+    renderGraphDetail(g);
+  } catch (e) {
+    $('#g-empty').style.display = 'flex';
+    $('#g-empty').innerHTML = `<span style="color:var(--red)">${esc(e.message)}</span>`;
+    $('#gsvg').innerHTML = '';
+  }
+}
+
+function renderSvgGraph(g) {
+  const svg = $('#gsvg');
+  const nodes = g.nodes || [], edges = g.edges || [];
+  if (!nodes.length) { svg.innerHTML = ''; return; }
+
+  const MAX_PER_COL = 14;
+  const colsMap = new Map(), hiddenCounts = new Map();
+  for (const n of nodes) {
+    const r = n.layer_rank ?? 2;
+    if (!colsMap.has(r)) colsMap.set(r, []);
+    colsMap.get(r).push(n);
+  }
+  const colRanks = [...colsMap.keys()].sort((a, b) => a - b);
+  const NODE_W = 196, NODE_H = 54, COL_GAP = 76, ROW_GAP = 12, PAD_X = 26, PAD_Y = 44;
+
+  const pos = new Map();
+  let maxH = 0;
+  colRanks.forEach(rank => {
+    const arr = colsMap.get(rank);
+    arr.sort((a, b) => (b.is_focus ? 1 : 0) - (a.is_focus ? 1 : 0) || (b.up_count + b.down_count) - (a.up_count + a.down_count));
+    if (arr.length > MAX_PER_COL) {
+      hiddenCounts.set(rank, arr.length - MAX_PER_COL);
+      colsMap.set(rank, arr.slice(0, MAX_PER_COL));
+    }
+    const vis = colsMap.get(rank);
+    const colH = vis.length * (NODE_H + ROW_GAP) + (hiddenCounts.get(rank) ? 30 : 0);
+    if (colH > maxH) maxH = colH;
+  });
+
+  const colHeaders = { 0: 'STG / 补录', 1: 'ODS 贴源', 2: 'DWD / DIM / REC', 3: 'DWS / 指标', 4: 'ADS / RS / MIG', 5: 'BI 数据集 / 监管 DM' };
+  let headerHtml = '';
+  colRanks.forEach((rank, ci) => {
+    const arr = colsMap.get(rank);
+    const hidden = hiddenCounts.get(rank) || 0;
+    const x = PAD_X + ci * (NODE_W + COL_GAP);
+    const colH = arr.length * (NODE_H + ROW_GAP) - ROW_GAP + (hidden ? 28 : 0);
+    const startY = PAD_Y + Math.max(0, (maxH - colH) / 2);
+    headerHtml += `<g><rect x="${x}" y="12" width="${NODE_W}" height="22" rx="4" fill="var(--pri-bg)" stroke="var(--line)"/>`
+      + `<text x="${x + NODE_W / 2}" y="26.5" text-anchor="middle" font-size="11" font-weight="600" fill="var(--accent-h)">${esc(colHeaders[rank] || ('L' + rank))} (${arr.length + hidden})</text></g>`;
+    arr.forEach((n, ri) => pos.set(n.id, { x, y: startY + ri * (NODE_H + ROW_GAP), n }));
+    if (hidden) {
+      const hy = startY + arr.length * (NODE_H + ROW_GAP) + 2;
+      headerHtml += `<g><rect x="${x}" y="${hy}" width="${NODE_W}" height="22" rx="4" fill="var(--subtle)" stroke="var(--line)" stroke-dasharray="3,2"/>`
+        + `<text x="${x + NODE_W / 2}" y="${hy + 14.5}" text-anchor="middle" font-size="10.5" fill="var(--muted)">+ 其余 ${hidden} 项（见右侧清单）</text></g>`;
+    }
+  });
+
+  const totalW = PAD_X * 2 + colRanks.length * NODE_W + Math.max(0, colRanks.length - 1) * COL_GAP;
+  const totalH = PAD_Y + maxH + 36;
+
+  let edgesHtml = '';
+  for (const e of edges) {
+    const p1 = pos.get(e.src), p2 = pos.get(e.tgt);
+    if (!p1 || !p2) continue;
+    let dPath;
+    if (p2.x > p1.x) {
+      const x1 = p1.x + NODE_W, y1 = p1.y + NODE_H / 2, x2 = p2.x, y2 = p2.y + NODE_H / 2, mx = (x1 + x2) / 2;
+      dPath = `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`;
+    } else if (p2.x === p1.x) {
+      const x1 = p1.x + NODE_W, y1 = p1.y + NODE_H / 2, x2 = p2.x + NODE_W, y2 = p2.y + NODE_H / 2;
+      dPath = `M${x1},${y1} C${x1 + 32},${y1} ${x1 + 32},${y2} ${x2},${y2}`;
+    } else {
+      const x1 = p1.x, y1 = p1.y + NODE_H / 2, x2 = p2.x + NODE_W, y2 = p2.y + NODE_H / 2, mx = (x1 + x2) / 2;
+      dPath = `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`;
+    }
+    const isMetric = e.edge_level === 'metric';
+    const arrId = isMetric ? 'arr-m' : 'arr';
+    edgesHtml += `<path class="ln-edge ${isMetric ? 'metric' : ''}" data-src="${esc(e.src)}" data-tgt="${esc(e.tgt)}" d="${dPath}" marker-end="url(#${arrId})"><title>${esc(e.src)} → ${esc(e.tgt)}（${isMetric ? '指标级血缘' : '表级血缘'}${e.verify ? ' · ' + e.verify : ''}）</title></path>`;
+  }
+
+  let nodesHtml = '';
+  pos.forEach(({ x, y, n }) => {
+    const col = LAYER_COLORS[n.layer_rank] || 'var(--series-2)';
+    const title = (n.cn || n.name);
+    const shortTitle = title.length > 15 ? title.slice(0, 14) + '…' : title;
+    const shortSub = n.name.length > 24 ? n.name.slice(0, 23) + '…' : n.name;
+    nodesHtml += `<g class="ln-node ${n.is_focus ? 'focus' : ''}" data-id="${esc(n.id)}" tabindex="0" role="button" aria-label="${esc(n.cn || n.name)}" transform="translate(${x},${y})">
+      <title>${esc(n.id)}\n${esc(n.cn || n.name)}\n层级：${esc(n.layer_label)} · 上游 ${n.up_count} / 下游 ${n.down_count}</title>
+      <rect class="box" width="${NODE_W}" height="${NODE_H}"/>
+      <rect x="0" y="0" width="3.5" height="${NODE_H}" rx="1.5" fill="${col}"/>
+      <text x="11" y="18" font-size="12.5" font-weight="600" fill="var(--txt)">${esc(shortTitle)}</text>
+      <text x="11" y="33" font-size="10" font-family="ui-monospace,Menlo,monospace" fill="var(--muted)">${esc(shortSub)}</text>
+      <text x="11" y="46" font-size="9.5" fill="${col}" font-weight="500">${esc(n.layer_label)}</text>
+      <text x="${NODE_W - 8}" y="46" text-anchor="end" font-size="9.5" fill="var(--faint)">${n.up_count}↑ ${n.down_count}↓</text>
+    </g>`;
+  });
+
+  svg.innerHTML = `<defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="var(--faint)"/></marker>
+    <marker id="arr-m" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="var(--series-2)"/></marker>
+  </defs>${headerHtml}<g id="g-edges">${edgesHtml}</g><g id="g-nodes">${nodesHtml}</g>`;
+  state.vb = { x: 0, y: 0, w: Math.max(totalW, 820), h: Math.max(totalH, 520) };
+  applyViewBox();
+
+  svg.querySelectorAll('.ln-node').forEach(el => {
+    const nid = el.dataset.id;
+    el.addEventListener('keydown', ev => {
+      if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); if (nid !== state.focusId) traceNode(nid); }
+    });
+    el.addEventListener('mouseenter', () => highlightConnected(nid));
+    el.addEventListener('mouseleave', clearHighlight);
+    el.addEventListener('click', ev => { ev.stopPropagation(); if (nid !== state.focusId) traceNode(nid); });
+  });
+}
+
+function highlightConnected(nid) {
+  const rel = new Set([nid]);
+  $('#gsvg').querySelectorAll('.ln-edge').forEach(p => {
+    const hit = p.dataset.src === nid || p.dataset.tgt === nid;
+    p.classList.toggle('hi', hit); p.classList.toggle('dim', !hit);
+    if (hit) { rel.add(p.dataset.src); rel.add(p.dataset.tgt); }
+  });
+  $('#gsvg').querySelectorAll('.ln-node').forEach(el => el.classList.toggle('dim', !rel.has(el.dataset.id)));
+}
+function clearHighlight() {
+  $('#gsvg').querySelectorAll('.ln-edge').forEach(p => { p.classList.remove('hi'); p.classList.remove('dim'); });
+  $('#gsvg').querySelectorAll('.ln-node').forEach(el => el.classList.remove('dim'));
+}
+function applyViewBox() { const { x, y, w, h } = state.vb; $('#gsvg').setAttribute('viewBox', `${x} ${y} ${w} ${h}`); }
+
+function openBiSqlModal(bv, metrics) {
+  const tbls = (bv.source_tables || []).map(t => `<span class="tchip">${esc(t)}</span>`).join('');
+  const mchips = (metrics || []).map(m => `<span class="mchip">${esc(m.metric_name || m.metric_code)} <span class="mc-cd">${esc(m.metric_code)}</span></span>`).join('');
+  openModal({
+    title: `BI 数据集 SQL · ${bv.name}`,
+    wide: true,
+    bodyHtml: `
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+        <span class="tag">${esc(bv.category || '综合分析')}</span>
+        ${bv.folder_path ? `<span style="font-size:11.5px;color:var(--faint)">${esc(bv.folder_path)}</span>` : ''}
+      </div>
+      <div>
+        <div style="font-size:12px;font-weight:600;color:var(--sub);margin-bottom:4px">依赖底表（表级 · ${(bv.source_tables || []).length}）</div>
+        <div class="bm-chips">${tbls || '<span class="void">无显式底表</span>'}</div>
+      </div>
+      <div>
+        <div style="font-size:12px;font-weight:600;color:var(--sub);margin-bottom:4px">使用指标（指标级 · ${(metrics || []).length}）</div>
+        <div class="bm-chips" style="max-height:140px;overflow-y:auto">${mchips || '<span class="void">未使用特定指标编码</span>'}</div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <b style="font-size:12px">完整口径 SQL</b>
+        <button type="button" class="btn ghost sm" id="btn-cp-modal-sql">复制 SQL</button>
+      </div>
+      <pre class="sql-pre">${esc(bv.sql_preview || '')}</pre>`,
+  });
+  const cp = document.getElementById('btn-cp-modal-sql');
+  if (cp) cp.onclick = () => Platform.copyText(bv.sql_preview || '', 'SQL 已复制');
+}
+
+function renderGraphDetail(g) {
+  const f = g.focus;
+  const nodesMap = new Map(g.nodes.map(n => [n.id, n]));
+  const upEdges = g.edges.filter(e => e.tgt === g.focus_id);
+  const dnEdges = g.edges.filter(e => e.src === g.focus_id);
+  const cols = g.column_lineage || [];
+  const biMetrics = g.bi_metrics || [];
+  const biConsumers = g.bi_consumers || [];
+  const bv = g.bi_view || null;
+  const mm = g.metric_meta || null;
+
+  let acts = '';
+  if (f.node_type === 'metric') {
+    acts += `<a class="btn sm" href="index.html#metric_code=${encodeURIComponent(f.name)}">打开指标查询</a>`;
+    acts += `<a class="btn ghost sm" href="metrics.html#code=${encodeURIComponent(f.name)}">指标信息与维度</a>`;
+    acts += `<button type="button" class="btn ghost sm" id="btn-jump-bm-metric">在指标血缘表反查 (${biConsumers.length})</button>`;
+  } else if (f.node_type === 'bi_view') {
+    acts += `<button type="button" class="btn sm" id="btn-jump-bm-view">BI 指标血缘表 (${biMetrics.length})</button>`;
+    if (bv && bv.sql_preview) {
+      acts += `<button type="button" class="btn ghost sm" id="btn-show-bisql">查看口径 SQL</button>`;
+    }
+    acts += `<a class="btn ghost sm" href="catalog.html#tab=biviews&view=${encodeURIComponent(f.id.replace(/^bi\./, ''))}">目录详情</a>`;
+  } else if (f.node_type === 'table' || f.node_type === 'regulatory') {
+    acts += `<a class="btn ghost sm" href="catalog.html#table=${encodeURIComponent(f.id)}">资产目录详情</a>`;
+    if (f.node_type === 'table' && ['dwd', 'ads', 'dim', 'rec', 'dws', 'rs_dwd', 'rs_app', 'ods', 'mig'].includes(f.schema)) {
+      acts += `<a class="btn sm" href="explore.html#schema=${encodeURIComponent(f.schema)}&table=${encodeURIComponent(f.name)}">明细分析</a>`;
+    }
+  }
+
+  const edgeRow = (e, otherId) => {
+    const n = nodesMap.get(otherId) || { id: otherId, name: otherId, cn: '', layer_label: '' };
+    const canDel = e.origin === 'manual' || e.origin === 'manual_sql';
+    const isM = e.edge_level === 'metric';
+    return `<div class="mini-row" data-jump="${esc(otherId)}">
+      <span class="tag ${isM ? 'pri' : ''}">${esc(n.layer_label || '表')}</span>
+      <span class="mr-nm" title="${esc(otherId)}">${esc(n.cn || n.name)}</span>
+      <span style="font-size:10px;color:var(--faint)">${esc(isM ? '指标级' : (e.verify || ''))}</span>
+      ${canDel ? `<button type="button" class="link-sm" data-deledge="${esc(e.src)}|${esc(e.tgt)}" style="color:var(--red);font-size:10.5px">删</button>` : ''}
+    </div>`;
+  };
+
+  let extraBlocks = '';
+  if (f.node_type === 'bi_view') {
+    const modeTag = bv && bv.metric_mode === 'explicit'
+      ? '<span class="tag pri">表级 + 指标级</span>'
+      : (bv && bv.metric_mode === 'wildcard' ? '<span class="tag amber">全量通配指标表</span>' : '<span class="tag muted">纯表级</span>');
+    const upTblEdges = upEdges.filter(e => e.edge_level !== 'metric');
+    extraBlocks = `
+      ${bv && bv.folder_path ? `<div class="d-sub">目录：${esc(bv.folder_path)}</div>` : ''}
+      <div>
+        <div class="d-sec-hd"><span>使用指标 · 指标级（${biMetrics.length}）</span>${modeTag}</div>
+        <div class="mini-list" style="margin-top:5px;max-height:240px">${biMetrics.length ? biMetrics.map(m => `
+          <div class="mini-row" data-jump="metric.${esc(m.metric_code)}">
+            <span class="tag pri">指标</span>
+            <span class="mr-nm" title="${esc(m.metric_code)} · ${esc(m.metric_name)}${m.usage_alias ? ' · 别名：' + m.usage_alias : ''}">${esc(m.metric_name || m.metric_code)}</span>
+            <span class="mr-code">${esc(m.metric_code)}</span>
+            <a class="link-sm" href="index.html#metric_code=${encodeURIComponent(m.metric_code)}" style="font-size:10.5px;flex-shrink:0" onclick="event.stopPropagation()" title="打开指标查询">查数</a>
+          </div>`).join('')
+          : `<div style="font-size:11.5px;color:var(--faint)">${bv && bv.metric_mode === 'wildcard' ? '该数据集直接全量查询指标表，未固定具体指标编码' : '该数据集未引用轻汇指标，仅依赖物理底表'}</div>`}</div>
+      </div>
+      <div>
+        <div class="d-sec-hd"><span>依赖底表 · 表级（${upTblEdges.length}）</span></div>
+        <div class="mini-list" style="margin-top:5px">${upTblEdges.length ? upTblEdges.map(e => edgeRow(e, e.src)).join('') : '<div style="font-size:11.5px;color:var(--faint)">未解析出物理底表</div>'}</div>
+      </div>`;
+  } else if (f.node_type === 'metric') {
+    const dnPhysEdges = dnEdges.filter(e => e.edge_level !== 'metric');
+    extraBlocks = `
+      ${mm ? `<div class="d-kv">
+        <div><div class="k">指标分类</div><div class="v">${esc([mm.lvl1_type, mm.lvl2_type].filter(Boolean).join(' / ') || '—')}</div></div>
+        <div><div class="k">频率 / 单位</div><div class="v">${esc([mm.metric_freq, mm.metric_unit].filter(Boolean).join(' · ') || '—')}</div></div>
+        ${mm.source_table ? `<div style="grid-column:1/-1"><div class="k">登记来源表/基础指标</div><div class="v mono" style="font-size:11px">${esc(mm.source_table)}</div></div>` : ''}
+      </div>` : ''}
+      <div>
+        <div class="d-sec-hd"><span>消费该指标的 BI 数据集 · 指标级（${biConsumers.length}）</span></div>
+        <div class="mini-list" style="margin-top:5px;max-height:220px">${biConsumers.length ? biConsumers.map(c => `
+          <div class="mini-row" data-jump="bi.${esc(c.bi_view_id)}">
+            <span class="tag ok">BI</span>
+            <span class="mr-nm" title="${esc(c.bi_folder ? c.bi_folder + ' / ' : '')}${esc(c.bi_view_name)}">${esc(c.bi_view_name)}</span>
+            <span style="font-size:10px;color:var(--faint);flex-shrink:0">${esc(c.usage_alias || c.bi_category || '')}</span>
+          </div>`).join('') : '<div style="font-size:11.5px;color:var(--faint)">暂无 BI 数据集显式引用该指标</div>'}</div>
+      </div>
+      <div>
+        <div class="d-sec-hd"><span>上游来源表 / 基础指标（${upEdges.length}）</span></div>
+        <div class="mini-list" style="margin-top:5px">${upEdges.length ? upEdges.map(e => edgeRow(e, e.src)).join('') : '<div style="font-size:11.5px;color:var(--faint)">暂无上游登记</div>'}</div>
+      </div>
+      <div>
+        <div class="d-sec-hd"><span>落表 / 物理下游（${dnPhysEdges.length}）</span></div>
+        <div class="mini-list" style="margin-top:5px">${dnPhysEdges.length ? dnPhysEdges.map(e => edgeRow(e, e.tgt)).join('') : '<div style="font-size:11.5px;color:var(--faint)">无</div>'}</div>
+      </div>`;
+  } else {
+    extraBlocks = `
+      <div>
+        <div class="d-sec-hd"><span>直接上游（${upEdges.length}）</span></div>
+        <div class="mini-list" style="margin-top:5px">${upEdges.length ? upEdges.map(e => edgeRow(e, e.src)).join('') : '<div style="font-size:11.5px;color:var(--faint)">血缘起点</div>'}</div>
+      </div>
+      <div>
+        <div class="d-sec-hd"><span>直接下游（${dnEdges.length}）</span></div>
+        <div class="mini-list" style="margin-top:5px">${dnEdges.length ? dnEdges.map(e => edgeRow(e, e.tgt)).join('') : '<div style="font-size:11.5px;color:var(--faint)">血缘末端</div>'}</div>
+      </div>
+      <div>
+        <div class="d-sec-hd"><span>字段级血缘（${g.column_lineage_total || cols.length}）</span></div>
+        <div class="col-lin-box" style="margin-top:5px">${cols.length ? `<table><thead><tr><th>源表.字段</th><th>→ 目标表.字段</th></tr></thead><tbody>`
+          + cols.slice(0, 60).map(c => `<tr>
+            <td class="mono" style="font-size:10.5px">${esc(c.src_table.split('.').pop())}.${esc(c.src_col || '*')}</td>
+            <td><div class="mono" style="font-size:10.5px;font-weight:500">${esc(c.tgt_table.split('.').pop())}.${esc(c.tgt_col)}</div>${c.expr ? `<div style="font-size:10px;color:var(--faint);max-width:165px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(c.expr)}">${esc(c.expr)}</div>` : ''}</td>
+          </tr>`).join('') + '</tbody></table>' : '<div class="empty" style="padding:16px;font-size:12px">暂无列级映射</div>'}</div>
+      </div>`;
+  }
+
+  $('#g-detail').innerHTML = `
+    <div style="padding-bottom:12px;border-bottom:1px solid var(--line2)">
+      <div class="d-title">${esc(f.cn || f.name)}</div>
+      <div class="d-sub"><span>${esc(f.id)}</span><span>·</span>${layerTag(f.node_type === 'table' ? f.schema : f.node_type)}</div>
+    </div>
+    ${acts ? `<div class="d-acts">${acts}</div>` : ''}
+    ${extraBlocks}`;
+
+  const jbv = $('#btn-jump-bm-view');
+  if (jbv) jbv.onclick = () => {
+    $('#bm-view').value = f.name;
+    $('#bm-metric').value = '';
+    $('#bm-mmode').value = 'all';
+    setBmMode('by_view', false);
+    switchTab('bimetric');
+  };
+  const jbm = $('#btn-jump-bm-metric');
+  if (jbm) jbm.onclick = () => {
+    $('#bm-view').value = '';
+    $('#bm-metric').value = f.name;
+    setBmMode('by_metric', false);
+    switchTab('bimetric');
+  };
+  const bsql = $('#btn-show-bisql');
+  if (bsql && bv) bsql.onclick = () => openBiSqlModal(bv, biMetrics);
+
+  $('#g-detail').querySelectorAll('[data-jump]').forEach(el => el.onclick = ev => {
+    if (ev.target.closest('[data-deledge]') || ev.target.closest('a')) return;
+    traceNode(el.dataset.jump);
+  });
+  $('#g-detail').querySelectorAll('[data-deledge]').forEach(btn => btn.onclick = async ev => {
+    ev.stopPropagation();
+    const [src, tgt] = btn.dataset.deledge.split('|');
+    if (!confirm(`确认删除手工血缘 ${src} → ${tgt}？`)) return;
+    await apiDelete(`lineage/edges?src=${encodeURIComponent(src)}&tgt=${encodeURIComponent(tgt)}`);
+    toast('血缘边已删除', true); initOverview(false);
+  });
+}
+
+/* ══════ 2. BI 指标级血缘查询 ══════ */
+function setBmMode(mode, reload = true) {
+  state.bmMode = mode;
+  document.querySelectorAll('#bm-mode button').forEach(b => b.classList.toggle('on', b.dataset.m === mode));
+  $('#bm-mmode-wrap').style.display = mode === 'by_view' ? 'inline-flex' : 'none';
+  const titles = {
+    by_view: '按 BI 数据集查询使用指标（表级 + 指标级）',
+    by_metric: '按指标反查下游 BI 数据集（影响分析）',
+    detail: 'BI 数据集 ↔ 指标 血缘明细台账',
+  };
+  $('#bm-title').textContent = titles[mode] || 'BI 指标级血缘';
+  if (reload) loadBiMetrics(1);
+}
+
+async function loadBiMetrics(page = 1) {
+  state.bmPage = page;
+  const qsObj = {
+    mode: state.bmMode,
+    bi_view: $('#bm-view').value.trim(),
+    metric: $('#bm-metric').value.trim(),
+    category: $('#bm-cat').value,
+    domain: $('#bm-dom').value,
+    metric_mode: $('#bm-mmode').value,
+    page: String(page),
+    page_size: state.bmMode === 'detail' ? '50' : '25',
+  };
+  const p = new URLSearchParams(qsObj);
+  const csvP = new URLSearchParams({
+    bi_view: qsObj.bi_view, metric: qsObj.metric, category: qsObj.category, domain: qsObj.domain,
+  });
+  $('#bm-csv').href = '../api/lineage/bi-metrics.csv?' + csvP;
+  $('#bm-wrap').innerHTML = '<div class="loading-box"><div class="spinner"></div>检索 BI 指标级血缘…</div>';
+  try {
+    const d = await apiGet('lineage/bi-metrics?' + p);
+    state.bmData = d;
+    if ($('#bm-cat').options.length <= 1) {
+      $('#bm-cat').innerHTML = '<option value="all">全部分类</option>'
+        + (d.categories || []).map(c => `<option value="${esc(c.name)}">${esc(c.name)} (${c.view_count}集/${c.count}条)</option>`).join('');
+    }
+    if ($('#bm-dom').options.length <= 1) {
+      $('#bm-dom').innerHTML = '<option value="all">全部指标域</option>'
+        + (d.domains || []).map(c => `<option value="${esc(c.name)}">${esc(c.name)} (${c.metric_count}指标)</option>`).join('');
+    }
+    const s = d.summary || {};
+    $('#bm-summary').innerHTML = `
+      <span>纳管 BI 数据集 <b>${fmtInt(s.total_bi_views)}</b></span>
+      <span>含指标级血缘 <b>${fmtInt(s.views_with_metrics)}</b></span>
+      <span>全量通配指标表 <b>${fmtInt(s.views_wildcard)}</b></span>
+      <span>纯表级数据集 <b>${fmtInt(s.views_table_only)}</b></span>
+      <span>覆盖指标 <b>${fmtInt(s.distinct_metrics_used)}</b></span>
+      <span>指标→BI 血缘 <b>${fmtInt(s.total_metric_links)}</b> 条</span>`;
+    const unitLbl = state.bmMode === 'by_view' ? '个数据集' : (state.bmMode === 'by_metric' ? '个指标' : '条血缘');
+    $('#bm-cnt').textContent = `命中 ${fmtInt(d.total)} ${unitLbl}`;
+
+    const items = d.items || [];
+    if (!items.length) {
+      $('#bm-wrap').innerHTML = '<div class="empty">无匹配的 BI 指标血缘记录</div>';
+      $('#bm-pager').innerHTML = '<span>共 0 条</span>';
+      return;
+    }
+
+    if (state.bmMode === 'by_view') {
+      renderBmByView(items);
+    } else if (state.bmMode === 'by_metric') {
+      renderBmByMetric(items);
+    } else {
+      renderBmDetail(items);
+    }
+
+    const pages = Math.max(1, Math.ceil(d.total / d.page_size));
+    $('#bm-pager').innerHTML = pages > 1
+      ? `<button class="btn ghost sm" id="bmp-prev" ${page <= 1 ? 'disabled' : ''}>上一页</button> 第 <b>${page}</b> / ${pages} 页（共 ${fmtInt(d.total)}） <button class="btn ghost sm" id="bmp-next" ${page >= pages ? 'disabled' : ''}>下一页</button>`
+      : `<span>共 ${fmtInt(d.total)} ${unitLbl}</span>`;
+    if (pages > 1) {
+      $('#bmp-prev').onclick = () => loadBiMetrics(page - 1);
+      $('#bmp-next').onclick = () => loadBiMetrics(page + 1);
+    }
+  } catch (e) {
+    $('#bm-wrap').innerHTML = `<div class="empty" style="color:var(--red)">${esc(e.message)}</div>`;
+  }
+}
+
+function renderBmByView(items) {
+  $('#bm-wrap').innerHTML = `<table><thead><tr>
+    <th style="width:180px">分类 / 目录</th>
+    <th style="width:220px">BI 数据集</th>
+    <th style="width:92px">血缘形态</th>
+    <th style="width:220px">依赖底表（表级）</th>
+    <th>使用指标（指标级 · 点击追血缘）</th>
+    <th style="width:96px">操作</th>
+  </tr></thead><tbody>`
+    + items.map(v => {
+      const mTag = v.metric_mode === 'explicit'
+        ? `<span class="tag pri">${v.metric_count} 指标</span>`
+        : (v.metric_mode === 'wildcard' ? '<span class="tag amber">全量指标表</span>' : '<span class="tag muted">纯表级</span>');
+      const tbls = v.source_tables || [];
+      const tblHtml = tbls.length
+        ? tbls.slice(0, 4).map(t => `<a class="tchip" href="#node=${encodeURIComponent(t)}" data-gonode="${esc(t)}">${esc(t)}</a>`).join('')
+          + (tbls.length > 4 ? `<span class="tag muted">+${tbls.length - 4}</span>` : '')
+        : '<span class="void">—</span>';
+      const ms = v.metrics || [];
+      const isExp = state.bmExpanded.has(v.bi_view_id);
+      const showMs = isExp ? ms : ms.slice(0, 6);
+      const mHtml = ms.length
+        ? showMs.map(m => `<a class="mchip" href="#node=${encodeURIComponent('metric.' + m.metric_code)}" data-gonode="metric.${esc(m.metric_code)}" title="${esc(m.metric_code)} · ${esc(m.metric_name)}${m.usage_alias ? ' · SQL别名：' + m.usage_alias : ''}${m.source_table ? ' · 源表：' + m.source_table : ''}"><span>${esc(m.metric_name || m.metric_code)}</span><span class="mc-cd">${esc(m.metric_code)}</span></a>`).join('')
+          + (ms.length > 6 ? `<button type="button" class="link-sm" data-exp="${esc(v.bi_view_id)}" style="font-size:11.5px;margin-left:4px">${isExp ? '收起' : '展开全部 ' + ms.length + ' 项'}</button>` : '')
+        : (v.metric_mode === 'wildcard' ? '<span style="font-size:11.5px;color:var(--amber)">直接全量查询指标主表（动态参数过滤）</span>' : '<span class="void">无指标依赖</span>');
+      return `<tr>
+        <td><span class="tag">${esc(v.bi_category)}</span>${v.bi_folder ? `<div style="font-size:11px;color:var(--faint);margin-top:3px;word-break:break-word">${esc(v.bi_folder)}</div>` : ''}</td>
+        <td><a class="link-sm" style="font-weight:600" href="#node=${encodeURIComponent('bi.' + v.bi_view_id)}" data-gonode="bi.${esc(v.bi_view_id)}">${esc(v.bi_view_name)}</a></td>
+        <td>${mTag}</td>
+        <td><div class="bm-chips">${tblHtml}</div></td>
+        <td><div class="bm-chips">${mHtml}</div></td>
+        <td style="white-space:nowrap">
+          <button type="button" class="link-sm" data-gonode="bi.${esc(v.bi_view_id)}">图谱</button>
+          <span style="color:var(--line)"> · </span>
+          <button type="button" class="link-sm" data-opensql="${esc(v.bi_view_id)}">SQL</button>
+        </td>
+      </tr>`;
+    }).join('') + '</tbody></table>';
+  bindBmActions();
+}
+
+function renderBmByMetric(items) {
+  $('#bm-wrap').innerHTML = `<table><thead><tr>
+    <th style="width:230px">指标名称 / 编码</th>
+    <th style="width:120px">指标域</th>
+    <th style="width:210px">上游来源表</th>
+    <th class="num" style="width:76px">BI 数</th>
+    <th>使用该指标的 BI 数据集（点击追血缘）</th>
+    <th style="width:96px">操作</th>
+  </tr></thead><tbody>`
+    + items.map(m => {
+      const bvs = m.bi_views || [];
+      const isExp = state.bmExpanded.has('M:' + m.metric_code);
+      const showBvs = isExp ? bvs : bvs.slice(0, 6);
+      const bHtml = showBvs.map(b => `<a class="bchip" href="#node=${encodeURIComponent('bi.' + b.bi_view_id)}" data-gonode="bi.${esc(b.bi_view_id)}" title="${esc(b.bi_folder ? b.bi_folder + ' / ' : '')}${esc(b.bi_view_name)}${b.usage_alias ? ' · 别名：' + b.usage_alias : ''}">${esc(b.bi_view_name)}</a>`).join('')
+        + (bvs.length > 6 ? `<button type="button" class="link-sm" data-exp="M:${esc(m.metric_code)}" style="font-size:11.5px;margin-left:4px">${isExp ? '收起' : '展开全部 ' + bvs.length + ' 项'}</button>` : '');
+      return `<tr>
+        <td>
+          <div style="font-weight:600"><a class="link-sm" href="#node=${encodeURIComponent('metric.' + m.metric_code)}" data-gonode="metric.${esc(m.metric_code)}">${esc(m.metric_name || m.metric_code)}</a></div>
+          <div class="mono" style="font-size:11px;color:var(--faint)">${esc(m.metric_code)}</div>
+        </td>
+        <td><span class="tag">${esc(m.metric_domain || '轻汇指标')}</span></td>
+        <td style="font-size:11.5px;color:var(--sub);word-break:break-word">${esc(m.source_table || (m.via_tables || []).join(', ') || '—')}</td>
+        <td class="num" style="font-weight:600;color:var(--pri)">${m.bi_count}</td>
+        <td><div class="bm-chips">${bHtml}</div></td>
+        <td style="white-space:nowrap">
+          <button type="button" class="link-sm" data-gonode="metric.${esc(m.metric_code)}">图谱</button>
+          <span style="color:var(--line)"> · </span>
+          <a class="link-sm" href="index.html#metric_code=${encodeURIComponent(m.metric_code)}">查数</a> · <a class="link-sm" href="metrics.html#code=${encodeURIComponent(m.metric_code)}">信息</a>
+        </td>
+      </tr>`;
+    }).join('') + '</tbody></table>';
+  bindBmActions();
+}
+
+function renderBmDetail(items) {
+  $('#bm-wrap').innerHTML = `<table><thead><tr>
+    <th>BI 数据集</th>
+    <th>分类 / 目录</th>
+    <th>指标名称 / 编码</th>
+    <th>指标域</th>
+    <th>指标存储表</th>
+    <th>引用方式 / SQL别名</th>
+    <th>操作</th>
+  </tr></thead><tbody>`
+    + items.map(r => `<tr>
+      <td><a class="link-sm" style="font-weight:500" href="#node=${encodeURIComponent('bi.' + r.bi_view_id)}" data-gonode="bi.${esc(r.bi_view_id)}">${esc(r.bi_view_name)}</a></td>
+      <td><span class="tag">${esc(r.bi_category)}</span>${r.bi_folder ? `<div style="font-size:11px;color:var(--faint);margin-top:2px">${esc(r.bi_folder)}</div>` : ''}</td>
+      <td>
+        <a class="link-sm" style="font-weight:500" href="#node=${encodeURIComponent('metric.' + r.metric_code)}" data-gonode="metric.${esc(r.metric_code)}">${esc(r.metric_name || r.metric_code)}</a>
+        <div class="mono" style="font-size:11px;color:var(--faint)">${esc(r.metric_code)}</div>
+      </td>
+      <td><span class="tag muted">${esc(r.metric_domain || '—')}</span></td>
+      <td class="mono" style="font-size:11.5px;color:var(--sub)">${r.via_table ? `<a class="link-sm" href="#node=${encodeURIComponent(r.via_table.split(',')[0])}" data-gonode="${esc(r.via_table.split(',')[0])}">${esc(r.via_table)}</a>` : '—'}</td>
+      <td>
+        <span class="tag">${esc(USAGE_LABELS[r.usage_type] || r.usage_type || 'SQL引用')}</span>
+        ${r.usage_alias ? `<div style="font-size:11.5px;color:var(--sub);margin-top:2px">AS ${esc(r.usage_alias)}</div>` : ''}
+      </td>
+      <td style="white-space:nowrap">
+        <a class="link-sm" href="index.html#metric_code=${encodeURIComponent(r.metric_code)}">查数</a> · <a class="link-sm" href="metrics.html#code=${encodeURIComponent(r.metric_code)}">信息</a>
+        <span style="color:var(--line)"> · </span>
+        <button type="button" class="link-sm" data-opensql="${esc(r.bi_view_id)}">SQL</button>
+      </td>
+    </tr>`).join('') + '</tbody></table>';
+  bindBmActions();
+}
+
+function bindBmActions() {
+  document.querySelectorAll('#bm-wrap [data-gonode]').forEach(el => el.onclick = e => {
+    e.preventDefault();
+    switchTab('graph');
+    traceNode(el.dataset.gonode);
+  });
+  document.querySelectorAll('#bm-wrap [data-exp]').forEach(btn => btn.onclick = () => {
+    const k = btn.dataset.exp;
+    if (state.bmExpanded.has(k)) state.bmExpanded.delete(k); else state.bmExpanded.add(k);
+    if (state.bmData && state.bmData.items) {
+      if (state.bmMode === 'by_view') renderBmByView(state.bmData.items);
+      else if (state.bmMode === 'by_metric') renderBmByMetric(state.bmData.items);
+    }
+  });
+  document.querySelectorAll('#bm-wrap [data-opensql]').forEach(btn => btn.onclick = async () => {
+    try {
+      const g = await apiGet('lineage/trace?node_id=' + encodeURIComponent('bi.' + btn.dataset.opensql) + '&depth=1');
+      if (g.bi_view) openBiSqlModal(g.bi_view, g.bi_metrics || []);
+      else toast('未找到该数据集的 SQL 记录');
+    } catch (e) {
+      toast('加载 SQL 失败：' + e.message);
+    }
+  });
+}
+
+/* ══════ 2. 字段级血缘 ══════ */
+async function loadColLineage(page = 1) {
+  state.clPage = page;
+  const p = new URLSearchParams({
+    origin: $('#cl-origin').value, table: $('#cl-tbl').value.trim(), col: $('#cl-col').value.trim(),
+    kw: $('#cl-kw').value.trim(), page: String(page), page_size: '50',
+  });
+  $('#cl-wrap').innerHTML = '<div class="loading-box"><div class="spinner"></div>检索字段血缘…</div>';
+  try {
+    const d = await apiGet('lineage/columns?' + p);
+    if ($('#cl-origin').options.length <= 1) {
+      $('#cl-origin').innerHTML = '<option value="all">全部来源</option>'
+        + (d.origins || []).map(o => `<option value="${esc(o.name)}">${esc(o.name)} (${o.count})</option>`).join('');
+    }
+    const items = d.items || [];
+    $('#cl-cnt').textContent = `命中 ${fmtInt(d.total)} 条`;
+    $('#cl-wrap').innerHTML = items.length ? `<table><thead><tr>
+      <th>来源</th><th>上游源表</th><th>源字段</th><th>下游目标表</th><th>目标字段</th><th>转换表达式</th>
+    </tr></thead><tbody>`
+      + items.map(c => `<tr>
+        <td><span class="tag">${esc(c.origin)}</span></td>
+        <td><a class="link-sm mono" href="#node=${encodeURIComponent(c.src_table)}" data-gonode="${esc(c.src_table)}">${esc(c.src_table)}</a></td>
+        <td class="mono">${esc(c.src_col || '—')}</td>
+        <td><a class="link-sm mono" href="#node=${encodeURIComponent(c.tgt_table)}" data-gonode="${esc(c.tgt_table)}">${esc(c.tgt_table)}</a></td>
+        <td class="mono" style="font-weight:600;color:var(--pri)">${esc(c.tgt_col)}</td>
+        <td style="max-width:340px;font-size:11.5px;color:var(--sub);font-family:var(--mono)">${esc(c.expr || '—')}</td>
+      </tr>`).join('') + '</tbody></table>' : '<div class="empty">无匹配记录</div>';
+    document.querySelectorAll('#cl-wrap [data-gonode]').forEach(a => a.onclick = e => { e.preventDefault(); switchTab('graph'); traceNode(a.dataset.gonode); });
+    const pages = Math.max(1, Math.ceil(d.total / d.page_size));
+    $('#cl-pager').innerHTML = pages > 1
+      ? `<button class="btn ghost sm" id="clp-prev" ${page <= 1 ? 'disabled' : ''}>上一页</button> 第 <b>${page}</b> / ${pages} 页 <button class="btn ghost sm" id="clp-next" ${page >= pages ? 'disabled' : ''}>下一页</button>`
+      : `<span>共 ${fmtInt(d.total)} 条</span>`;
+    if (pages > 1) { $('#clp-prev').onclick = () => loadColLineage(page - 1); $('#clp-next').onclick = () => loadColLineage(page + 1); }
+  } catch (e) {
+    $('#cl-wrap').innerHTML = `<div class="empty" style="color:var(--red)">${esc(e.message)}</div>`;
+  }
+}
+
+/* ══════ 3. 元数据健康度与变更审计 ══════ */
+function loadHealth() {
+  const hl = state.health; if (!hl) return;
+
+  const chgs = hl.change_logs || [];
+  $('#h-chg-cnt').textContent = `近期 ${chgs.length} 条`;
+  const cTypeLbl = { TABLE_ADDED: ['新表', 'ok'], TABLE_REMOVED: ['表下线', 'red'], COL_ADDED: ['新增列', 'pri'], TYPE_CHANGED: ['类型变更', 'amber'] };
+  $('#h-chg-wrap').innerHTML = chgs.length ? `<table><thead><tr><th>时间</th><th>类型</th><th>库表.列</th><th>说明</th></tr></thead><tbody>`
+    + chgs.map(c => {
+      const [lb, cls] = cTypeLbl[c.change_type] || [c.change_type, 'muted'];
+      return `<tr>
+        <td class="mono" style="font-size:11px;color:var(--faint);white-space:nowrap">${esc(c.detected_at.slice(5, 16))}</td>
+        <td><span class="tag ${cls}">${esc(lb)}</span></td>
+        <td class="mono" style="font-size:11px">${esc(c.schema_name)}.${esc(c.table_name)}${c.column_name ? '.' + esc(c.column_name) : ''}</td>
+        <td style="font-size:11.5px;color:var(--sub)">${esc(c.detail)}</td>
+      </tr>`;
+    }).join('') + '</tbody></table>' : '<div class="empty" style="padding:24px">暂无变更记录</div>';
+
+  const runs = hl.sync_runs || [];
+  $('#h-run-cnt').textContent = `最近 ${runs.length} 次`;
+  const rTypeLbl = { metadata: '元数据采集', standards: '标准同步', lineage: '血缘重算' };
+  $('#h-run-wrap').innerHTML = runs.length ? `<table><thead><tr><th>任务</th><th>完成时间</th><th class="num">耗时</th><th>状态</th><th>摘要</th></tr></thead><tbody>`
+    + runs.map(r => `<tr>
+      <td><span class="tag">${esc(rTypeLbl[r.task_type] || r.task_type)}</span></td>
+      <td class="mono" style="font-size:11px;color:var(--faint);white-space:nowrap">${esc(r.finished_at.slice(5, 16))}</td>
+      <td class="num">${fmtInt(r.duration_ms)}ms</td>
+      <td>${r.status === 'ok' ? '<span class="tag ok">成功</span>' : '<span class="tag red">失败</span>'}</td>
+      <td style="font-size:11.5px;color:var(--sub)">${esc(r.message)}</td>
+    </tr>`).join('') + '</tbody></table>' : '<div class="empty" style="padding:24px">暂无记录</div>';
+
+  const lh = hl.layer_health || [];
+  $('#h-layer-wrap').innerHTML = `<table><thead><tr>
+    <th>分层</th><th class="num">活跃表</th><th class="num">临时</th><th class="num">表注%</th><th class="num">列数</th><th class="num">列注%</th><th class="num">落标%</th><th class="num">在线</th>
+  </tr></thead><tbody>`
+    + lh.map(x => `<tr>
+      <td>${layerTag(x.layer)}</td>
+      <td class="num">${fmtInt(x.active_tables)}</td>
+      <td class="num" style="color:${x.temp_tables ? 'var(--amber)' : 'var(--faint)'}">${fmtInt(x.temp_tables)}</td>
+      <td class="num">${x.table_cn_rate}%</td>
+      <td class="num">${fmtInt(x.col_count)}</td>
+      <td class="num">${x.col_cn_rate}%</td>
+      <td class="num" style="color:${x.std_rate >= 50 ? 'var(--ok)' : 'var(--sub)'}">${x.std_rate}%</td>
+      <td class="num">${x.live_tables != null ? fmtInt(x.live_tables) : '—'}</td>
+    </tr>`).join('') + '</tbody></table>';
+
+  const tmps = hl.temp_tables || [];
+  $('#h-tmp-cnt').textContent = `展示 ${tmps.length} / 共 ${hl.temp_tables_total} 张`;
+  $('#h-tmp-wrap').innerHTML = `<table><thead><tr><th>分层</th><th>表名</th><th>注释</th></tr></thead><tbody>`
+    + tmps.map(t => `<tr><td>${layerTag(t.schema)}</td><td class="mono">${esc(t.table)}</td><td style="color:var(--sub)">${esc(t.cn || '—')}</td></tr>`).join('') + '</tbody></table>';
+
+  const nocn = hl.missing_cn_core || [];
+  $('#h-nocn-cnt').textContent = `共 ${hl.missing_cn_total || nocn.length} 张核心表缺注释`;
+  $('#h-nocn-wrap').innerHTML = `<table><thead><tr><th>分层</th><th>物理表名</th><th class="num">列数</th><th></th></tr></thead><tbody>`
+    + nocn.map(t => `<tr><td>${layerTag(t.layer)}</td><td class="mono">${esc(t.table)}</td><td class="num">${t.col_count}</td><td><a class="link-sm" href="catalog.html#table=${encodeURIComponent(t.id)}">补注 →</a></td></tr>`).join('') + '</tbody></table>';
+
+  if (typeof echarts !== 'undefined') {
+    setTimeout(() => {
+      if (state.charts.health) state.charts.health.dispose();
+      const ch = echarts.init($('#chart-health'));
+      const sub = lh.filter(x => x.col_count > 0);
+      Platform.setChartOption(ch, {
+        color: ['var(--txt)', 'var(--series-7)', 'var(--accent)'],
+        tooltip: { trigger: 'axis', backgroundColor: 'var(--code-bg)', borderWidth: 0, textStyle: { color: 'var(--code-fg)', fontSize: 12 } },
+        legend: { top: 0, textStyle: { fontSize: 11.5, color: 'var(--sub)' } },
+        grid: { left: 42, right: 14, top: 34, bottom: 26 },
+        xAxis: { type: 'category', data: sub.map(x => x.short), axisLabel: { fontSize: 11, color: 'var(--sub)' }, axisLine: { lineStyle: { color: 'var(--line2)' } } },
+        yAxis: { type: 'value', max: 100, axisLabel: { formatter: '{value}%', fontSize: 11, color: 'var(--muted)' }, splitLine: { lineStyle: { color: 'var(--line2)' } } },
+        series: [
+          { name: '表注率', type: 'bar', data: sub.map(x => x.table_cn_rate) },
+          { name: '列注率', type: 'bar', data: sub.map(x => x.col_cn_rate) },
+          { name: '落标率', type: 'bar', data: sub.map(x => x.std_rate) },
+        ],
+      });
+      state.charts.health = ch;
+    }, 30);
+  }
+}
+
+/* ══════ SQL 自动解析血缘 & 手工登记 & 实时重算 ══════ */
+function openSqlParseModal() {
+  const { mask } = openModal({
+    title: 'SQL 解析血缘（支持表级 + 指标级）',
+    wide: true,
+    okText: '写入血缘图谱',
+    bodyHtml: `<div class="form-grid">
+      <div class="form-fld"><label>目标对象（可选，支持表或 BI 数据集）</label><input id="ps-tgt" placeholder="如：ads.ads_my_report 或 bi.某BI数据集"></div>
+      <div class="form-fld"><label>作业说明 / 分类</label><input id="ps-job" value="SQL解析"></div>
+      <div class="form-fld full"><label>加工或 BI 数据集 SQL *</label>
+        <textarea id="ps-sql" style="min-height:150px" placeholder="SELECT metric_code, SUM(val) FROM dws.dws_metric_val&#10;WHERE metric_code IN ('FC-CRD-02-0001-B', 'FC-DEP-02-0001-B')&#10;GROUP BY metric_code"></textarea>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px">
+      <button type="button" class="btn ghost sm" id="ps-try">预览解析结果</button>
+    </div>
+    <div id="ps-out"></div>`,
+    onSubmit: async m => {
+      const sql = m.querySelector('#ps-sql').value.trim();
+      if (!sql) { toast('请先粘贴 SQL'); return false; }
+      const res = await apiPost('lineage/parse-sql', {
+        sql, target: m.querySelector('#ps-tgt').value.trim(), job: m.querySelector('#ps-job').value.trim(), save: true,
+      });
+      if (!res.saved_edges) { toast('未识别到有效的上游→目标血缘（请补填目标对象）'); return false; }
+      toast(`已入图 ${res.saved_edges} 条血缘（含指标级 ${res.saved_metric_edges || 0} 条）`, true);
+      await initOverview(false);
+      if (res.targets && res.targets.length) { switchTab('graph'); traceNode(res.targets[0]); }
+    },
+  });
+  mask.querySelector('#ps-try').onclick = async () => {
+    const sql = mask.querySelector('#ps-sql').value.trim();
+    if (!sql) return toast('请先粘贴 SQL');
+    try {
+      const r = await apiPost('lineage/parse-sql', { sql, target: mask.querySelector('#ps-tgt').value.trim(), save: false });
+      const mList = r.metrics || [];
+      mask.querySelector('#ps-out').innerHTML = `<div class="parse-preview">
+        <div><b>识别目标：</b>${(r.targets || []).map(x => `<span class="tag pri">${esc(x)}</span>`).join(' ') || '<span class="void">未识别（请在上方手动填写目标对象，如 bi.数据集名）</span>'}</div>
+        <div><b>识别上游表（表级）：</b>${(r.sources || []).map(x => `<span class="tag">${esc(x)}</span>`).join(' ') || '<span class="void">未识别出 schema.table</span>'}</div>
+        <div><b>识别使用指标（指标级 · ${mList.length}）：</b>${mList.length ? mList.map(m => `<span class="tag pri">${esc(m.metric_name || m.metric_code)} (${esc(m.metric_code)})</span>`).join(' ') : '<span class="void">未识别出指标编码</span>'}</div>
+        <div><b>将生成血缘边：</b>表级 ${(r.edges || []).length} 条 · 指标级 ${(r.metric_edges || []).length} 条</div>
+      </div>`;
+    } catch (e) { toast(e.message); }
+  };
+}
+
+function openAddEdgeModal() {
+  openModal({
+    title: '手工登记血缘关系（表级 / 指标级）',
+    bodyHtml: `<div class="form-grid">
+      <div class="form-fld full"><label>上游源对象（schema.name 或 metric.指标编码）*</label><input id="ae-src" placeholder="如：ods.ods_ftms_loan 或 metric.FC-CRD-02-0001-B"></div>
+      <div class="form-fld full"><label>下游目标对象（schema.name 或 bi.数据集ID）*</label><input id="ae-tgt" value="${esc(state.focusId || '')}" placeholder="如：dwd.dwd_agr_crd_loan 或 bi.主要信贷业务余额趋势图"></div>
+      <div class="form-fld"><label>加工任务 / 分类说明</label><input id="ae-job" placeholder="如：手工补录口径"></div>
+      <div class="form-fld"><label>核验标记</label><input id="ae-ver" value="人工登记"></div>
+      <div class="form-fld full"><span class="form-hint">提示：上游填 metric.指标编码、下游填 bi.数据集ID 时，自动登记为「指标级血缘」并同步至 BI 指标血缘查询表。</span></div>
+    </div>`,
+    onSubmit: async m => {
+      const r = await apiPost('lineage/edges', {
+        src: m.querySelector('#ae-src').value, tgt: m.querySelector('#ae-tgt').value,
+        job: m.querySelector('#ae-job').value, verify: m.querySelector('#ae-ver').value,
+      });
+      toast(`已登记${r.edge_level === 'metric' ? '指标级' : ''}血缘 ${r.src} → ${r.tgt}`, true);
+      await initOverview(false);
+      switchTab('graph'); traceNode(r.tgt);
+    },
+  });
+}
+
+async function runSync(scope, btn) {
+  const orig = btn.textContent;
+  btn.disabled = true; btn.textContent = '重算中…';
+  try {
+    const res = await apiPost('governance/sync', { scope, include_ods_cols: false });
+    const parts = [];
+    if (res.results.metadata) parts.push(`元数据 ${res.results.metadata.live_tables} 表`);
+    if (res.results.standards) parts.push(`标准 ${res.results.standards.live_std_codes} 码`);
+    if (res.results.lineage) parts.push(`血缘 ${res.results.lineage.total_edges} 边`);
+    toast(`重算完成：${parts.join(' · ')}`, true);
+    await initOverview(false);
+  } catch (e) {
+    toast('重算失败：' + e.message);
+  } finally {
+    btn.disabled = false; btn.textContent = orig;
+  }
+}
+
+function setupPanZoom() {
+  const stage = $('#gstage');
+  stage.addEventListener('wheel', e => {
+    e.preventDefault();
+    const f = e.deltaY > 0 ? 1.12 : 0.89;
+    const nw = state.vb.w * f, nh = state.vb.h * f;
+    state.vb.x += (state.vb.w - nw) / 2; state.vb.y += (state.vb.h - nh) / 2;
+    state.vb.w = nw; state.vb.h = nh; applyViewBox();
+  }, { passive: false });
+  stage.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || !e.isPrimary || e.target.closest('.ln-node')) return;
+    state.pan = { sx: e.clientX, sy: e.clientY, vx: state.vb.x, vy: state.vb.y };
+    stage.setPointerCapture(e.pointerId);
+  });
+  stage.addEventListener('pointermove', e => {
+    if (!state.pan || !e.isPrimary) return;
+    const r = stage.getBoundingClientRect();
+    const unitsPerPixel = Math.max(state.vb.w / r.width, state.vb.h / r.height);
+    state.vb.x = state.pan.vx - (e.clientX - state.pan.sx) * unitsPerPixel;
+    state.vb.y = state.pan.vy - (e.clientY - state.pan.sy) * unitsPerPixel;
+    applyViewBox();
+  });
+  stage.addEventListener('lostpointercapture', () => { state.pan = null; });
+  $('#z-in').onclick = () => { const f = 0.82; state.vb.x += state.vb.w * (1 - f) / 2; state.vb.y += state.vb.h * (1 - f) / 2; state.vb.w *= f; state.vb.h *= f; applyViewBox(); };
+  $('#z-out').onclick = () => { const f = 1.22; state.vb.x += state.vb.w * (1 - f) / 2; state.vb.y += state.vb.h * (1 - f) / 2; state.vb.w *= f; state.vb.h *= f; applyViewBox(); };
+  $('#z-fit').onclick = () => { if (state.graph) renderSvgGraph(state.graph); };
+}
+
+function init() {
+  setupPanZoom();
+  $('#main-tabs').onclick = e => { const b = e.target.closest('button[data-tab]'); if (b) switchTab(b.dataset.tab); };
+  $('#btn-sync-lin').onclick = e => runSync('lineage', e.currentTarget);
+  $('#btn-sync-all').onclick = e => runSync('all', e.currentTarget);
+  $('#btn-parse-sql').onclick = openSqlParseModal;
+  $('#btn-add-edge').onclick = openAddEdgeModal;
+
+  $('#dir-seg').onclick = e => {
+    const b = e.target.closest('button[data-d]'); if (!b) return;
+    state.dir = b.dataset.d;
+    $('#dir-seg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    if (state.focusId) traceNode(state.focusId);
+  };
+  $('#lvl-seg').onclick = e => {
+    const b = e.target.closest('button[data-l]'); if (!b) return;
+    state.level = b.dataset.l;
+    $('#lvl-seg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    if (state.focusId) traceNode(state.focusId);
+  };
+  $('#g-depth').onchange = e => { state.depth = Number(e.target.value) || 2; if (state.focusId) traceNode(state.focusId); };
+  let ntm = null;
+  $('#n-type').onchange = loadNodeList;
+  $('#n-kw').addEventListener('input', () => { clearTimeout(ntm); ntm = setTimeout(loadNodeList, 200); });
+
+  let bmm = null;
+  const trigBm = () => { clearTimeout(bmm); bmm = setTimeout(() => loadBiMetrics(1), 220); };
+  $('#bm-mode').onclick = e => { const b = e.target.closest('button[data-m]'); if (b) setBmMode(b.dataset.m, true); };
+  $('#bm-view').addEventListener('input', trigBm);
+  $('#bm-metric').addEventListener('input', trigBm);
+  $('#bm-cat').onchange = () => loadBiMetrics(1);
+  $('#bm-dom').onchange = () => loadBiMetrics(1);
+  $('#bm-mmode').onchange = () => loadBiMetrics(1);
+  $('#bm-reset').onclick = () => {
+    $('#bm-view').value = ''; $('#bm-metric').value = '';
+    $('#bm-cat').value = 'all'; $('#bm-dom').value = 'all';
+    $('#bm-mmode').value = 'explicit';
+    loadBiMetrics(1);
+  };
+
+  let clm = null;
+  const trigCl = () => { clearTimeout(clm); clm = setTimeout(() => loadColLineage(1), 220); };
+  $('#cl-origin').onchange = () => loadColLineage(1);
+  $('#cl-tbl').addEventListener('input', trigCl);
+  $('#cl-col').addEventListener('input', trigCl);
+  $('#cl-kw').addEventListener('input', trigCl);
+
+  window.addEventListener('hashchange', () => applyHashState(false));
+  window.addEventListener('resize', () => Object.values(state.charts).forEach(c => c && c.resize()));
+  Platform.loadAlertBadge();
+  initOverview(true);
+}
+init();
+</script>
+</body>
+</html>

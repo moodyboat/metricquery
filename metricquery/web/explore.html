@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>明细自助分析 · 数据资产管理与应用平台</title>
+<link rel="icon" href="brand.svg" type="image/svg+xml">
+<link rel="stylesheet" href="platform.css?v=2.7.1">
+<script src="echarts.min.js"></script>
+<script src="platform.js?v=2.7.1"></script>
+<style>
+
+.panel.tbl-panel{flex:0 1 44%;min-height:220px}
+.panel.col-panel{flex:1 1 56%;min-height:240px}
+
+.layerchips{display:flex;flex-wrap:wrap;gap:4px;padding:0 10px 7px;flex-shrink:0}
+.lchip{border:1px solid var(--line);background:var(--card);color:var(--muted);font-size:11px;padding:2px 7.5px;border-radius:5px;cursor:pointer;font-family:inherit;transition:background-color .12s,border-color .12s,color .12s}
+.lchip:hover{border-color:var(--faint);color:var(--txt)}
+.lchip.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:500}
+
+.searchbox{margin:0 10px 7px;position:relative;flex-shrink:0}
+.searchbox input{width:100%;height:30px;padding:0 10px;border:1px solid var(--line);border-radius:6px;font-size:12px;outline:none;background:var(--card);color:var(--txt);font-family:inherit;transition:border-color .12s,box-shadow .12s}
+.searchbox input:focus{border-color:var(--sub);box-shadow:0 0 0 2px var(--weak-shadow)}
+
+.tbllist{overflow-y:auto;overscroll-behavior:contain;padding:0 8px 8px;flex:1}
+.titem{padding:6.5px 8px;border-radius:6px;cursor:pointer;border:1px solid transparent;margin-bottom:2px;transition:background-color .1s,border-color .1s}
+@media (hover: hover){.titem:hover{background:var(--subtle)}}
+.titem.on{background:var(--subtle);border-color:var(--line)}
+.titem .t1{display:flex;align-items:center;gap:6px}
+.titem .tnm{font-size:12.5px;font-weight:500;color:var(--txt);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.titem.on .tnm{color:var(--txt);font-weight:600}
+.titem .t2{display:block;font-size:11px;color:var(--faint);font-family:var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:1px}
+
+.collist{overflow-y:auto;overscroll-behavior:contain;padding:2px 8px 10px;flex:1}
+.role-hd{font-size:11px;font-weight:600;color:var(--muted);padding:8px 6px 4px;display:flex;align-items:center;gap:5px}
+.cpill{display:flex;align-items:center;gap:6px;padding:5.5px 8px;border-radius:6px;border:1px solid var(--line2);background:var(--card);cursor:grab;font-size:12px;user-select:none;margin-bottom:4px;transition:background-color .1s,border-color .1s}
+.cpill:hover{border-color:var(--line);background:var(--subtle)}
+.cpill.dragging{opacity:.45;border-style:dashed;border-color:var(--muted)}
+.cpill .ico{width:16px;text-align:center;font-weight:600;flex-shrink:0;font-size:11px;color:var(--muted)}
+.cpill.r-date .ico{color:var(--txt)}
+.cpill.r-dim .ico{color:var(--accent)}
+.cpill.r-measure .ico{color:var(--muted)}
+.cpill .cn{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;color:var(--txt)}
+.cpill .en{font-size:10.5px;color:var(--faint);font-family:var(--mono);max-width:90px;overflow:hidden;text-overflow:ellipsis}
+.cpill .stdtag{font-size:10px;padding:0 5px;border-radius:4px;background:var(--subtle);color:var(--sub);flex-shrink:0}
+.cpill .qacts{display:none;gap:3px;flex-shrink:0}
+.cpill:hover .qacts{display:inline-flex}
+.cpill:hover .en{display:none}
+.cpill .qa{border:1px solid var(--line);background:var(--card);color:var(--sub);font-size:10.5px;padding:1px 5.5px;border-radius:4px;cursor:pointer;font-family:inherit}
+.cpill .qa:hover{border-color:var(--txt);color:var(--txt);background:var(--subtle)}
+
+/* 表上下文头条 */
+.ctxbar{padding:12px 18px;display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.ctxbar .ctitle{font-size:15px;font-weight:600;color:var(--txt);letter-spacing:-.01em}
+.ctxbar .ccode{font-family:var(--mono);font-size:12px;color:var(--muted);background:var(--subtle);padding:2px 7px;border-radius:4px;border:1px solid var(--line)}
+.ctxbar .cmeta{font-size:12px;color:var(--faint);font-variant-numeric:tabular-nums}
+.ctxbar .clinks{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+
+/* 拖拽分析架 */
+.shelfcard{padding:14px 18px;display:flex;flex-direction:column;gap:9px}
+.shelf-row{display:flex;align-items:stretch;gap:10px}
+.shelf-lbl{width:84px;flex-shrink:0;display:flex;align-items:center;gap:7px;font-size:12px;font-weight:500;color:var(--muted)}
+.shelf-lbl .dot{width:6px;height:6px;border-radius:50%;flex-shrink:0;background:var(--txt)}
+.shelf-lbl .dot.g{background:var(--accent)}
+.shelf-lbl .dot.m{background:var(--txt)}
+.shelf-lbl .dot.c{background:var(--sub)}
+.shelf-lbl .dot.f{background:var(--amber)}
+.dropzone{flex:1;min-height:36px;padding:4px 8px;border:1px dashed var(--line);border-radius:6px;background:var(--subtle);display:flex;flex-wrap:wrap;align-items:center;gap:6px;transition:border-color .12s,background-color .12s}
+.dropzone.has-items{border-style:solid;border-color:var(--line);background:var(--card)}
+.dropzone.drag-over{border-style:dashed;border-color:var(--txt);background:var(--subtle)}
+.dropzone .ph{font-size:12px;color:var(--faint);pointer-events:none;padding:2px 3px}
+.shelf-side{display:flex;align-items:center;gap:6px;flex-shrink:0}
+
+.pill{display:inline-flex;align-items:center;gap:5px;border-radius:5px;padding:3px 6px 3px 9px;font-size:12px;user-select:none}
+.pill.gpill{background:var(--subtle);border:1px solid var(--line);color:var(--txt);font-weight:500}
+.pill.mpill{background:var(--subtle);border:1px solid var(--line);color:var(--txt);font-weight:500}
+.pill.cpill-s{background:var(--subtle);border:1px solid var(--line);color:var(--sub)}
+.pill select{height:22px;border:1px solid var(--line);border-radius:4px;font-size:11px;padding:0 5px;background:var(--card);color:var(--txt);outline:none;font-family:inherit}
+.pill .rm{width:16px;height:16px;border-radius:4px;border:none;background:transparent;color:var(--faint);font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.pill .rm:hover{background:var(--weak-shadow);color:var(--red)}
+
+.fpill{display:inline-flex;align-items:center;gap:5px;background:var(--subtle);border:1px solid var(--line);border-radius:5px;padding:3px 6px 3px 9px;font-size:12px;color:var(--txt)}
+.fpill select,.fpill input{height:24px;border:1px solid var(--line);border-radius:4px;padding:0 6px;font-size:12px;background:var(--card);color:var(--txt);outline:none;max-width:165px;font-family:inherit}
+.fpill .rm{width:16px;height:16px;border-radius:4px;border:none;background:transparent;color:var(--faint);font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.fpill .rm:hover{background:var(--weak-shadow);color:var(--red)}
+
+.actionbar{display:flex;flex-wrap:wrap;align-items:center;gap:9px 11px;padding-top:10px;border-top:1px solid var(--line2)}
+.quick{display:inline-flex;gap:2px;padding:2px;background:var(--subtle);border-radius:6px}
+.btns{margin-left:auto;display:flex;gap:8px;align-items:center}
+
+/* 结果区：单层白面、无嵌套边框 */
+.rescard{padding:16px 20px;min-height:360px}
+.chartwrap{background:var(--card);margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--line2);display:none}
+#chart{width:100%;height:310px}
+.tblwrap{max-height:460px;border:none;border-top:1px solid var(--line2);border-radius:0}
+.tblwrap th:first-child,.tblwrap td:first-child{position:sticky;left:0;background:var(--card);z-index:1}
+.tblwrap th:first-child{z-index:3;background:var(--subtle)}
+@media (hover: hover){.tblwrap tbody tr:hover td:first-child{background:var(--subtle)}}
+th .th-sub{display:block;font-size:10px;font-weight:400;color:var(--faint);font-family:var(--mono)}
+.code-lbl{font-size:11px;color:var(--sub);background:var(--subtle);padding:1px 5px;border-radius:4px;margin-left:4px}
+.sqlbox{margin-top:10px;background:var(--code-bg);color:var(--code-fg);font-family:var(--mono);font-size:11.5px;line-height:1.65;padding:12px 14px;border-radius:8px;white-space:pre-wrap;word-break:break-all;display:none}
+
+</style>
+<link rel="stylesheet" href="query-workspace.css?v=2.7.0">
+</head>
+<body>
+<aside class="app-rail" id="app-rail" aria-label="平台导航">
+  <nav aria-label="主导航">
+    <div class="nav-group" role="group" aria-label="数据分析">
+      <a class="navtab" href="index.html"><span class="nav-label">指标查询</span></a>
+      <a class="navtab" href="metrics.html"><span class="nav-label">指标信息</span></a>
+      <a class="navtab" href="explore.html" aria-current="page"><span class="nav-label">明细分析</span></a>
+    </div>
+    <div class="nav-group" role="group" aria-label="资产治理">
+      <a class="navtab" href="catalog.html"><span class="nav-label">资产目录</span></a>
+      <a class="navtab" href="mdm.html"><span class="nav-label">主数据</span></a>
+      <a class="navtab" href="standards.html"><span class="nav-label">数据标准</span></a>
+      <a class="navtab" href="ontology.html"><span class="nav-label">本体图谱</span></a>
+      <a class="navtab" href="lineage.html"><span class="nav-label">元数据与血缘</span></a>
+    </div>
+    <div class="nav-group" role="group" aria-label="质量管控">
+      <a class="navtab" href="alerts.html"><span class="nav-label">质量预警</span><span class="navbadge" id="alert-badge" style="display:none"></span></a>
+      <a class="navtab" href="reconcile.html"><span class="nav-label">业财对账</span><span class="navbadge" id="recon-badge" style="display:none"></span></a>
+    </div>
+  </nav>
+</aside>
+<div class="rail-scrim" hidden></div>
+<header class="work-heading">
+  <div class="work-title"><div class="work-group">数据分析</div><h1>明细自助分析</h1></div>
+  <div class="heading-actions"><span class="hdr-meta" id="hdr-meta"></span></div>
+</header>
+
+<div class="layout query-workspace">
+  <aside class="side">
+    <section class="panel tbl-panel">
+      <button type="button" class="hd" aria-expanded="true"><b>业务数据表</b><span class="cnt" id="tcount">加载中…</span></button>
+      <div class="layerchips" id="layerchips"></div>
+      <div class="searchbox"><input id="tq" placeholder="搜索表名 / 中文名 / 主题" aria-label="搜索表名 / 中文名 / 主题" autocomplete="off"></div>
+      <div class="tbllist" id="tbllist"><div class="loading-box"><div class="spinner"></div>加载中…</div></div>
+    </section>
+
+    <section class="panel col-panel">
+      <button type="button" class="hd" aria-expanded="true"><b>表字段</b><span class="cnt" id="ccount"></span></button>
+      <div class="searchbox"><input id="cq" placeholder="搜索字段名 / 中文名 / 码表" aria-label="搜索字段名 / 中文名 / 码表" autocomplete="off"></div>
+      <div class="collist" id="collist"><div class="empty" style="padding:26px 8px">请选择数据表</div></div>
+    </section>
+  </aside>
+
+  <main>
+    <section class="card ctxbar" id="ctxbar">
+      <span class="ctitle" id="ctx-cn">尚未选择数据表</span>
+      <span class="ccode" id="ctx-id" style="display:none"></span>
+      <span class="cmeta" id="ctx-meta"></span>
+      <div class="clinks" id="ctx-links"></div>
+    </section>
+
+    <section class="card shelfcard">
+      <div class="query-section-heading"><h2>分析条件</h2></div>
+      <div class="shelf-fields">
+      <div class="shelf-row">
+        <div class="shelf-lbl"><span class="dot g"></span>分组维度</div>
+        <div class="dropzone" id="zone-group" data-zone="group">
+          <span class="ph">拖入分组字段（空则查明细）</span>
+        </div>
+        <div class="shelf-side">
+          <button class="btn ghost sm" id="btn-mode-detail">切回明细</button>
+        </div>
+      </div>
+
+      <div class="shelf-row" id="row-metrics" style="display:none">
+        <div class="shelf-lbl"><span class="dot m"></span>汇总度量</div>
+        <div class="dropzone" id="zone-metrics" data-zone="metrics">
+          <span class="ph">拖入数值度量（空则统计记录数）</span>
+        </div>
+        <div class="shelf-side">
+          <button class="btn ghost sm" id="btn-add-cnt">+ 记录数</button>
+        </div>
+      </div>
+
+      <div class="shelf-row" id="row-cols">
+        <div class="shelf-lbl"><span class="dot c"></span>显示列</div>
+        <div class="dropzone" id="zone-cols" data-zone="cols">
+          <span class="ph">拖入展示列（默认前 18 列）</span>
+        </div>
+        <div class="shelf-side">
+          <button class="btn ghost sm" id="btn-reset-cols">默认列</button>
+        </div>
+      </div>
+
+      <div class="shelf-row">
+        <div class="shelf-lbl"><span class="dot f"></span>筛选条件</div>
+        <div class="dropzone" id="zone-filters" data-zone="filters">
+          <span class="ph">拖入筛选字段</span>
+        </div>
+        <div class="shelf-side">
+          <button class="btn ghost sm" id="btn-clear-f" style="display:none">清除筛选</button>
+        </div>
+      </div>
+
+      </div>
+      <div class="actionbar">
+        <div class="fld" id="dt-box" style="display:none">
+          <span id="dt-lbl">日期</span>
+          <input type="date" id="start" aria-label="开始日期"><span>至</span><input type="date" id="end" aria-label="结束日期">
+        </div>
+        <div class="quick" id="quick" style="display:none"></div>
+        <div class="fld">
+          <span>上限</span>
+          <select id="limit">
+            <option value="200" selected>200 行</option>
+            <option value="500">500 行</option>
+            <option value="2000">2,000 行</option>
+            <option value="5000">5,000 行</option>
+          </select>
+        </div>
+        <div class="btns">
+          <button class="btn" id="btn-go" disabled>执行查询</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card rescard">
+      <div class="result-heading">
+        <h2 id="res-title">查询结果</h2>
+        <span class="sub" id="rmeta"></span>
+        <div class="result-tools">
+          <div class="subtabs" id="chartseg" style="display:none">
+            <button type="button" data-ct="bar" class="on">柱状图</button>
+            <button type="button" data-ct="line">折线图</button>
+            <button type="button" data-ct="pie">饼图</button>
+          </div>
+          <button class="btn ghost sm" id="btn-sql" disabled>查看 SQL</button>
+          <button class="btn ghost sm" id="btn-csv" disabled>导出 CSV</button>
+          <button class="btn ghost sm" id="btn-copysql" style="display:none">复制 SQL</button>
+        </div>
+      </div>
+      <div class="stat-strip" id="res-kpis" style="margin-bottom:10px;display:none"></div>
+      <div class="chartwrap" id="chartwrap"><div id="chart"></div></div>
+      <div class="tblwrap" id="tblwrap"><div class="result-state">选择业务数据表后查看明细</div></div>
+      <div class="pager" id="pager" style="display:none"></div>
+      <div class="sqlbox" id="sqlbox"></div>
+    </section>
+  </main>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const { esc, toast, apiGet, apiPost, fmtNum, fmtInt, fmtBig, copyText, parseHash, layerTag } = Platform;
+
+const state = {
+  tables: [],
+  layer: 'dwd',
+  layerCounts: {},
+  curTable: null,     // {schema, table, cn, ...}
+  columns: [],        // [{name, cn, type, role, code_set, ...}]
+  defaultDateCol: null,
+  dateCompact: false,
+  minDt: null,
+  maxDt: null,
+  selectCols: [],     // 明细展示列
+  groupBy: [],        // 分组列(0..2)
+  metrics: [],        // [{col, agg}]
+  filters: [],        // [{col, op, val, options:null}]
+  chartType: 'bar',
+  chart: null,
+  last: null,
+  page: 1,
+  drag: null,
+  loading: false,
+};
+
+const colMeta = name => state.columns.find(c => c.name.toLowerCase() === String(name).toLowerCase());
+const colTitle = name => { const c = colMeta(name); return c ? (c.cn || c.name) : name; };
+
+function renderLayerChips() {
+  const order = ['all', 'dwd', 'ads', 'dim', 'rec', 'rs_dwd', 'rs_app', 'dws', 'ods', 'mig'];
+  const labels = { all: '全部', dwd: 'DWD明细', ads: 'ADS集市', dim: 'DIM维表', rec: 'REC补录', rs_dwd: 'RS明细', rs_app: 'RS应用', dws: 'DWS指标', ods: 'ODS贴源', mig: 'MIG司库' };
+  const totalLive = Object.values(state.layerCounts).reduce((a, b) => a + b, 0);
+  $('#layerchips').innerHTML = order
+    .filter(k => k === 'all' || (state.layerCounts[k] || 0) > 0)
+    .map(k => {
+      const n = k === 'all' ? totalLive : (state.layerCounts[k] || 0);
+      return `<button class="lchip ${state.layer === k ? 'on' : ''}" data-l="${k}">${labels[k]} (${n})</button>`;
+    }).join('');
+  document.querySelectorAll('#layerchips .lchip').forEach(b => b.onclick = () => {
+    state.layer = b.dataset.l;
+    loadTables();
+  });
+}
+
+async function loadTables() {
+  const kw = $('#tq').value.trim();
+  try {
+    const data = await apiGet(`explore/tables?layer=${encodeURIComponent(state.layer)}&kw=${encodeURIComponent(kw)}`);
+    state.tables = data.items || [];
+    state.layerCounts = data.layer_counts || {};
+    if (data.live_connected === false) $('#layerchips').replaceChildren();
+    else renderLayerChips();
+    $('#tcount').textContent = data.live_connected === false ? '未连接' : `${state.tables.length} 张`;
+    renderTableList();
+    if (data.live_connected === false && !state.tables.length) {
+      $('#tbllist').innerHTML = '<div class="source-status">数据源未连接<button type="button" class="btn ghost sm">重新加载</button></div>';
+      $('#tbllist button').onclick = loadTables;
+    }
+    if (!state.curTable) {
+      const h = parseHash();
+      const hs = h.get('schema'), ht = h.get('table');
+      if (hs && ht) {
+        selectTable(hs, ht);
+      } else if (state.tables.length) {
+        const pref = state.tables.find(x => x.table.toLowerCase() === 'dwd_agr_crd_loan')
+          || state.tables.find(x => x.table.toLowerCase() === 'dwd_sts_dep')
+          || state.tables[0];
+        selectTable(pref.schema, pref.table);
+      }
+    }
+  } catch (e) {
+    $('#tcount').textContent = '加载失败';
+    $('#tbllist').innerHTML = `<div class="source-status query-error">加载失败：${esc(e.message)}<button type="button" class="btn ghost sm">重试</button></div>`;
+    $('#tbllist button').onclick = loadTables;
+  }
+}
+
+function renderTableList() {
+  const box = $('#tbllist');
+  if (!state.tables.length) {
+    box.innerHTML = '<div class="empty" style="padding:20px">无匹配的可查数据表</div>';
+    return;
+  }
+  box.innerHTML = state.tables.map(t => {
+    const on = state.curTable && state.curTable.schema === t.schema && state.curTable.table.toLowerCase() === t.table.toLowerCase();
+    return `<button type="button" aria-pressed="${!!on}" class="titem ${on ? 'on' : ''}" data-s="${esc(t.schema)}" data-t="${esc(t.table)}">
+      <span class="t1">${layerTag(t.schema)}<span class="tnm" title="${esc(t.cn || t.table)}">${esc(t.cn || t.table)}</span></span>
+      <span class="t2">${esc(t.schema)}.${esc(t.table)}${t.col_count ? ' · ' + t.col_count + '列' : ''}</span>
+    </button>`;
+  }).join('');
+  box.querySelectorAll('.titem').forEach(el => el.onclick = () => selectTable(el.dataset.s, el.dataset.t));
+}
+
+async function selectTable(schema, table) {
+  $('#collist').innerHTML = '<div class="loading-box"><div class="spinner"></div>加载字段结构…</div>';
+  try {
+    const data = await apiGet(`explore/schema/${encodeURIComponent(schema)}/${encodeURIComponent(table)}`);
+    state.curTable = data.table;
+    $('#btn-go').disabled = false;
+    $('#btn-csv').disabled = false;
+    state.columns = data.columns || [];
+    state.defaultDateCol = data.default_date_col;
+    state.dateCompact = !!data.date_compact;
+    state.minDt = data.min_dt;
+    state.maxDt = data.max_dt;
+    state.selectCols = [];
+    state.groupBy = [];
+    state.metrics = [];
+    state.filters = [];
+    history.replaceState(null, '', `#schema=${encodeURIComponent(schema)}&table=${encodeURIComponent(table)}`);
+    renderTableList();
+    renderContext();
+    renderColumns();
+    renderShelves();
+    setupDateBar();
+    doQuery();
+  } catch (e) {
+    toast('加载表结构失败：' + e.message);
+    $('#collist').innerHTML = `<div class="empty" style="color:var(--red)">${esc(e.message)}</div>`;
+  }
+}
+
+function renderContext() {
+  const t = state.curTable;
+  if (!t) return;
+  $('#ctx-cn').textContent = t.cn || t.table;
+  $('#ctx-id').textContent = `${t.schema}.${t.table}`;
+  $('#ctx-id').style.display = '';
+  $('#ctx-meta').textContent = [
+    t.domain ? `主题：${t.domain}` : '',
+    t.source_sys ? `来源：${t.source_sys}` : '',
+    `${state.columns.length} 列`,
+    t.pk ? `逻辑主键：${t.pk}` : '',
+  ].filter(Boolean).join(' · ');
+  const nid = `${t.schema}.${t.table.toLowerCase()}`;
+  $('#ctx-links').innerHTML = `
+    <a class="btn ghost sm" href="catalog.html#table=${encodeURIComponent(nid)}">资产详情</a>
+    <a class="btn ghost sm" href="lineage.html#node=${encodeURIComponent(nid)}">血缘溯源 →</a>`;
+  $('#hdr-meta').textContent = `当前表：${t.schema}.${t.table}`;
+}
+
+function renderColumns() {
+  const kw = $('#cq').value.trim().toLowerCase();
+  const list = state.columns.filter(c => !kw || `${c.name} ${c.cn} ${c.code_set || ''} ${c.type}`.toLowerCase().includes(kw));
+  $('#ccount').textContent = `(${list.length}/${state.columns.length})`;
+  const groups = [
+    { role: 'date', title: '日期 / 批次', ico: '◷', cls: 'r-date' },
+    { role: 'dimension', title: '维度 / 属性', ico: '◈', cls: 'r-dim' },
+    { role: 'measure', title: '数值 / 度量', ico: '∑', cls: 'r-measure' },
+  ];
+  let html = '';
+  for (const g of groups) {
+    const sub = list.filter(c => c.role === g.role);
+    if (!sub.length) continue;
+    html += `<div class="role-hd">${g.ico} ${g.title} (${sub.length})</div>`;
+    for (const c of sub) {
+      html += `<div class="cpill ${g.cls}" tabindex="0" draggable="true" data-col="${esc(c.name)}" data-role="${g.role}" title="${esc(c.name)} (${esc(c.type)})\n${esc(c.cn || '')}">
+        <span class="ico">${g.ico}</span>
+        <span class="cn">${esc(c.cn || c.name)}</span>
+        ${c.code_set ? `<span class="stdtag" title="绑定标准码表 ${esc(c.code_set)}">${esc(c.code_set)}</span>` : ''}
+        <span class="en">${esc(c.name)}</span>
+        <span class="qacts">
+          <button class="qa" data-act="group">+分组</button>
+          ${g.role === 'measure' ? '<button class="qa" data-act="metric">+汇总</button>' : '<button class="qa" data-act="col">+列</button>'}
+          <button class="qa" data-act="filter">+筛选</button>
+        </span>
+      </div>`;
+    }
+  }
+  $('#collist').innerHTML = html || '<div class="empty" style="padding:20px">无匹配字段</div>';
+  $('#collist').querySelectorAll('.cpill').forEach(el => {
+    const col = el.dataset.col, role = el.dataset.role;
+    el.addEventListener('dragstart', e => {
+      state.drag = { col, role };
+      e.dataTransfer.setData('text/plain', JSON.stringify(state.drag));
+      el.classList.add('dragging');
+    });
+    el.addEventListener('dragend', () => { el.classList.remove('dragging'); clearDrag(); state.drag = null; });
+    el.querySelectorAll('.qa').forEach(b => b.onclick = ev => {
+      ev.stopPropagation();
+      if (b.dataset.act === 'group') addGroup(col);
+      else if (b.dataset.act === 'metric') addMetric(col);
+      else if (b.dataset.act === 'col') addSelectCol(col);
+      else addFilter(col);
+    });
+  });
+}
+
+function setupDateBar() {
+  const hasDt = !!state.defaultDateCol;
+  $('#dt-box').style.display = hasDt ? '' : 'none';
+  $('#quick').style.display = hasDt ? '' : 'none';
+  if (!hasDt) return;
+  $('#dt-lbl').textContent = `${colTitle(state.defaultDateCol)}`;
+  $('#end').value = state.maxDt || '';
+  if (state.maxDt) {
+    const dt = new Date(state.maxDt + 'T00:00:00Z');
+    dt.setUTCDate(dt.getUTCDate() - 7);
+    const s = dt.toISOString().slice(0, 10);
+    $('#start').value = (state.minDt && s < state.minDt) ? state.minDt : s;
+  } else {
+    $('#start').value = '';
+  }
+  $('#quick').innerHTML = [['最新1日', 0], ['近7日', 7], ['近30日', 30], ['近90日', 90], ['全部', -1]]
+    .map(([l, d], idx) => `<button type="button" data-d="${d}" class="${idx === 1 ? 'on' : ''}">${l}</button>`).join('');
+  $('#quick').querySelectorAll('button').forEach(a => a.onclick = () => {
+    $('#quick').querySelectorAll('button').forEach(x => x.classList.remove('on'));
+    a.classList.add('on');
+    const d = Number(a.dataset.d);
+    if (d < 0) { $('#start').value = state.minDt || ''; $('#end').value = state.maxDt || ''; }
+    else if (d === 0) { $('#start').value = state.maxDt || ''; $('#end').value = state.maxDt || ''; }
+    else if (state.maxDt) {
+      const dt = new Date(state.maxDt + 'T00:00:00Z');
+      dt.setUTCDate(dt.getUTCDate() - d);
+      const s = dt.toISOString().slice(0, 10);
+      $('#start').value = (state.minDt && s < state.minDt) ? state.minDt : s;
+      $('#end').value = state.maxDt;
+    }
+    doQuery();
+  });
+}
+
+function isGroupMode() { return state.groupBy.length > 0 || state.metrics.length > 0; }
+
+function addGroup(col) {
+  if (state.groupBy.includes(col)) return;
+  if (state.groupBy.length >= 2) state.groupBy[1] = col;
+  else state.groupBy.push(col);
+  renderShelves();
+  doQuery();
+}
+function addMetric(col, agg = 'SUM') {
+  if (state.metrics.length >= 6) return toast('最多添加 6 个汇总度量');
+  const cm = colMeta(col);
+  const effAgg = (col === '*' || (cm && cm.role !== 'measure')) ? 'COUNT' : agg;
+  state.metrics.push({ col, agg: effAgg });
+  renderShelves();
+  doQuery();
+}
+function addSelectCol(col) {
+  if (state.selectCols.includes(col)) return;
+  state.selectCols.push(col);
+  renderShelves();
+}
+function addFilter(col) {
+  if (state.filters.some(f => f.col === col)) return toast(`「${colTitle(col)}」已在筛选条件中`);
+  const cm = colMeta(col);
+  const op = (cm && cm.code_set) ? 'eq' : (cm && cm.role === 'measure' ? 'gte' : 'like');
+  const item = { col, op, val: '', options: null };
+  state.filters.push(item);
+  renderShelves();
+  if (cm && (cm.code_set || cm.role === 'dimension')) loadFilterOptions(item);
+}
+
+async function loadFilterOptions(fItem) {
+  if (!state.curTable) return;
+  try {
+    const opts = await apiGet(`explore/values/${encodeURIComponent(state.curTable.schema)}/${encodeURIComponent(state.curTable.table)}/${encodeURIComponent(fItem.col)}`);
+    fItem.options = opts || [];
+    if (fItem.options.length && fItem.options.length <= 60 && fItem.op === 'like') fItem.op = 'eq';
+    renderShelves();
+  } catch { /* ignore */ }
+}
+
+function renderShelves() {
+  const gm = isGroupMode();
+  $('#row-metrics').style.display = gm ? '' : 'none';
+  $('#row-cols').style.display = gm ? 'none' : '';
+
+  // 分组架
+  const zg = $('#zone-group');
+  zg.classList.toggle('has-items', state.groupBy.length > 0);
+  zg.innerHTML = state.groupBy.length
+    ? state.groupBy.map((g, i) => `<span class="pill gpill"><span>${i === 0 ? '主' : '次'}</span><b>${esc(colTitle(g))}</b><button class="rm" data-rg="${esc(g)}">×</button></span>`).join('')
+    : '<span class="ph">拖入分组字段（空则查明细）</span>';
+  zg.querySelectorAll('[data-rg]').forEach(b => b.onclick = () => {
+    state.groupBy = state.groupBy.filter(x => x !== b.dataset.rg);
+    if (!state.groupBy.length) state.metrics = [];
+    renderShelves(); doQuery();
+  });
+
+  // 度量架
+  const zm = $('#zone-metrics');
+  zm.classList.toggle('has-items', state.metrics.length > 0);
+  zm.innerHTML = state.metrics.length
+    ? state.metrics.map((m, i) => `<span class="pill mpill">
+        <b>${m.col === '*' ? '记录数' : esc(colTitle(m.col))}</b>
+        ${m.col === '*' ? '<span>(COUNT)</span>' : `<select data-mi="${i}">${['SUM','AVG','MAX','MIN','COUNT'].map(a => `<option value="${a}" ${m.agg === a ? 'selected' : ''}>${a}</option>`).join('')}</select>`}
+        <button class="rm" data-rm="${i}">×</button>
+      </span>`).join('')
+    : '<span class="ph">拖入数值度量（空则统计记录数）</span>';
+  zm.querySelectorAll('select[data-mi]').forEach(sel => sel.onchange = () => {
+    state.metrics[+sel.dataset.mi].agg = sel.value; doQuery();
+  });
+  zm.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => {
+    state.metrics.splice(+b.dataset.rm, 1); renderShelves(); doQuery();
+  });
+
+  // 显示列架
+  const zc = $('#zone-cols');
+  zc.classList.toggle('has-items', state.selectCols.length > 0);
+  zc.innerHTML = state.selectCols.length
+    ? state.selectCols.map(c => `<span class="pill cpill-s"><span>${esc(colTitle(c))}</span><button class="rm" data-rc="${esc(c)}">×</button></span>`).join('')
+    : '<span class="ph">拖入展示列（默认前 18 列）</span>';
+  zc.querySelectorAll('[data-rc]').forEach(b => b.onclick = () => {
+    state.selectCols = state.selectCols.filter(x => x !== b.dataset.rc); renderShelves();
+  });
+
+  // 筛选器架
+  const zf = $('#zone-filters');
+  zf.classList.toggle('has-items', state.filters.length > 0);
+  $('#btn-clear-f').style.display = state.filters.length ? '' : 'none';
+  if (!state.filters.length) {
+    zf.innerHTML = '<span class="ph">拖入筛选字段</span>';
+  } else {
+    zf.innerHTML = state.filters.map((f, i) => {
+      const ops = [['eq','等于'],['like','包含'],['neq','不等于'],['gte','>='],['lte','<='],['not_null','非空'],['is_null','为空']];
+      const noVal = f.op === 'is_null' || f.op === 'not_null';
+      const useSel = !noVal && f.op === 'eq' && f.options && f.options.length > 0 && f.options.length <= 120;
+      const valInput = noVal ? '' : (useSel
+        ? `<select data-fv="${i}"><option value="">全部(${f.options.length})</option>${f.options.map(o => `<option value="${esc(o.code)}" ${String(f.val) === String(o.code) ? 'selected' : ''}>${esc(o.code)}${o.name ? ' · ' + esc(o.name) : ''}</option>`).join('')}</select>`
+        : `<input data-fv="${i}" placeholder="输入筛选值" value="${esc(f.val)}">`);
+      return `<span class="fpill"><b>${esc(colTitle(f.col))}</b>
+        <select data-fop="${i}">${ops.map(([k, l]) => `<option value="${k}" ${f.op === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        ${valInput}<button class="rm" data-rf="${i}">×</button></span>`;
+    }).join('');
+    zf.querySelectorAll('[data-fop]').forEach(sel => sel.onchange = () => {
+      state.filters[+sel.dataset.fop].op = sel.value; renderShelves();
+    });
+    zf.querySelectorAll('[data-fv]').forEach(inp => {
+      const idx = +inp.dataset.fv;
+      inp.onchange = () => { state.filters[idx].val = inp.value; doQuery(); };
+      inp.onkeydown = e => { if (e.key === 'Enter') { state.filters[idx].val = inp.value; doQuery(); } };
+    });
+    zf.querySelectorAll('[data-rf]').forEach(b => b.onclick = () => {
+      state.filters.splice(+b.dataset.rf, 1); renderShelves(); doQuery();
+    });
+  }
+}
+
+function clearDrag() { document.querySelectorAll('.dropzone.drag-over').forEach(z => z.classList.remove('drag-over')); }
+function setupDropZones() {
+  document.querySelectorAll('.dropzone').forEach(z => {
+    const zone = z.dataset.zone;
+    z.addEventListener('dragover', e => { if (!state.drag) return; e.preventDefault(); z.classList.add('drag-over'); });
+    z.addEventListener('dragleave', e => { if (!z.contains(e.relatedTarget)) z.classList.remove('drag-over'); });
+    z.addEventListener('drop', e => {
+      e.preventDefault(); clearDrag();
+      const d = state.drag; if (!d) return;
+      if (zone === 'group') addGroup(d.col);
+      else if (zone === 'metrics') addMetric(d.col);
+      else if (zone === 'cols') addSelectCol(d.col);
+      else if (zone === 'filters') addFilter(d.col);
+      state.drag = null;
+    });
+  });
+}
+
+function buildPayload() {
+  return {
+    schema: state.curTable.schema,
+    table: state.curTable.table,
+    select_cols: state.selectCols,
+    group_by: state.groupBy,
+    metrics: state.metrics,
+    filters: state.filters.map(f => ({ col: f.col, op: f.op, val: f.val })),
+    date_col: state.defaultDateCol,
+    date_compact: state.dateCompact,
+    start_dt: $('#start').value || null,
+    end_dt: $('#end').value || null,
+    limit: Number($('#limit').value) || 200,
+  };
+}
+
+async function doQuery() {
+  if (!state.curTable) return;
+  if (state.loading) { state.pendingQuery = true; return; }
+  state.loading = true;
+  state.pendingQuery = false;
+  const btn = $('#btn-go'); btn.disabled = true; btn.textContent = '查询中…';
+  $('#tblwrap').innerHTML = '<div class="loading-box"><div class="spinner"></div>正在向数据库执行查询…</div>';
+  try {
+    const data = await apiPost('explore/query', buildPayload());
+    if (state.pendingQuery) return;
+    state.last = data;
+    state.page = 1;
+    renderResult();
+  } catch (e) {
+    if (state.pendingQuery) return;
+    state.last = null;
+    $('#rmeta').textContent = '';
+    $('#btn-sql').disabled = true;
+    $('#res-title').textContent = '查询结果';
+    ['#chartwrap', '#chartseg', '#res-kpis', '#pager', '#btn-copysql', '#sqlbox'].forEach(id => $(id).style.display = 'none');
+    $('#tblwrap').innerHTML = `<div class="empty" style="color:var(--red)">查询失败：${esc(e.message)}</div>`;
+  } finally {
+    state.loading = false; btn.disabled = false; btn.textContent = '执行查询';
+    if (state.pendingQuery) doQuery();
+  }
+}
+
+function renderResult() {
+  const d = state.last; if (!d) return;
+  const isGrp = d.mode === 'group';
+  $('#res-title').textContent = isGrp ? '分组汇总分析结果' : '原始明细查询结果';
+  $('#rmeta').textContent = `${d.rows.length} 行 · ${d.columns.length} 列 · ${d.elapsed_ms} ms${d.truncated ? '（已达上限截断）' : ''}`;
+  $('#sqlbox').textContent = d.sql || '';
+  $('#btn-sql').disabled = !d.sql;
+  $('#btn-copysql').style.display = '';
+  $('#chartseg').style.display = (isGrp && d.rows.length) ? '' : 'none';
+
+  // 紧凑单行汇总条
+  let kpiHtml = `<div class="stat-items"><div class="stat-item"><div class="sl">返回记录数</div><div class="sv">${fmtInt(d.rows.length)}</div><div class="ss">${isGrp ? '分组条目' : '明细行'} · ${d.elapsed_ms}ms</div></div>`;
+  if (isGrp) {
+    d.columns.forEach((c, idx) => {
+      if (c.role === 'metric' || c.role === 'count') {
+        const vals = d.rows.map(r => Number(r[idx])).filter(isFinite);
+        const sum = vals.reduce((a, b) => a + b, 0);
+        kpiHtml += `<div class="stat-item"><div class="sl">${esc(c.cn)}</div><div class="sv">${fmtBig(sum)}</div><div class="ss">全部分组合计</div></div>`;
+      }
+    });
+  } else {
+    kpiHtml += `<div class="stat-item"><div class="sl">展示列数</div><div class="sv">${d.columns.length}</div></div>`;
+    const stdCols = d.columns.filter(c => c.code_set).length;
+    kpiHtml += `<div class="stat-item"><div class="sl">挂标码值列</div><div class="sv">${stdCols}</div></div>`;
+  }
+  kpiHtml += '</div>';
+  $('#res-kpis').style.display = 'flex';
+  $('#res-kpis').innerHTML = kpiHtml;
+
+  if (isGrp && d.rows.length) {
+    $('#chartwrap').style.display = 'block';
+    drawChart(d);
+  } else {
+    $('#chartwrap').style.display = 'none';
+    if (state.chart) { state.chart.dispose(); state.chart = null; }
+  }
+  renderTable(1);
+}
+
+function drawChart(d) {
+  const el = $('#chart');
+  if (typeof echarts === 'undefined') return;
+  if (!state.chart) state.chart = echarts.init(el);
+  const gIdx = d.columns.findIndex(c => c.role === 'group');
+  const mCols = d.columns.map((c, i) => ({ c, i })).filter(x => x.c.role === 'metric');
+  if (gIdx < 0 || !mCols.length) { $('#chartwrap').style.display = 'none'; return; }
+
+  const topRows = d.rows.slice(0, 20);
+  const gcs = d.columns[gIdx].code_set;
+  const lmap = (gcs && d.code_labels && d.code_labels[gcs]) || {};
+  const cats = topRows.map(r => {
+    const v = r[gIdx] == null ? '—' : String(r[gIdx]);
+    return lmap[v] ? `${v}·${lmap[v]}` : v;
+  });
+  const palette = Platform.palette;
+
+  if (state.chartType === 'pie') {
+    const m0 = mCols[0];
+    const pdata = topRows.map((r, i) => ({ name: cats[i], value: Math.abs(Number(r[m0.i]) || 0) })).filter(x => x.value > 0);
+    Platform.setChartOption(state.chart, {
+      color: palette,
+      tooltip: { trigger: 'item', formatter: p => `${esc(p.name)}<br>${esc(m0.c.cn)}: <b>${fmtNum(p.value)}</b> (${p.percent}%)` },
+      legend: { type: 'scroll', orient: 'vertical', right: 16, top: 20, bottom: 20 },
+      series: [{ type: 'pie', radius: ['40%', '72%'], center: ['40%', '52%'], data: pdata, itemStyle: { borderRadius: 4, borderColor: 'var(--card)', borderWidth: 2 } }],
+    }, true);
+    state.chart.resize();
+    return;
+  }
+
+  const series = mCols.map((m, ci) => ({
+    name: m.c.cn,
+    type: state.chartType === 'line' ? 'line' : 'bar',
+    smooth: state.chartType === 'line' ? 0.25 : false,
+    barMaxWidth: 26,
+    itemStyle: { color: palette[ci % palette.length], borderRadius: [4, 4, 0, 0] },
+    data: topRows.map(r => r[m.i] == null ? null : Number(r[m.i])),
+  }));
+  Platform.setChartOption(state.chart, {
+    color: palette,
+    grid: { left: 74, right: 24, top: 40, bottom: 52 },
+    tooltip: { trigger: 'axis' },
+    legend: { top: 6, type: 'scroll' },
+    xAxis: { type: 'category', data: cats, axisLabel: { fontSize: 11, color: 'var(--sub)', rotate: cats.length > 8 ? 22 : 0 } },
+    yAxis: { type: 'value', scale: true, axisLabel: { fontSize: 11, color: 'var(--muted)', formatter: fmtBig }, splitLine: { lineStyle: { color: 'var(--line2)' } } },
+    series,
+  }, true);
+  state.chart.resize();
+}
+
+function renderTable(page) {
+  const d = state.last; if (!d) return;
+  const rows = d.rows || [];
+  if (!rows.length) {
+    $('#tblwrap').innerHTML = '<div class="result-state">当前条件下无匹配记录，可调整日期或筛选条件</div>';
+    $('#pager').style.display = 'none';
+    return;
+  }
+  const per = 30, pages = Math.max(1, Math.ceil(rows.length / per));
+  page = Math.min(Math.max(page, 1), pages); state.page = page;
+  const view = rows.slice((page - 1) * per, page * per);
+  const labels = d.code_labels || {};
+
+  const heads = d.columns.map(c => {
+    const isNum = c.role === 'metric' || c.role === 'count' || c.role === 'measure';
+    return `<th class="${isNum ? 'num' : ''}">${esc(c.cn || c.key)}<span class="th-sub">${esc(c.key)}${c.code_set ? ' · ' + esc(c.code_set) : ''}</span></th>`;
+  }).join('');
+
+  const body = view.map(r => {
+    const tds = d.columns.map((c, i) => {
+      const v = r[i];
+      if (v === null || v === undefined || v === '') return '<td class="void">—</td>';
+      const isNum = c.role === 'metric' || c.role === 'count' || c.role === 'measure';
+      if (isNum) return `<td class="num">${fmtNum(v)}</td>`;
+      const cs = c.code_set;
+      const lbl = cs && labels[cs] ? labels[cs][String(v)] : '';
+      return `<td>${esc(v)}${lbl ? `<span class="code-lbl">${esc(lbl)}</span>` : ''}</td>`;
+    }).join('');
+    return `<tr>${tds}</tr>`;
+  }).join('');
+
+  $('#tblwrap').innerHTML = `<table><thead><tr>${heads}</tr></thead><tbody>${body}</tbody></table>`;
+  const pg = $('#pager');
+  pg.style.display = 'flex';
+  pg.innerHTML = pages > 1
+    ? `<button class="btn ghost sm" id="p-prev">上一页</button> 第 <b>${page}</b> / ${pages} 页（共 ${rows.length} 行） <button class="btn ghost sm" id="p-next">下一页</button>`
+    : `<span>共 ${rows.length} 行</span>`;
+  if (pages > 1) {
+    $('#p-prev').onclick = () => renderTable(state.page - 1);
+    $('#p-next').onclick = () => renderTable(state.page + 1);
+  }
+}
+
+async function exportCsv() {
+  if (!state.curTable) return toast('请先选择数据表');
+  try {
+    const resp = await fetch('../api/explore/query.csv', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(buildPayload()),
+    });
+    if (!resp.ok) throw new Error(await resp.text());
+    const blob = await resp.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${state.curTable.schema}_${state.curTable.table}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast('CSV 导出已开始', true);
+  } catch (e) {
+    toast('导出失败：' + e.message);
+  }
+}
+
+function init() {
+  document.querySelectorAll('.side .hd').forEach(toggle => {
+    const panel = toggle.closest('.panel');
+    const setOpen = open => {
+      panel.classList.toggle('folded', !open);
+      toggle.setAttribute('aria-expanded', String(open));
+    };
+    if (matchMedia('(max-width:690px)').matches && panel !== panel.parentElement.firstElementChild) setOpen(false);
+    toggle.onclick = () => setOpen(panel.classList.contains('folded'));
+  });
+  setupDropZones();
+  let tqTimer = null;
+  $('#tq').addEventListener('input', () => { clearTimeout(tqTimer); tqTimer = setTimeout(loadTables, 220); });
+  $('#cq').addEventListener('input', renderColumns);
+  $('#btn-go').onclick = doQuery;
+  $('#btn-mode-detail').onclick = () => { state.groupBy = []; state.metrics = []; renderShelves(); doQuery(); };
+  $('#btn-add-cnt').onclick = () => addMetric('*', 'COUNT');
+  $('#btn-reset-cols').onclick = () => { state.selectCols = []; renderShelves(); doQuery(); };
+  $('#btn-clear-f').onclick = () => { state.filters = []; renderShelves(); doQuery(); };
+  $('#btn-sql').onclick = () => {
+    const b = $('#sqlbox');
+    b.style.display = b.style.display === 'block' ? 'none' : 'block';
+  };
+  $('#btn-copysql').onclick = () => copyText($('#sqlbox').textContent, 'SQL 已复制');
+  $('#btn-csv').onclick = exportCsv;
+  $('#chartseg').onclick = e => {
+    const b = e.target.closest('button[data-ct]'); if (!b) return;
+    state.chartType = b.dataset.ct;
+    $('#chartseg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    if (state.last) drawChart(state.last);
+  };
+  window.addEventListener('resize', () => state.chart && state.chart.resize());
+  Platform.loadAlertBadge();
+  loadTables();
+}
+init();
+</script>
+</body>
+</html>

@@ -1,0 +1,1796 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>本体图谱 · 数据资产管理与应用平台</title>
+<link rel="icon" href="brand.svg" type="image/svg+xml">
+<link rel="stylesheet" href="platform.css?v=2.7.1">
+<script src="platform.js?v=2.7.1"></script>
+<style>
+/* 全局即时检索 */
+.gsearch-box{position:relative;display:flex;align-items:center}
+.gsearch-box input{width:250px;height:30px;padding:0 28px 0 10px;border:1px solid var(--line);border-radius:6px;font-size:12.5px;background:var(--card);color:var(--txt);outline:none;font-family:inherit;transition:border-color .14s,width .18s,box-shadow .14s}
+.gsearch-box input:focus{border-color:var(--sub);width:310px;box-shadow:0 0 0 2px var(--weak-shadow)}
+.gsearch-box .gs-kbd{position:absolute;right:8px;font-size:10px;font-family:var(--mono);color:var(--faint);border:1px solid var(--line);border-radius:3px;padding:0 4px;background:var(--subtle);pointer-events:none}
+.gsearch-drop{position:absolute;top:calc(100% + 5px);right:0;width:460px;max-width:92vw;max-height:480px;overflow-y:auto;overscroll-behavior:contain;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 16px 36px var(--shadow);z-index:95;display:none;padding:6px}
+.gsearch-drop.open{display:block}
+.gs-grp{font-size:11px;font-weight:600;color:var(--muted);padding:6px 8px 3px;display:flex;justify-content:space-between}
+.gs-item{width:100%;text-align:left;border:0;background:transparent;padding:6.5px 8px;border-radius:5px;cursor:pointer;display:flex;align-items:center;gap:8px;font-family:inherit;color:var(--txt);transition:background-color .1s}
+.gs-item:hover{background:var(--subtle)}
+.gs-item .gi-m{flex:1;min-width:0}
+.gs-item .gi-t{font-size:12.5px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gs-item .gi-s{font-size:11px;color:var(--faint);font-family:var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* 语义图谱一体化工作台 */
+.ont-shell{height:clamp(560px,calc(100vh - 210px),840px)}
+.ont-shell .ws-body{flex:1;min-height:0}
+.ont-shell .ws-main{position:relative;overflow:hidden;background:var(--subtle)}
+.ont-shell .ws-side{width:clamp(280px,24vw,370px);max-height:none;height:100%}
+
+.gstage{flex:1;position:relative;overflow:hidden;background:radial-gradient(circle,var(--line) .85px,transparent 1px) 0 0/16px 16px,var(--subtle);touch-action:none;cursor:grab;user-select:none;overscroll-behavior:contain}
+.gstage.panning,.gstage.nodedrag{cursor:grabbing}
+.scene{position:absolute;left:0;top:0;transform-origin:0 0;isolation:isolate}
+.sem-svg{position:absolute;inset:0;overflow:visible}
+
+/* 极克制金融语义图谱样式 */
+.sem-hull{transition:opacity .18s}
+.sem-hull-lbl{font:600 15px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;pointer-events:none;paint-order:stroke;stroke:var(--subtle);stroke-width:4px;stroke-linejoin:round;letter-spacing:.01em}
+.sem-edge{pointer-events:all;cursor:pointer;transition:opacity .14s}
+.sem-edge .se-hit{fill:none;stroke:transparent;stroke-width:14}
+.sem-edge .se-line{fill:none;stroke:var(--line);stroke-width:1.45;opacity:.85;transition:stroke .14s,stroke-width .14s,opacity .14s}
+.sem-edge.kind-AGGREGATE .se-line{stroke:var(--faint);stroke-dasharray:5 3}
+.sem-edge .se-lbl{paint-order:stroke;stroke:var(--card);stroke-width:5px;stroke-linejoin:round;fill:var(--sub);font:500 10.5px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;text-anchor:middle;pointer-events:none;opacity:0;transition:opacity .14s}
+.sem-edge.hi .se-line,.sem-edge:hover .se-line{stroke:var(--txt);stroke-width:2.2;opacity:1}
+.sem-edge.hi .se-lbl,.sem-edge:hover .se-lbl,.sem-edge.show-lbl .se-lbl{opacity:1;fill:var(--txt);font-weight:600}
+.sem-edge.dim{opacity:.12}
+
+.sem-node{cursor:grab;transition:opacity .14s}
+.sem-node.dragging{cursor:grabbing}
+.sem-node.dim{opacity:.15}
+.sem-node .sn-ring{fill:none;stroke-width:1.6;opacity:0;transition:opacity .14s}
+.sem-node .sn-core{stroke:var(--card);stroke-width:2.4;transition:transform .14s}
+.sem-node:hover .sn-ring,.sem-node.selected .sn-ring{opacity:.9}
+.sem-node:focus-visible .sn-ring{opacity:1;stroke-width:4}
+.sem-node.related .sn-ring{opacity:.5}
+.sem-node .sn-code{fill:var(--on-accent);font:600 8.5px var(--mono);text-anchor:middle;dominant-baseline:central;pointer-events:none;letter-spacing:.02em}
+.sem-node .sn-title{paint-order:stroke;stroke:var(--subtle);stroke-width:4.5px;stroke-linejoin:round;fill:var(--txt);font:600 15px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;text-anchor:middle;pointer-events:none}
+.sem-node .sn-sub{paint-order:stroke;stroke:var(--subtle);stroke-width:3.5px;stroke-linejoin:round;fill:var(--muted);font:500 11px var(--mono);text-anchor:middle;pointer-events:none}
+
+/* 三层映射视图 (L1 -> L2 -> L3) */
+.l3-wrap{padding:22px 24px;height:100%;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:16px;background:var(--subtle)}
+.l3-cols{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;align-items:start}
+.l3-col{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.l3-hd{padding:11px 14px;border-bottom:1px solid var(--line2);display:flex;align-items:center;gap:8px;background:var(--subtle)}
+.l3-hd .l3-lv{font-family:var(--mono);font-size:11px;font-weight:600;color:var(--txt);padding:1px 6px;border-radius:4px;background:var(--line2)}
+.l3-hd b{font-size:12.5px;font-weight:600}
+.l3-list{padding:8px;display:flex;flex-direction:column;gap:4px}
+.l3-card{padding:9px 11px;border:1px solid transparent;border-radius:6px;background:var(--card);cursor:pointer;transition:border-color .12s,background-color .12s}
+.l3-card:hover{border-color:var(--line);background:var(--subtle)}
+.l3-card.active{border-color:var(--line);background:var(--subtle)}
+.l3-card .c1{font-size:12.5px;font-weight:600;color:var(--txt);display:flex;align-items:center;justify-content:space-between;gap:6px}
+.l3-card .c2{font-family:var(--mono);font-size:11px;color:var(--faint);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.l3-card .c3{font-size:11.5px;color:var(--sub);margin-top:4px;line-height:1.45}
+
+/* 画布工具条与底部域切换条 */
+.gtools{position:absolute;z-index:6;right:12px;top:12px;display:flex;border:1px solid var(--line);border-radius:6px;background:var(--card);box-shadow:0 2px 8px var(--weak-shadow);overflow:hidden}
+.gtools button{height:28px;min-width:30px;padding:0 8px;border:0;background:var(--card);color:var(--sub);font-size:12px;cursor:pointer;font-family:inherit;transition:background-color .1s,color .1s}
+.gtools button+button{border-left:1px solid var(--line2)}
+.gtools button:hover:not(:disabled){background:var(--subtle);color:var(--txt)}
+.gtools button:disabled{color:var(--line);cursor:default}
+.gtools .zval{min-width:44px;display:grid;place-items:center;border-left:1px solid var(--line2);border-right:1px solid var(--line2);background:var(--subtle);color:var(--sub);font:500 11px/1 var(--mono)}
+
+.domain-bar{display:flex;align-items:center;flex-wrap:wrap;flex:none;gap:4px;padding:9px 12px;border-top:1px solid var(--line);background:var(--card)}
+
+.dpill{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:5px;border:1px solid transparent;background:transparent;color:var(--sub);font-size:11.5px;cursor:pointer;font-family:inherit;transition:background-color .12s,color .12s}
+.dpill:hover{background:var(--subtle);color:var(--txt)}
+.dpill.on{background:var(--accent);color:var(--on-accent);font-weight:500}
+.dpill.on .dcnt{color:var(--on-accent)}
+.dpill.off{color:var(--muted)}
+.dpill .ddot{width:6px;height:6px;border-radius:50%;flex:none}
+.dpill .dcnt{font-size:10.5px;color:var(--faint);font-variant-numeric:tabular-nums}
+
+/* 右侧对象检查器（无边框套盒，细线分隔） */
+.rel-list{display:flex;flex-direction:column}
+.rel-row{display:flex;align-items:center;gap:8px;padding:8px 4px;border-bottom:1px solid var(--line2);border-radius:4px;background:transparent;cursor:pointer;font-size:12px;transition:background-color .12s;color:inherit}
+@media (hover: hover){.rel-row:hover{background:var(--subtle)}}
+.rel-row .rr-main{flex:1;min-width:0}
+.rel-row .rr-nm{font-weight:500;color:var(--txt);display:flex;align-items:center;gap:6px}
+.rel-row .rr-sub{font-size:11px;color:var(--faint);font-family:var(--mono);margin-top:2px}
+.col-mini{max-height:290px;overflow:auto;overscroll-behavior:contain;border-top:1px solid var(--line2);background:var(--card)}
+.col-mini th,.col-mini td{padding:7px 6px;font-size:11.5px}
+.col-mini th{background:var(--card)}
+.cs-btn{padding:1px 6px;border-radius:4px;font-size:11px;font-family:var(--mono);background:var(--subtle);color:var(--txt);border:1px solid transparent;cursor:pointer;transition:border-color .12s,background-color .12s}
+.cs-btn:hover{border-color:var(--faint);background:var(--card)}
+.d-acts{display:flex;flex-wrap:wrap;gap:6px}
+
+/* Tab 2: 对象与属性浏览器 */
+.obj-side{width:296px;flex-shrink:0;border-right:1px solid var(--line);background:var(--subtle);display:flex;flex-direction:column;max-height:calc(100vh - 220px)}
+.obj-list{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:8px}
+.og-hd{font-size:11px;font-weight:600;color:var(--muted);padding:8px 8px 4px;display:flex;align-items:center;gap:6px}
+.og-dot{width:6px;height:6px;border-radius:50%;flex:none}
+.o-item{width:100%;text-align:left;border:1px solid transparent;border-radius:6px;background:transparent;padding:7px 9px;margin-bottom:2px;cursor:pointer;display:flex;flex-direction:column;gap:2px;font-family:inherit;transition:background-color .1s,border-color .1s}
+.o-item:hover{background:var(--card);border-color:var(--line)}
+.o-item.on{background:var(--pri-bg);border-color:var(--pri-bd);box-shadow:inset 2px 0 var(--accent)}
+.o-item .oi-r1{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.o-item .oi-nm{font-size:12.5px;font-weight:600;color:var(--txt)}
+.o-item .oi-id{font-family:var(--mono);font-size:11px;color:var(--faint)}
+.o-item .oi-meta{font-size:11px;color:var(--faint);font-variant-numeric:tabular-nums}
+.obj-main{flex:1;min-width:0;padding:22px 26px;overflow-y:auto;overscroll-behavior:contain;max-height:calc(100vh - 220px);display:flex;flex-direction:column;gap:16px;background:var(--card)}
+
+/* Tab 3: 三层架构矩阵 & FIBO 域矩阵 */
+.arch-matrix{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line2)}
+.arch-cell{background:var(--card);padding:18px 20px;display:flex;flex-direction:column;gap:5px}
+.arch-cell .ac-code{font-family:var(--mono);font-size:11px;font-weight:600;color:var(--muted)}
+.arch-cell .ac-nm{font-size:15px;font-weight:600;color:var(--txt);letter-spacing:-.01em}
+.arch-cell .ac-en{font-family:var(--mono);font-size:11px;color:var(--faint)}
+.arch-cell .ac-desc{font-size:12.5px;color:var(--sub);line-height:1.55;margin-top:4px}
+
+.dom-matrix{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line2)}
+.dom-cell{background:var(--card);padding:16px 18px;cursor:pointer;transition:background-color .12s;display:flex;flex-direction:column;gap:4px}
+@media (hover: hover){.dom-cell:hover{background:var(--subtle)}}
+.dom-cell .dc-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.dom-cell .dc-id{display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);font-size:11px;font-weight:600;color:var(--muted)}
+.dom-cell .dc-cnt{font-size:19px;font-weight:600;color:var(--txt);font-variant-numeric:tabular-nums}
+.dom-cell .dc-nm{font-size:13.5px;font-weight:600;color:var(--txt)}
+.dom-cell .dc-desc{font-size:12px;color:var(--sub);line-height:1.5;margin-top:2px}
+.dom-cell .dc-meta{font-size:11.5px;color:var(--faint);margin-top:auto;padding-top:6px;font-variant-numeric:tabular-nums}
+.dom-cell.pad{cursor:default}
+.dom-cell.pad:hover{background:var(--card)}
+
+/* Tab 4: MCP / JSON 接入服务中心 */
+.svc-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);min-height:560px}
+.svc-left{display:flex;flex-direction:column;border-right:1px solid var(--line)}
+.svc-right{display:flex;flex-direction:column;background:var(--card)}
+.code-bar{padding:10px 18px;border-bottom:1px solid var(--line2);display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--card)}
+.code-pre{flex:1;margin:0;background:var(--code-bg);color:var(--code-fg);font-family:var(--mono);font-size:12px;line-height:1.65;padding:16px 18px;overflow:auto;overscroll-behavior:contain;max-height:660px;white-space:pre;tab-size:2}
+.mcp-play{padding:18px 20px;display:flex;flex-direction:column;gap:14px;flex:1}
+.mcp-preset{display:flex;flex-wrap:wrap;gap:6px}
+.path-row{display:flex;align-items:center;gap:6px;flex-wrap:nowrap}
+.path-row select{flex:1;min-width:0;height:30px;padding:0 8px;border:1px solid var(--line);border-radius:6px;font-size:12px;background:var(--card);color:var(--txt);outline:none;font-family:inherit}
+.path-row button{flex-shrink:0}
+.mcp-out{flex:1;min-height:260px;max-height:390px;background:var(--subtle);border:1px solid var(--line);border-radius:8px;padding:12px 14px;font-family:var(--mono);font-size:11.5px;line-height:1.58;color:var(--txt);overflow:auto;overscroll-behavior:contain;white-space:pre-wrap;word-break:break-word}
+
+#vp-empty{position:absolute;inset:0;place-content:center;color:var(--muted);pointer-events:none}
+#vp-empty:not([hidden]){display:grid}
+.ont-shell .ws-body,#pane-objects .ws-body{flex-direction:row}
+.ont-shell .ws-side{border-top:0;border-left:1px solid var(--line)}
+.l3-cols{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.l3-wrap{padding:12px}
+.l3-col{border-radius:var(--radius)}
+.l3-card.active{border-color:var(--pri-bd);background:var(--pri-bg)}
+.svc-left,.svc-right,.ws-main{min-width:0}
+.gtools{border-radius:4px}
+.gtools button{height:32px}
+.gsearch-box input:focus-visible,.ns-search input:focus-visible{outline:2px solid var(--accent)}
+@media (max-width:1060px){
+  .ont-shell{height:auto;max-height:none}
+  .ont-shell .ws-body{flex-direction:column}
+  .ont-shell .ws-main{height:540px;flex:auto}
+  .ont-shell .ws-side{height:auto;max-height:520px;width:100%;border-top:1px solid var(--line);border-left:0}
+  .obj-side{width:220px}
+  .svc-grid{grid-template-columns:minmax(0,1fr)}
+  .svc-left{border-right:none;border-bottom:1px solid var(--line)}
+  .dom-matrix{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:760px){
+  .ont-shell .ws-main{height:470px}
+  .ont-shell .ws-side{max-height:none}
+  .domain-bar{flex-wrap:nowrap;overflow-x:auto;padding:8px 10px}
+  .dpill{flex:none}
+  .gsearch-box,.gsearch-box input,.gsearch-box input:focus,.tab-tools{width:100%;min-width:0}
+  .gsearch-drop{left:0;right:auto;max-width:100%;max-height:350px}
+  #pane-objects .ws-body{flex-direction:column}
+  .obj-side{width:100%;max-height:280px;border-right:0;border-bottom:1px solid var(--line)}
+  .l3-cols,.arch-matrix{grid-template-columns:minmax(0,1fr)}
+  .dom-cell{padding:12px;min-width:0}
+  .obj-main{padding:16px;max-height:none}
+  #pane-graph .ws-toolbar .fld{max-width:100%}
+  #pane-graph .ws-toolbar input{max-width:100%}
+  .mcp-play,.code-bar{padding:12px}
+  .code-bar select{max-width:100%}
+  .path-row{flex-wrap:wrap}
+}
+</style>
+</head>
+<body>
+<aside class="app-rail" id="app-rail" aria-label="平台导航">
+  <nav aria-label="主导航">
+    <div class="nav-group" role="group" aria-label="数据分析">
+      <a class="navtab" href="index.html"><span class="nav-label">指标查询</span></a>
+      <a class="navtab" href="metrics.html"><span class="nav-label">指标信息</span></a>
+      <a class="navtab" href="explore.html"><span class="nav-label">明细分析</span></a>
+    </div>
+    <div class="nav-group" role="group" aria-label="资产治理">
+      <a class="navtab" href="catalog.html"><span class="nav-label">资产目录</span></a>
+      <a class="navtab" href="mdm.html"><span class="nav-label">主数据</span></a>
+      <a class="navtab" href="standards.html"><span class="nav-label">数据标准</span></a>
+      <a class="navtab" href="ontology.html" aria-current="page"><span class="nav-label">本体图谱</span></a>
+      <a class="navtab" href="lineage.html"><span class="nav-label">元数据与血缘</span></a>
+    </div>
+    <div class="nav-group" role="group" aria-label="质量管控">
+      <a class="navtab" href="alerts.html"><span class="nav-label">质量预警</span><span class="navbadge" id="alert-badge" style="display:none"></span></a>
+      <a class="navtab" href="reconcile.html"><span class="nav-label">业财对账</span><span class="navbadge" id="recon-badge" style="display:none"></span></a>
+    </div>
+  </nav>
+</aside>
+<div class="rail-scrim" hidden></div>
+<header class="work-heading">
+  <div class="work-title"><div class="work-group">资产治理</div><h1>本体图谱</h1></div>
+  <div class="heading-actions">
+      <button type="button" class="btn ghost sm" id="btn-copy-all-json">复制 JSON</button>
+      <button type="button" class="btn sm" id="btn-open-mcp">接入 MCP 服务</button>
+  </div>
+</header>
+
+<div class="page">
+  <section class="stat-strip">
+    <div class="stat-items">
+      <div class="stat-item"><div class="sl">FIBO 金融域</div><div class="sv" id="k-doms">—</div></div>
+      <div class="stat-item"><div class="sl">业务对象</div><div class="sv" id="k-objs">—</div></div>
+      <div class="stat-item"><div class="sl">语义关系</div><div class="sv" id="k-links">—</div></div>
+      <div class="stat-item"><div class="sl">标准属性</div><div class="sv" id="k-props">—</div></div>
+      <div class="stat-item"><div class="sl">共享维度</div><div class="sv" id="k-dims">—</div></div>
+      <div class="stat-item"><div class="sl">关联指标</div><div class="sv" id="k-mets">—</div></div>
+    </div>
+
+  </section>
+
+  <section class="tabbar">
+    <div class="linetabs" id="main-tabs">
+      <button type="button" data-tab="graph" class="on">语义图谱 <span class="bcnt" id="b-objs">0</span></button>
+      <button type="button" data-tab="objects">对象与属性 <span class="bcnt" id="b-props">0</span></button>
+      <button type="button" data-tab="arch">分层与维度 <span class="bcnt" id="b-dims">0</span></button>
+      <button type="button" data-tab="service">服务接入</button>
+    </div>
+    <div class="tab-tools">
+      <div class="gsearch-box">
+        <input id="global-search" placeholder="检索对象、属性、关系或维度…" autocomplete="off">
+        <span class="gs-kbd">/</span>
+        <div class="gsearch-drop" id="gsearch-drop"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 1. 语义图谱 (L1 FIBO 概念网络 + L1->L2->L3 三层映射视图) -->
+  <section id="pane-graph" class="ws-shell ont-shell">
+    <div class="ws-toolbar">
+      <div class="subtabs" id="view-seg">
+        <button type="button" data-m="semantic" class="on">金融概念图谱</button>
+        <button type="button" data-m="layers">三层映射视图</button>
+      </div>
+      <div class="fld">
+        <span>金融域</span>
+        <select id="f-dom"><option value="ALL">全部金融域</option></select>
+      </div>
+      <div class="fld">
+        <span>关系</span>
+        <select id="f-kind">
+          <option value="ALL">全部关系</option>
+          <option value="ASSOCIATION">业务关联</option>
+          <option value="AGGREGATE">指标汇总</option>
+        </select>
+      </div>
+      <div class="fld"><input id="f-kw" class="search-inp" style="width:200px" placeholder="定位对象或主键…" autocomplete="off"></div>
+      <span id="g-status" style="margin-left:auto;font-size:12px;color:var(--faint);font-variant-numeric:tabular-nums"></span>
+      <button type="button" class="btn ghost sm" id="btn-f-reset">重置</button>
+    </div>
+
+    <div class="ws-body">
+      <div class="ws-main">
+        <div class="gstage" id="vp">
+          <div class="gtools" id="gtools">
+            <button type="button" id="z-out" title="缩小">−</button>
+            <span class="zval" id="z-txt">100%</span>
+            <button type="button" id="z-in" title="放大">+</button>
+            <button type="button" id="z-fit" title="适配画布">适配</button>
+            <button type="button" id="z-reset" title="恢复自动布局" disabled>重排</button>
+          </div>
+          <div id="vp-empty" hidden>没有匹配的对象，调整金融域或检索条件后重试。</div>
+          <div class="scene" id="scene">
+            <svg class="sem-svg" id="sem-svg"></svg>
+          </div>
+        </div>
+        <div class="domain-bar" id="domain-bar" aria-label="按金融域筛选对象"></div>
+        <div class="l3-wrap" id="l3-wrap" style="display:none"></div>
+      </div>
+
+      <aside class="ws-side" id="inspector">
+        <div class="empty">点击画布对象查看属性与绑定</div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- 2. 对象与属性 (Foundry Object Types Explorer) -->
+  <section id="pane-objects" class="ws-shell" style="display:none">
+    <div class="ws-body" style="min-height:580px">
+      <aside class="obj-side">
+        <div style="padding:10px;border-bottom:1px solid var(--line2);display:flex;flex-direction:column;gap:6px;background:var(--card)">
+          <input id="obj-kw" placeholder="搜索对象名称、FIBO 类或表名" style="width:100%;padding:5.5px 9px;border:1px solid var(--line);border-radius:6px;font-size:12px;outline:none">
+          <select id="obj-dom" style="width:100%;padding:5px 8px;border:1px solid var(--line);border-radius:6px;font-size:12px;background:var(--card);outline:none"><option value="ALL">全部金融域</option></select>
+        </div>
+        <div class="obj-list" id="obj-list"></div>
+      </aside>
+      <div class="obj-main" id="obj-detail">
+        <div class="empty">请选择左侧业务对象</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. 分层与维度 (FIBO Architecture + Shared Dimensions + Link Registry) -->
+  <section id="pane-arch" style="display:none;flex-direction:column;gap:14px">
+    <div class="card" style="overflow:hidden">
+      <div class="cardhd"><b>三层金融本体架构</b></div>
+      <div class="arch-matrix" id="arch-layers"></div>
+    </div>
+
+    <div class="card" style="overflow:hidden">
+      <div class="cardhd"><b>FIBO 金融业务域</b><span class="sub">点击任意金融域进入概念图谱聚焦</span></div>
+      <div class="dom-matrix" id="arch-domains"></div>
+    </div>
+
+    <div class="card" style="overflow:hidden">
+      <div class="cardhd"><b>共享基准维度</b><span class="sub">跨业务域统一主键与公共切片维度</span></div>
+      <div style="overflow:auto" id="arch-dims"></div>
+    </div>
+
+    <div class="card" style="overflow:hidden">
+      <div class="cardhd"><b>已发布语义关系目录</b><span class="sub" id="arch-links-cnt"></span></div>
+      <div style="max-height:360px;overflow:auto" id="arch-links"></div>
+    </div>
+  </section>
+
+  <!-- 4. 服务与接入 (MCP Server / JSON Schema / JSON-LD / AI Prompt) -->
+  <section id="pane-service" class="ws-shell" style="display:none">
+    <div class="svc-grid">
+      <div class="svc-left">
+        <div class="code-bar">
+          <div class="subtabs" id="svc-fmt-seg">
+            <button type="button" data-fmt="mcp" class="on">MCP 配置</button>
+            <button type="button" data-fmt="json">本体 JSON</button>
+            <button type="button" data-fmt="jsonld">W3C JSON-LD</button>
+            <button type="button" data-fmt="prompt">AI 上下文</button>
+          </div>
+          <select id="svc-obj-sel" style="padding:4px 8px;border:1px solid var(--line);border-radius:5px;font-size:12px;background:var(--card);display:none"></select>
+          <div style="margin-left:auto;display:flex;gap:6px">
+            <button type="button" class="btn ghost sm" id="btn-svc-dl">下载</button>
+            <button type="button" class="btn sm" id="btn-svc-copy">一键复制</button>
+          </div>
+        </div>
+        <pre class="code-pre" id="svc-code"></pre>
+      </div>
+
+      <div class="svc-right">
+        <div class="cardhd" style="background:var(--card)">
+          <b>MCP 服务在线调试</b>
+          <span class="sub mono" style="margin-left:auto">POST /api/ontology/mcp</span>
+        </div>
+        <div class="mcp-play">
+          <div>
+            <div class="sec-hd" style="margin-bottom:6px"><span>快捷调用标准 MCP 方法</span></div>
+            <div class="mcp-preset" id="mcp-presets">
+              <button type="button" class="btn ghost sm" data-rpc="init">initialize</button>
+              <button type="button" class="btn ghost sm" data-rpc="tools">tools/list</button>
+              <button type="button" class="btn ghost sm" data-rpc="resources">resources/list</button>
+              <button type="button" class="btn ghost sm" data-rpc="schema">get_object_schema</button>
+              <button type="button" class="btn ghost sm" data-rpc="codeset">get_codeset_values(DM0029)</button>
+              <button type="button" class="btn ghost sm" data-rpc="field_enums">get_field_enum_analysis</button>
+              <button type="button" class="btn ghost sm" data-rpc="metrics">query_metric_definitions</button>
+            </div>
+          </div>
+
+          <div>
+            <div class="sec-hd" style="margin-bottom:6px"><span>语义关联路径推导 (find_join_path)</span></div>
+            <div class="path-row">
+              <select id="jp-src"></select>
+              <span style="color:var(--faint)">→</span>
+              <select id="jp-tgt"></select>
+              <button type="button" class="btn sm" id="btn-run-jp">推导路径</button>
+            </div>
+          </div>
+
+          <div style="display:flex;align-items:center;justify-content:space-between">
+            <span class="sec-hd"><span>JSON-RPC 2.0 实时响应</span></span>
+            <button type="button" class="link-sm" id="btn-copy-rpc" style="font-size:11.5px;color:var(--sub)">复制响应</button>
+          </div>
+          <pre class="mcp-out" id="mcp-out">点击上方按钮即可实时调用当前服务的 MCP 端点。</pre>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const { esc, toast, apiGet, fmtInt, copyText, parseHash, openModal } = Platform;
+
+const state = {
+  tab: 'graph',
+  viewMode: 'semantic', // semantic | layers
+  model: null,
+  jsonldCache: null,
+  objectCache: new Map(),
+  activeDomain: 'ALL',
+  filterKind: 'ALL',
+  filterKw: '',
+  selectedObjId: '',
+  selectedLinkId: '',
+  hoverObjId: '',
+  inspectorTab: 'links', // links | props | metrics
+  objExplorerId: 'LoanContract',
+  svcFmt: 'mcp', // mcp | json | jsonld | prompt
+  svcObjScope: 'ALL',
+  semLayout: null,
+  semOffsets: new Map(),
+  nodeEls: new Map(),
+  edgeEls: new Map(),
+  visibleLinks: [],
+};
+
+const T = { x: 0, y: 0, s: 1 };
+const vp = $('#vp'), scene = $('#scene'), semSvg = $('#sem-svg');
+
+function resolveApiBaseAbs() {
+  // 自动兼容直连 (:8686/web/ontology.html) 与中台门户反代 (/metricquery/web/ontology.html)
+  return new URL('../api/', location.href).href.replace(/\/$/, '');
+}
+
+function switchTab(tab) {
+  state.tab = tab;
+  document.querySelectorAll('#main-tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  ['graph', 'objects', 'arch', 'service'].forEach(t => {
+    $('#pane-' + t).style.display = t === tab ? 'flex' : 'none';
+  });
+  if (tab === 'graph') {
+    setTimeout(() => { if (state.viewMode === 'semantic') fitView(); }, 30);
+  } else if (tab === 'objects') {
+    renderObjectsTab();
+  } else if (tab === 'arch') {
+    renderArchTab();
+  } else if (tab === 'service') {
+    renderServiceTab();
+  }
+}
+
+async function loadModel() {
+  try {
+    const m = await apiGet('ontology/model');
+    state.model = m;
+    renderHeader();
+    populateSelectors();
+    applyHashInitial();
+    renderGraphView();
+    if (state.tab === 'objects') renderObjectsTab();
+    else if (state.tab === 'arch') renderArchTab();
+    else if (state.tab === 'service') renderServiceTab();
+  } catch (e) {
+    toast('加载本体模型失败：' + e.message);
+    $('#inspector').innerHTML = `<div class="empty" style="color:var(--red)">${esc(e.message)}</div>`;
+  }
+}
+
+function applyHashInitial() {
+  const h = parseHash();
+  const md = h.get('mode');
+  if (md === 'layers' || md === 'semantic') {
+    state.viewMode = md;
+    document.querySelectorAll('#view-seg button').forEach(x => x.classList.toggle('on', x.dataset.m === md));
+  }
+  const obj = h.get('object') || h.get('table');
+  if (obj && state.model) {
+    const q = obj.trim().toLowerCase();
+    const hit = (state.model.objects || []).find(o =>
+      o.id.toLowerCase() === q
+      || o.primary_table.toLowerCase() === q
+      || o.primary_table_name.toLowerCase() === q
+      || (o.backing_tables || []).some(bt => bt.toLowerCase() === q || bt.toLowerCase().endsWith('.' + q))
+    );
+    if (hit) {
+      state.selectedObjId = hit.id;
+      state.objExplorerId = hit.id;
+    }
+  }
+  const tb = h.get('tab');
+  let targetTab = 'graph';
+  if (tb && ['graph', 'objects', 'arch', 'service'].includes(tb)) targetTab = tb;
+  else if (tb === 'terms') targetTab = 'objects';
+  else if (tb === 'overview' || tb === 'dims') targetTab = 'arch';
+  if (targetTab !== 'graph') {
+    state.tab = targetTab;
+    document.querySelectorAll('#main-tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === targetTab));
+    ['graph', 'objects', 'arch', 'service'].forEach(t => {
+      $('#pane-' + t).style.display = t === targetTab ? 'flex' : 'none';
+    });
+  }
+}
+
+function renderHeader() {
+  const m = state.model.meta || {};
+  $('#k-doms').textContent = fmtInt(m.domain_count);
+  $('#k-objs').textContent = fmtInt(m.object_count);
+  $('#k-links').textContent = fmtInt(m.link_count);
+  $('#k-props').textContent = fmtInt(m.property_count);
+  $('#k-dims').textContent = fmtInt(m.dimension_count);
+  $('#k-mets').textContent = fmtInt(m.metric_count);
+
+  $('#b-objs').textContent = m.object_count || 0;
+  $('#b-props').textContent = m.property_count || 0;
+  $('#b-dims').textContent = m.dimension_count || 0;
+}
+
+function populateSelectors() {
+  const doms = state.model.domains || [];
+  const objs = state.model.objects || [];
+  const domOpts = '<option value="ALL">全部金融域</option>' + doms.map(d => `<option value="${esc(d.id)}">${esc(d.id)} · ${esc(d.name)} (${d.object_count})</option>`).join('');
+  $('#f-dom').innerHTML = domOpts;
+  $('#obj-dom').innerHTML = domOpts;
+
+  const objOpts = objs.map(o => `<option value="${esc(o.id)}">${esc(o.name)} (${esc(o.id)})</option>`).join('');
+  $('#svc-obj-sel').innerHTML = `<option value="ALL">全部金融本体 (${objs.length} 对象)</option>` + objOpts;
+  $('#jp-src').innerHTML = objOpts;
+  $('#jp-tgt').innerHTML = objOpts;
+  $('#jp-src').value = 'CorporateCustomer';
+  $('#jp-tgt').value = 'GuaranteeCollateral';
+}
+
+/* ═══════════ 码值字典内联弹层 ═══════════ */
+async function openCodeSetPopup(codeSetNo) {
+  if (!codeSetNo) return;
+  try {
+    const d = await apiGet('standards/codeset/' + encodeURIComponent(codeSetNo) + '?limit=120');
+    const cs = d.code_set || {}, vals = d.values || [];
+    openModal({
+      title: `代码集 · ${cs.no || codeSetNo} ${cs.name || ''}`,
+      wide: true,
+      bodyHtml: `
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--sub)">
+          <span>共 <b>${fmtInt(d.total_values)}</b> 个标准码值</span>
+          <a class="link-sm" href="standards.html#codeset=${encodeURIComponent(codeSetNo)}">在数据标准页查看 →</a>
+        </div>
+        <div class="tblwrap" style="max-height:360px">
+          <table><thead><tr><th>码值</th><th>中文名称</th><th>来源</th></tr></thead><tbody>
+            ${vals.length ? vals.map(v => `<tr><td class="mono" style="font-weight:500">${esc(v.code)}</td><td>${esc(v.label || '—')}</td><td style="color:var(--faint)">${esc(v.source || '')}</td></tr>`).join('') : '<tr><td colspan="3" class="empty">暂无码值</td></tr>'}
+          </tbody></table>
+        </div>`,
+    });
+  } catch (e) {
+    toast('加载码值失败：' + e.message);
+  }
+}
+
+async function openFieldEnumPopup(tableId, colName) {
+  if (!tableId || !colName) return;
+  try {
+    const d = await apiGet(`ontology/field-enums?table=${encodeURIComponent(tableId)}&column=${encodeURIComponent(colName)}&limit=1`);
+    const item = (d.items || [])[0];
+    if (!item) { toast('该字段暂无生产实测枚举记录'); return; }
+    const vals = item.values || [];
+    openModal({
+      title: `生产实测码值 · ${item.table_id}.${item.column} ${item.col_cn || ''}`,
+      wide: true,
+      bodyHtml: `
+        <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:12px;color:var(--sub);margin-bottom:8px">
+          <span>直接标准：<b>${esc(item.direct_std || '待引用')}</b></span>
+          <span>·</span>
+          <span>非空行：<b>${fmtInt(item.non_null_rows)}</b> / ${fmtInt(item.total_rows)}</span>
+          <span>·</span>
+          <span>实测值：<b>${item.distinct_cnt}</b>（已核 ${item.verified_cnt}${item.missing_cnt ? ' / 缺释义 ' + item.missing_cnt : ''}）</span>
+          ${item.bi_view_cnt ? `<span>·</span><span>BI引用 <b>${item.bi_view_cnt}</b></span>` : ''}
+        </div>
+        <div class="tblwrap" style="max-height:380px">
+          <table><thead><tr><th>原始码值</th><th>中文含义</th><th class="num">记录数</th><th class="num">占比</th><th>核验状态</th><th>转码参考</th></tr></thead><tbody>
+            ${vals.length ? vals.map(v => `<tr>
+              <td class="mono" style="font-weight:500">${v.val_kind === 'VALUE' ? esc(v.code) : `<span class="tag">${esc(v.val_kind)}</span>`}</td>
+              <td>${esc(v.label || '—')}</td>
+              <td class="num mono">${fmtInt(v.row_cnt)}</td>
+              <td class="num mono">${Number(v.pct || 0).toFixed(2)}%</td>
+              <td style="font-size:11.5px;color:${v.verify_status === '缺中文释义' ? 'var(--red)' : 'var(--sub)'}">${esc(v.verify_status || '—')}</td>
+              <td class="mono" style="font-size:11px;color:var(--faint)">${esc(v.transcode_ref || '—')}</td>
+            </tr>`).join('') : '<tr><td colspan="6" class="empty">暂无实测枚举分布</td></tr>'}
+          </tbody></table>
+        </div>`,
+    });
+  } catch (e) {
+    toast('加载实测码值失败：' + e.message);
+  }
+}
+
+/* ═══════════ 全局检索 ═══════════ */
+let gsTimer = null;
+function initGlobalSearch() {
+  const inp = $('#global-search'), drop = $('#gsearch-drop');
+  document.addEventListener('keydown', e => {
+    if (e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) {
+      e.preventDefault(); inp.focus();
+    } else if (e.key === 'Escape') {
+      drop.classList.remove('open');
+    }
+  });
+  document.addEventListener('click', e => { if (!e.target.closest('.gsearch-box')) drop.classList.remove('open'); });
+  inp.addEventListener('input', () => {
+    clearTimeout(gsTimer);
+    const kw = inp.value.trim();
+    if (!kw) { drop.classList.remove('open'); return; }
+    gsTimer = setTimeout(async () => {
+      const q = kw.toLowerCase();
+      const m = state.model; if (!m) return;
+      const hitObjs = m.objects.filter(o => `${o.id} ${o.name} ${o.domain} ${o.domain_name} ${o.primary_table} ${o.primary_key} ${o.description}`.toLowerCase().includes(q)).slice(0, 8);
+      const hitDims = m.dimensions.filter(d => `${d.id} ${d.name} ${d.column} ${d.source_table}`.toLowerCase().includes(q));
+      const hitLinks = m.links.filter(l => `${l.source} ${l.target} ${l.label} ${l.predicate} ${l.join_key}`.toLowerCase().includes(q)).slice(0, 6);
+      let hitCols = [];
+      try {
+        const res = await apiGet('ontology/search?kw=' + encodeURIComponent(kw) + '&limit=6');
+        hitCols = res.columns || [];
+      } catch { /* ignore */ }
+      renderGlobalDrop(kw, hitObjs, hitCols, hitLinks, hitDims);
+    }, 160);
+  });
+  inp.addEventListener('focus', () => { if (inp.value.trim() && drop.innerHTML) drop.classList.add('open'); });
+}
+
+function renderGlobalDrop(kw, objs, cols, links, dims) {
+  const drop = $('#gsearch-drop');
+  if (!objs.length && !cols.length && !links.length && !dims.length) {
+    drop.innerHTML = `<div class="empty" style="padding:18px">未检索到与「${esc(kw)}」相关的本体定义</div>`;
+    drop.classList.add('open'); return;
+  }
+  let html = '';
+  if (objs.length) {
+    html += `<div class="gs-grp"><span>业务对象</span><span>${objs.length}</span></div>` + objs.map(o => `
+      <button type="button" class="gs-item" data-go-obj="${esc(o.id)}">
+        <span class="tag">${esc(o.domain)}</span>
+        <div class="gi-m"><div class="gi-t">${esc(o.name)}</div><div class="gi-s">${esc(o.id)} · ${esc(o.primary_table)}</div></div>
+        <span style="font-size:11px;color:var(--faint)">${o.col_count} 属性</span>
+      </button>`).join('');
+  }
+  if (cols.length) {
+    html += `<div class="gs-grp"><span>属性字段</span><span>${cols.length}</span></div>` + cols.map(c => `
+      <button type="button" class="gs-item" data-go-tbl="${esc(c.table)}">
+        <span class="tag">属性</span>
+        <div class="gi-m"><div class="gi-t">${esc(c.column)} ${c.cn ? '· ' + esc(c.cn) : ''}</div><div class="gi-s">${esc(c.table_cn)} (${esc(c.table)})</div></div>
+        ${c.code_set ? `<span class="tag">${esc(c.code_set)}</span>` : ''}
+      </button>`).join('');
+  }
+  if (links.length) {
+    html += `<div class="gs-grp"><span>语义关系</span><span>${links.length}</span></div>` + links.map(l => `
+      <button type="button" class="gs-item" data-go-obj="${esc(l.source)}">
+        <span class="tag">关系</span>
+        <div class="gi-m"><div class="gi-t">${esc(l.source)} → ${esc(l.target)} (${esc(l.label)})</div><div class="gi-s">${esc(l.predicate)} · ${esc(l.join_key)} · ${esc(l.cardinality)}</div></div>
+      </button>`).join('');
+  }
+  if (dims.length) {
+    html += `<div class="gs-grp"><span>共享维度</span><span>${dims.length}</span></div>` + dims.map(d => `
+      <button type="button" class="gs-item" data-go-arch="1">
+        <span class="tag">维度</span>
+        <div class="gi-m"><div class="gi-t">${esc(d.name)} (${esc(d.column)})</div><div class="gi-s">${esc(d.source_table)}</div></div>
+      </button>`).join('');
+  }
+  drop.innerHTML = html;
+  drop.classList.add('open');
+  drop.querySelectorAll('[data-go-obj]').forEach(b => b.onclick = () => {
+    drop.classList.remove('open');
+    locateObject(b.dataset.goObj);
+  });
+  drop.querySelectorAll('[data-go-tbl]').forEach(b => b.onclick = () => {
+    drop.classList.remove('open');
+    const t = b.dataset.goTbl.toLowerCase();
+    const hit = state.model.objects.find(o => o.primary_table_name.toLowerCase() === t || o.backing_tables.some(x => x.toLowerCase().endsWith('.' + t)));
+    if (hit) { state.inspectorTab = 'props'; locateObject(hit.id); }
+  });
+  drop.querySelectorAll('[data-go-arch]').forEach(b => b.onclick = () => { drop.classList.remove('open'); switchTab('arch'); });
+}
+
+function locateObject(objId) {
+  state.filterKw = ''; $('#f-kw').value = '';
+  state.activeDomain = 'ALL'; $('#f-dom').value = 'ALL';
+  state.selectedObjId = objId; state.selectedLinkId = '';
+  state.objExplorerId = objId;
+  if (state.tab !== 'graph') switchTab('graph');
+  renderGraphView();
+  if (state.viewMode === 'semantic') fitView();
+  renderInspector();
+}
+
+/* ═══════════ Tab 1: 语义图谱 & 三层映射视图 ═══════════ */
+function getVisibleSubgraph() {
+  const m = state.model;
+  let objs = [...m.objects];
+  if (state.activeDomain !== 'ALL') objs = objs.filter(o => o.domain === state.activeDomain);
+  const kw = state.filterKw.trim().toLowerCase();
+  if (kw) {
+    objs = objs.filter(o => `${o.id} ${o.name} ${o.domain} ${o.domain_name} ${o.primary_table} ${o.primary_key}`.toLowerCase().includes(kw));
+  }
+  const keepIds = new Set(objs.map(o => o.id));
+  let links = m.links.filter(l => keepIds.has(l.source) && keepIds.has(l.target));
+  if (state.filterKind !== 'ALL') links = links.filter(l => l.kind === state.filterKind);
+  return { objs, links };
+}
+
+function domainColor(id) {
+  const index = state.model.domains.findIndex(domain => domain.id === id);
+  return Platform.palette[Math.max(0, index) % Platform.palette.length];
+}
+
+function renderDomainBar() {
+  const bar = $('#domain-bar');
+  if (!state.model || state.viewMode !== 'semantic') { bar.style.display = 'none'; return; }
+  bar.style.display = 'flex';
+  const doms = state.model.domains || [];
+  bar.innerHTML = `<button type="button" class="dpill ${state.activeDomain === 'ALL' ? 'on' : ''}" data-d="ALL">全部 <span class="dcnt">${state.model.objects.length}</span></button>`
+    + doms.map(d => `<button type="button" class="dpill ${state.activeDomain === d.id ? 'on' : (state.activeDomain !== 'ALL' ? 'off' : '')}" data-d="${esc(d.id)}"><span class="ddot" style="background:${domainColor(d.id)}"></span>${esc(d.name)} <span class="dcnt">${d.object_count}</span></button>`).join('');
+  bar.querySelectorAll('[data-d]').forEach(b => b.onclick = () => {
+    state.activeDomain = (state.activeDomain === b.dataset.d && b.dataset.d !== 'ALL') ? 'ALL' : b.dataset.d;
+    $('#f-dom').value = state.activeDomain;
+    renderGraphView();
+    fitView();
+  });
+}
+
+function nodeRadius(deg) {
+  if (deg >= 7) return 24;
+  if (deg >= 4) return 20;
+  if (deg >= 2) return 17;
+  return 14;
+}
+
+function computeConstellationLayout(objs, links) {
+  const W = 1600, H = 940, cx = W / 2, cy = H / 2;
+  const present = [...new Set(objs.map(o => o.domain))];
+  const anchors = new Map();
+  if (present.length === 1) {
+    anchors.set(present[0], { x: cx, y: cy });
+  } else {
+    // 语义星座扇区：BE 主体居中上方，IND 指标居中核心，四周按金融资金链条顺时针排布
+    const preset = {
+      BE:   { x: cx,       y: cy - 300 },
+      FBC:  { x: cx - 470, y: cy - 180 },
+      LOAN: { x: cx + 475, y: cy - 160 },
+      BILL: { x: cx + 455, y: cy + 250 },
+      FND:  { x: cx - 40,  y: cy + 330 },
+      SEC:  { x: cx - 465, y: cy + 245 },
+      IND:  { x: cx + 10,  y: cy + 28  },
+    };
+    present.forEach((did, i) => {
+      if (preset[did] && present.length >= 4) anchors.set(did, preset[did]);
+      else {
+        const ang = -Math.PI * 0.75 + (i / present.length) * Math.PI * 2;
+        anchors.set(did, { x: cx + Math.cos(ang) * 400, y: cy + Math.sin(ang) * 270 });
+      }
+    });
+  }
+
+  const byDom = new Map();
+  objs.forEach(o => { if (!byDom.has(o.domain)) byDom.set(o.domain, []); byDom.get(o.domain).push(o); });
+  const pts = new Map();
+  for (const [did, list] of byDom) {
+    const anc = anchors.get(did) || { x: cx, y: cy };
+    list.sort((a, b) => (b.rel_degree || 0) - (a.rel_degree || 0) || a.id.localeCompare(b.id));
+    list.forEach((o, i) => {
+      const r = nodeRadius(o.rel_degree || 0);
+      if (list.length === 2) {
+        pts.set(o.id, { x: anc.x + (i === 0 ? -92 : 92), y: anc.y + (i === 0 ? -16 : 20), vx: 0, vy: 0, r, o });
+      } else {
+        const ring = i === 0 ? 0 : (112 + Math.floor((i - 1) / 5) * 90);
+        const ang = i * 2.39996;
+        pts.set(o.id, { x: anc.x + Math.cos(ang) * ring * 1.2, y: anc.y + Math.sin(ang) * ring * 0.88, vx: 0, vy: 0, r, o });
+      }
+    });
+  }
+
+  const arr = [...pts.values()];
+  for (let iter = 0; iter < 200; iter++) {
+    const cool = 1 - iter / 220;
+    for (let i = 0; i < arr.length; i++) {
+      const a = arr[i];
+      const anc = anchors.get(a.o.domain) || { x: cx, y: cy };
+      a.vx += (anc.x - a.x) * 0.045;
+      a.vy += (anc.y - a.y) * 0.045;
+      for (let j = i + 1; j < arr.length; j++) {
+        const b = arr[j];
+        let dx = a.x - b.x, dy = a.y - b.y;
+        let d2 = dx * dx + dy * dy;
+        if (d2 < 1) { dx = 1; dy = 0.5; d2 = 1.25; }
+        const d = Math.sqrt(d2);
+        const same = a.o.domain === b.o.domain;
+        const rep = (same ? 7200 : 12400) / d2;
+        a.vx += (dx / d) * rep; a.vy += (dy / d) * rep;
+        b.vx -= (dx / d) * rep; b.vy -= (dy / d) * rep;
+        const minD = a.r + b.r + (same ? 104 : 134);
+        if (d < minD) {
+          const push = (minD - d) * 0.4;
+          a.vx += (dx / d) * push; a.vy += (dy / d) * push;
+          b.vx -= (dx / d) * push; b.vy -= (dy / d) * push;
+        }
+        const ax = Math.abs(dx), ay = Math.abs(dy);
+        if (ax < 152 && ay < 82) {
+          const py = (82 - ay) * 0.24 * (dy >= 0 ? 1 : -1);
+          const px = (152 - ax) * 0.09 * (dx >= 0 ? 1 : -1);
+          a.vx += px; a.vy += py; b.vx -= px; b.vy -= py;
+        }
+      }
+    }
+    for (const l of links) {
+      const a = pts.get(l.source), b = pts.get(l.target);
+      if (!a || !b) continue;
+      const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1;
+      const same = a.o.domain === b.o.domain;
+      const diff = (d - (same ? 148 : 225)) * (same ? 0.012 : 0.005);
+      a.vx += (dx / d) * diff; a.vy += (dy / d) * diff;
+      b.vx -= (dx / d) * diff; b.vy -= (dy / d) * diff;
+    }
+    for (const p of arr) {
+      p.vx *= 0.76; p.vy *= 0.76;
+      p.x += Math.max(-22, Math.min(22, p.vx * cool));
+      p.y += Math.max(-22, Math.min(22, p.vy * cool));
+    }
+  }
+
+  for (const [id, off] of state.semOffsets) {
+    const p = pts.get(id); if (p) { p.x = off.x; p.y = off.y; }
+  }
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const p of arr) {
+    minX = Math.min(minX, p.x - 115); minY = Math.min(minY, p.y - 88);
+    maxX = Math.max(maxX, p.x + 115); maxY = Math.max(maxY, p.y + 92);
+  }
+  if (!arr.length) { minX = 0; minY = 0; maxX = 960; maxY = 560; }
+  const sx = state.semOffsets.size ? 0 : (48 - minX);
+  const sy = state.semOffsets.size ? 0 : (48 - minY);
+  const pos = new Map();
+  for (const p of arr) pos.set(p.o.id, { x: p.x + sx, y: p.y + sy, r: p.r });
+  return { pos, width: Math.max(960, (maxX - minX) + 96), height: Math.max(600, (maxY - minY) + 96) };
+}
+
+function edgeCurve(a, b, idxOffset = 0) {
+  const dx = b.x - a.x, dy = b.y - a.y, dist = Math.hypot(dx, dy) || 1;
+  const ux = dx / dist, uy = dy / dist;
+  const x1 = a.x + ux * (a.r + 3), y1 = a.y + uy * (a.r + 3);
+  const x2 = b.x - ux * (b.r + 6), y2 = b.y - uy * (b.r + 6);
+  const bend = (0.14 + idxOffset * 0.14) * Math.min(dist, 240);
+  const mx = (x1 + x2) / 2 - uy * bend, my = (y1 + y2) / 2 + ux * bend;
+  const lx = (x1 + 2 * mx + x2) / 4 - uy * 6;
+  const ly = (y1 + 2 * my + y2) / 4 + ux * 6 - 3;
+  return { d: `M${x1.toFixed(1)},${y1.toFixed(1)} Q${mx.toFixed(1)},${my.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`, lx, ly };
+}
+
+function renderGraphView() {
+  if (!state.model) return;
+  const sub = getVisibleSubgraph();
+  if (!sub.objs.some(o => o.id === state.selectedObjId)) state.selectedObjId = '';
+  if (!sub.links.some(l => l.id === state.selectedLinkId)) state.selectedLinkId = '';
+  state.visibleLinks = sub.links;
+  $('#vp-empty').hidden = sub.objs.length > 0;
+  $('#g-status').textContent = `${sub.objs.length} 对象 · ${sub.links.length} 关系`;
+  renderDomainBar();
+
+  if (state.viewMode === 'layers') {
+    vp.style.display = 'none';
+    $('#l3-wrap').style.display = 'flex';
+    renderThreeLayerView(sub.objs);
+    renderInspector();
+    return;
+  }
+
+  $('#l3-wrap').style.display = 'none';
+  vp.style.display = 'block';
+  state.nodeEls.clear();
+  state.edgeEls.clear();
+
+  const L = computeConstellationLayout(sub.objs, sub.links);
+  state.semLayout = L;
+  scene.style.width = L.width + 'px'; scene.style.height = L.height + 'px';
+  semSvg.setAttribute('width', L.width); semSvg.setAttribute('height', L.height);
+  semSvg.innerHTML = `<defs><marker id="sem-arr" viewBox="0 0 6 6" markerWidth="6" markerHeight="6" refX="5.2" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M 0 0.6 L 5.5 3 L 0 5.4 z" fill="context-stroke"/></marker></defs>`;
+
+  const gHulls = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+  const gEdges = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+  const gNodes = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+  semSvg.append(gHulls, gEdges, gNodes);
+
+  // 1. 低饱和域界椭圆（克制背景分层）
+  const groups = new Map();
+  for (const o of sub.objs) {
+    const p = L.pos.get(o.id); if (!p) continue;
+    if (!groups.has(o.domain)) groups.set(o.domain, { name: o.domain_name, color: domainColor(o.domain), pts: [] });
+    groups.get(o.domain).pts.push(p);
+  }
+  for (const [did, grp] of groups) {
+    if (grp.pts.length < 2) continue;
+    const xs = grp.pts.map(p => p.x), ys = grp.pts.map(p => p.y);
+    const minX = Math.min(...xs) - 70, maxX = Math.max(...xs) + 70;
+    const minY = Math.min(...ys) - 58, maxY = Math.max(...ys) + 60;
+    const ecx = (minX + maxX) / 2, ecy = (minY + maxY) / 2;
+    const erx = Math.max(92, (maxX - minX) / 2), ery = Math.max(72, (maxY - minY) / 2);
+    const el = document.createElementNS('http://www.w3.org/2000/svg', 'ellipse');
+    el.setAttribute('class', 'sem-hull');
+    el.setAttribute('cx', ecx); el.setAttribute('cy', ecy);
+    el.setAttribute('rx', erx); el.setAttribute('ry', ery);
+    el.setAttribute('fill', grp.color); el.setAttribute('fill-opacity', '0.032');
+    el.setAttribute('stroke', grp.color); el.setAttribute('stroke-opacity', '0.18');
+    el.setAttribute('stroke-dasharray', '4 4');
+    gHulls.appendChild(el);
+    const lbl = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    lbl.setAttribute('class', 'sem-hull-lbl');
+    lbl.setAttribute('x', ecx); lbl.setAttribute('y', minY + 13);
+    lbl.setAttribute('text-anchor', 'middle'); lbl.setAttribute('fill', grp.color);
+    lbl.textContent = `${did} · ${grp.name}`;
+    gHulls.appendChild(lbl);
+  }
+
+  // 2. 语义关系边
+  const pairSeen = new Map();
+  for (const l of sub.links) {
+    const a = L.pos.get(l.source), b = L.pos.get(l.target);
+    if (!a || !b) continue;
+    const pk = [l.source, l.target].sort().join('|');
+    const cnt = pairSeen.get(pk) || 0; pairSeen.set(pk, cnt + 1);
+    const geo = edgeCurve(a, b, cnt);
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    g.setAttribute('class', `sem-edge kind-${l.kind}` + (sub.links.length <= 12 ? ' show-lbl' : ''));
+    g.dataset.lid = l.id; g.dataset.offset = String(cnt);
+    const hit = document.createElementNS('http://www.w3.org/2000/svg', 'path'); hit.setAttribute('d', geo.d); hit.setAttribute('class', 'se-hit');
+    const ln = document.createElementNS('http://www.w3.org/2000/svg', 'path'); ln.setAttribute('d', geo.d); ln.setAttribute('class', 'se-line'); ln.setAttribute('marker-end', 'url(#sem-arr)');
+    const tx = document.createElementNS('http://www.w3.org/2000/svg', 'text'); tx.setAttribute('x', geo.lx); tx.setAttribute('y', geo.ly); tx.setAttribute('class', 'se-lbl'); tx.textContent = `${l.label} (${l.cardinality})`;
+    g.append(hit, ln, tx);
+    g.addEventListener('click', ev => { ev.stopPropagation(); state.selectedLinkId = l.id; state.selectedObjId = ''; applyHighlight(); renderInspector(); });
+    gEdges.appendChild(g);
+    state.edgeEls.set(l.id, g);
+  }
+
+  // 3. 金融业务对象节点
+  for (const o of sub.objs) {
+    const p = L.pos.get(o.id); if (!p) continue;
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    g.setAttribute('class', 'sem-node');
+    g.setAttribute('role', 'button'); g.setAttribute('tabindex', '0'); g.setAttribute('aria-label', o.name);
+    g.addEventListener('keydown', ev => {
+      if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); g.dispatchEvent(new MouseEvent('click')); }
+    });
+    g.setAttribute('transform', `translate(${p.x.toFixed(1)},${p.y.toFixed(1)})`);
+    g.dataset.oid = o.id;
+
+    const ring = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    ring.setAttribute('class', 'sn-ring'); ring.setAttribute('r', p.r + 5); ring.setAttribute('stroke', 'var(--txt)');
+    const core = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    core.setAttribute('class', 'sn-core'); core.setAttribute('r', p.r); core.setAttribute('fill', domainColor(o.domain));
+    const code = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    code.setAttribute('class', 'sn-code'); code.textContent = o.domain;
+    const title = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    title.setAttribute('class', 'sn-title'); title.setAttribute('y', p.r + 19); title.textContent = o.name;
+    const subTxt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    subTxt.setAttribute('class', 'sn-sub'); subTxt.setAttribute('y', p.r + 34); subTxt.textContent = o.id;
+
+    g.append(ring, core, code, title, subTxt);
+    g.addEventListener('mouseenter', () => { if (!dragState) { state.hoverObjId = o.id; applyHighlight(); } });
+    g.addEventListener('mouseleave', () => { if (state.hoverObjId === o.id) { state.hoverObjId = ''; applyHighlight(); } });
+    g.addEventListener('click', ev => {
+      ev.stopPropagation();
+      if (suppressClickId === o.id) { suppressClickId = ''; return; }
+      state.selectedObjId = o.id; state.selectedLinkId = '';
+      applyHighlight(); renderInspector();
+    });
+    bindDrag(g, o);
+    gNodes.appendChild(g);
+    state.nodeEls.set(o.id, g);
+  }
+
+  applyHighlight();
+  fitView();
+  renderInspector();
+}
+
+function renderThreeLayerView(objs) {
+  const active = objs.find(x => x.id === state.selectedObjId) || objs[0];
+  if (!active) {
+    $('#l3-wrap').innerHTML = '<div class="empty">没有匹配的对象，调整金融域或检索条件后重试。</div>';
+    return;
+  }
+  state.selectedObjId = active.id;
+  const relLinks = state.model.links.filter(l => l.source === active.id || l.target === active.id);
+  const backing = active ? active.backing_tables : [];
+  const regs = active ? active.regulatory_tables : [];
+  const mets = active ? (active.linked_metrics || []) : [];
+
+  $('#l3-wrap').innerHTML = `
+    <div style="font-size:12px;color:var(--sub)">点击任意 L1 概念对象，联动透视其绑定的 L2 权威物理表与 L3 指标/监管输出</div>
+    <div class="l3-cols">
+      <div class="l3-col">
+        <div class="l3-hd"><span class="l3-lv">L1</span><b>概念语义层 · 金融业务对象 (${objs.length})</b></div>
+        <div class="l3-list" style="max-height:520px;overflow:auto">
+          ${objs.map(o => `<div class="l3-card ${o.id === active.id ? 'active' : ''}" data-l3-obj="${esc(o.id)}">
+            <div class="c1"><span>${esc(o.name)}</span><span class="tag">${esc(o.domain)}</span></div>
+            <div class="c2" title="${esc(o.id)} · ${esc(o.fibo_class)}">${esc(o.id)} · ${esc(o.fibo_class)}</div>
+            <div class="c3">${esc(o.description)}</div>
+          </div>`).join('')}
+        </div>
+      </div>
+      <div class="l3-col">
+        <div class="l3-hd"><span class="l3-lv">L2</span><b>物理映射层 · 权威表与关联键</b></div>
+        <div class="l3-list">
+          ${backing.map((bt, idx) => `<div class="l3-card" onclick="location.href='catalog.html#table=${encodeURIComponent(bt.toLowerCase())}'">
+            <div class="c1"><span class="mono">${esc(bt)}</span><span class="tag">${idx === 0 ? '主权威表' : '关联表'}</span></div>
+            <div class="c2">主键：${esc(active.primary_key)}</div>
+            <div class="c3">${idx === 0 ? `${active.col_count} 标准属性 · 落标率 ${active.std_rate}%` : '点击进入资产目录查看物理结构 →'}</div>
+          </div>`).join('')}
+          <div style="font-size:11px;font-weight:600;color:var(--faint);padding:8px 4px 2px">直接语义关系 (${relLinks.length})</div>
+          ${relLinks.map(l => {
+            const isOut = l.source === active.id;
+            const peer = state.model.objects.find(x => x.id === (isOut ? l.target : l.source));
+            return `<div class="l3-card" data-l3-obj="${esc(peer ? peer.id : '')}">
+              <div class="c1"><span>${isOut ? '→' : '←'} ${esc(peer ? peer.name : '')}</span><span class="tag">${esc(l.cardinality)}</span></div>
+              <div class="c2">${esc(l.label)} · ${esc(l.join_key)}</div>
+            </div>`;
+          }).join('')}
+        </div>
+      </div>
+      <div class="l3-col">
+        <div class="l3-hd"><span class="l3-lv">L3</span><b>消费与服务层 · 指标、监管与 MCP</b></div>
+        <div class="l3-list">
+          ${mets.length ? `<div style="font-size:11px;font-weight:600;color:var(--faint);padding:2px 4px">衍生经营指标 (${active.metric_count})</div>`
+            + mets.slice(0, 6).map(m => `<div class="l3-card" onclick="location.href='index.html#codes=${encodeURIComponent(m.code)}'">
+              <div class="c1"><span>${esc(m.name)}</span><span class="tag">${esc(m.freq || '日')}</span></div>
+              <div class="c2">${esc(m.code)}${m.unit ? ' · ' + esc(m.unit) : ''}</div>
+            </div>`).join('') : ''}
+          ${regs.length ? `<div style="font-size:11px;font-weight:600;color:var(--faint);padding:6px 4px 2px">支撑监管报送 (${regs.length})</div>`
+            + regs.map(r => `<div class="l3-card" onclick="location.href='lineage.html#node=${encodeURIComponent('jg_dm.' + r.toLowerCase())}'">
+              <div class="c1"><span class="mono">${esc(r)}</span><span class="tag">监管报送</span></div>
+              <div class="c2">查看端到端血缘 →</div>
+            </div>`).join('') : ''}
+          <div style="font-size:11px;font-weight:600;color:var(--faint);padding:6px 4px 2px">AI / MCP 消费入口</div>
+          <div class="l3-card" id="l3-copy-schema">
+            <div class="c1"><span>复制 ${esc(active.id)} Schema JSON</span><span class="tag">JSON</span></div>
+            <div class="c2">GET /api/ontology/object/${esc(active.id)}</div>
+            <div class="c3">点击立即复制完整属性、码表与关系 JSON</div>
+          </div>
+          <div class="l3-card" id="l3-go-mcp">
+            <div class="c1"><span>通过 MCP 接入智能体</span><span class="tag">MCP</span></div>
+            <div class="c2">POST /api/ontology/mcp · get_object_schema</div>
+            <div class="c3">进入服务接入页复制配置或在线调试 →</div>
+          </div>
+        </div>
+      </div>
+    </div>`;
+
+  $('#l3-wrap').querySelectorAll('[data-l3-obj]').forEach(el => el.onclick = () => {
+    if (!el.dataset.l3Obj) return;
+    state.selectedObjId = el.dataset.l3Obj;
+    renderThreeLayerView(objs);
+    renderInspector();
+  });
+  const cBtn = $('#l3-copy-schema'); if (cBtn) cBtn.onclick = () => copyObjectSchemaJson(active.id);
+  const mBtn = $('#l3-go-mcp'); if (mBtn) mBtn.onclick = () => switchTab('service');
+  const l1List = $('#l3-wrap .l3-list');
+  const activeCard = l1List && l1List.querySelector('.l3-card.active');
+  if (l1List && activeCard) {
+    l1List.scrollTop = Math.max(0, activeCard.offsetTop - l1List.offsetTop - 100);
+  }
+}
+
+/* ═══════════ 缩放、平移与拖拽 ═══════════ */
+function applyTransform() {
+  scene.style.transform = `translate(${T.x}px,${T.y}px) scale(${T.s})`;
+  $('#z-txt').textContent = Math.round(T.s * 100) + '%';
+}
+function fitView() {
+  if (!state.semLayout) return;
+  const r = vp.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  const bounds = semSvg.getBBox();
+  if (!bounds.width || !bounds.height) return;
+  T.s = Math.min(1.2, (r.width - 32) / bounds.width, (r.height - 70) / bounds.height);
+  T.x = (r.width - bounds.width * T.s) / 2 - bounds.x * T.s;
+  T.y = 21 + (r.height - bounds.height * T.s) / 2 - bounds.y * T.s;
+  applyTransform();
+}
+function zoomAt(factor, cx, cy) {
+  const r = vp.getBoundingClientRect();
+  const sx = cx - r.left, sy = cy - r.top;
+  const ns = Math.min(2.4, Math.max(0.12, T.s * factor));
+  const ratio = ns / T.s;
+  T.x = sx - (sx - T.x) * ratio; T.y = sy - (sy - T.y) * ratio; T.s = ns;
+  applyTransform();
+}
+
+let dragState = null, suppressClickId = '';
+function bindDrag(el, o) {
+  el.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || dragState) return;
+    const p = state.semLayout.pos.get(o.id); if (!p) return;
+    suppressClickId = '';
+    dragState = { o, el, sx: e.clientX, sy: e.clientY, ox: p.x, oy: p.y, moved: false, pid: e.pointerId };
+    window.addEventListener('pointermove', onDragMove, { passive: false });
+    window.addEventListener('pointerup', onDragUp);
+    window.addEventListener('pointercancel', onDragUp);
+    window.addEventListener('blur', onDragUp);
+  });
+}
+function onDragMove(e) {
+  if (!dragState || e.pointerId !== dragState.pid) return;
+  const dx = e.clientX - dragState.sx, dy = e.clientY - dragState.sy;
+  if (!dragState.moved && Math.hypot(dx, dy) < 4) return;
+  e.preventDefault();
+  if (!dragState.moved) { dragState.moved = true; vp.classList.add('nodedrag'); dragState.el.classList.add('dragging'); }
+  const nx = Math.max(24, dragState.ox + dx / T.s), ny = Math.max(24, dragState.oy + dy / T.s);
+  $('#z-reset').disabled = false;
+  const p = state.semLayout.pos.get(dragState.o.id); p.x = nx; p.y = ny;
+  state.semOffsets.set(dragState.o.id, { x: nx, y: ny });
+  dragState.el.setAttribute('transform', `translate(${nx.toFixed(1)},${ny.toFixed(1)})`);
+  for (const l of state.visibleLinks) {
+    if (l.source === dragState.o.id || l.target === dragState.o.id) {
+      const g = state.edgeEls.get(l.id);
+      const a = state.semLayout.pos.get(l.source), b = state.semLayout.pos.get(l.target);
+      if (g && a && b) {
+        const geo = edgeCurve(a, b, Number(g.dataset.offset || 0));
+        g.querySelectorAll('path').forEach(pt => pt.setAttribute('d', geo.d));
+        const tx = g.querySelector('text'); if (tx) { tx.setAttribute('x', geo.lx); tx.setAttribute('y', geo.ly); }
+      }
+    }
+  }
+}
+function onDragUp(e) {
+  if (!dragState) return;
+  if (e && e.pointerId != null && e.pointerId !== dragState.pid) return;
+  if (dragState.moved) suppressClickId = dragState.o.id;
+  dragState.el.classList.remove('dragging'); vp.classList.remove('nodedrag');
+  dragState = null;
+  window.removeEventListener('pointermove', onDragMove);
+  window.removeEventListener('pointerup', onDragUp);
+  window.removeEventListener('pointercancel', onDragUp);
+  window.removeEventListener('blur', onDragUp);
+}
+
+let panState = null;
+vp.addEventListener('pointerdown', e => {
+  if (e.button !== 0 || !e.isPrimary || dragState) return;
+  if (e.target.closest('.sem-node') || e.target.closest('.sem-edge') || e.target.closest('.gtools') || e.target.closest('.domain-bar')) return;
+  panState = { sx: e.clientX, sy: e.clientY, ox: T.x, oy: T.y, moved: false };
+  vp.setPointerCapture(e.pointerId);
+  vp.classList.add('panning');
+});
+vp.addEventListener('pointermove', e => {
+  if (!panState || !e.isPrimary) return;
+  const dx = e.clientX - panState.sx, dy = e.clientY - panState.sy;
+  if (Math.hypot(dx, dy) > 3) panState.moved = true;
+  T.x = panState.ox + dx; T.y = panState.oy + dy;
+  applyTransform();
+});
+vp.addEventListener('lostpointercapture', () => {
+  if (!panState) return;
+  const wasClick = !panState.moved; panState = null; vp.classList.remove('panning');
+  if (wasClick) { state.selectedObjId = ''; state.selectedLinkId = ''; applyHighlight(); renderInspector(); }
+});
+vp.addEventListener('wheel', e => { e.preventDefault(); zoomAt(e.deltaY > 0 ? 0.92 : 1.09, e.clientX, e.clientY); }, { passive: false });
+vp.addEventListener('dblclick', e => { if (!e.target.closest('.sem-node') && !e.target.closest('.gtools') && !e.target.closest('.domain-bar')) fitView(); });
+
+function applyHighlight() {
+  const activeObj = state.hoverObjId || state.selectedObjId;
+  const lid = state.hoverObjId ? '' : state.selectedLinkId;
+  const relNodes = new Set(), relEdges = new Set();
+  if (activeObj) {
+    relNodes.add(activeObj);
+    for (const l of state.visibleLinks) {
+      if (l.source === activeObj || l.target === activeObj) {
+        relEdges.add(l.id); relNodes.add(l.source); relNodes.add(l.target);
+      }
+    }
+  } else if (lid) {
+    const l = state.visibleLinks.find(x => x.id === lid);
+    if (l) { relEdges.add(l.id); relNodes.add(l.source); relNodes.add(l.target); }
+  }
+  const has = Boolean(activeObj || lid);
+  for (const [id, el] of state.nodeEls) {
+    el.classList.toggle('selected', id === state.selectedObjId);
+    el.classList.toggle('related', has && id !== state.selectedObjId && relNodes.has(id));
+    el.classList.toggle('dim', has && !relNodes.has(id));
+  }
+  for (const [id, g] of state.edgeEls) {
+    g.classList.toggle('hi', relEdges.has(id));
+    g.classList.toggle('dim', has && !relEdges.has(id));
+  }
+}
+
+/* ═══════════ 右侧检查器 ═══════════ */
+async function fetchObjectDetail(oid) {
+  if (state.objectCache.has(oid)) return state.objectCache.get(oid);
+  const d = await apiGet('ontology/object/' + encodeURIComponent(oid));
+  state.objectCache.set(oid, d);
+  return d;
+}
+
+async function copyObjectSchemaJson(oid) {
+  try {
+    const det = await fetchObjectDetail(oid);
+    copyText(JSON.stringify(det.schema_json, null, 2), `已复制 ${oid} 本体 JSON`);
+  } catch (e) { toast('复制失败：' + e.message); }
+}
+
+function renderInspector() {
+  const box = $('#inspector');
+  const m = state.model; if (!m) return;
+
+  if (state.selectedLinkId) {
+    const l = m.links.find(x => x.id === state.selectedLinkId);
+    if (l) {
+      const sObj = m.objects.find(x => x.id === l.source), tObj = m.objects.find(x => x.id === l.target);
+      box.innerHTML = `
+        <div class="d-top">
+          <div style="min-width:0">
+            <div class="d-title">${esc(l.label)}</div>
+            <div class="d-sub"><span>语义关系</span><span>·</span><span>${esc(l.cardinality)}</span><span>·</span><span>${esc(l.predicate)}</span></div>
+          </div>
+        </div>
+        <div class="kv-list">
+          <div class="kv-item"><div class="k">语义谓词</div><div class="v mono">${esc(l.predicate)}</div></div>
+          <div class="kv-item"><div class="k">基数约束</div><div class="v mono">${esc(l.cardinality)}</div></div>
+          <div class="kv-item full"><div class="k">标准关联键</div><div class="v mono">${esc(l.join_key)}</div></div>
+        </div>
+        <div class="sec-hd"><span>连接对象</span></div>
+        <div class="rel-list">
+          ${sObj ? `<div class="rel-row" data-sel-obj="${esc(sObj.id)}"><span class="tag">源</span><div class="rr-main"><div class="rr-nm">${esc(sObj.name)}</div><div class="rr-sub">${esc(sObj.id)} · ${esc(sObj.primary_table)}</div></div></div>` : ''}
+          ${tObj ? `<div class="rel-row" data-sel-obj="${esc(tObj.id)}"><span class="tag">目标</span><div class="rr-main"><div class="rr-nm">${esc(tObj.name)}</div><div class="rr-sub">${esc(tObj.id)} · ${esc(tObj.primary_table)}</div></div></div>` : ''}
+        </div>`;
+      box.querySelectorAll('[data-sel-obj]').forEach(el => el.onclick = () => { state.selectedObjId = el.dataset.selObj; state.selectedLinkId = ''; applyHighlight(); renderInspector(); });
+      return;
+    }
+  }
+
+  const o = m.objects.find(x => x.id === state.selectedObjId);
+  if (!o) {
+    const coreIds = ['CorporateCustomer', 'DepositAccount', 'LoanContract', 'CreditFacility', 'CommercialBill', 'LedgerBalance', 'FinanceMetric'];
+    const hots = coreIds.map(id => m.objects.find(x => x.id === id)).filter(Boolean);
+    box.innerHTML = `
+      <div class="d-top">
+        <div style="min-width:0">
+          <div class="d-title">金融概念本体概览</div>
+          <div class="d-sub"><span>FIBO</span><span>·</span><span>${fmtInt(m.domains.length)} 个业务域</span></div>
+        </div>
+      </div>
+      <div class="sec-hd"><span>核心金融对象</span></div>
+      <div class="rel-list">
+        ${hots.map(x => `<div class="rel-row" data-sel-obj="${esc(x.id)}">
+          <span class="ddot" style="width:7px;height:7px;border-radius:50%;background:${domainColor(x.domain)};flex:none"></span>
+          <div class="rr-main"><div class="rr-nm">${esc(x.name)} <span style="font-size:11px;color:var(--faint);font-weight:400">${esc(x.id)}</span></div><div class="rr-sub">${esc(x.primary_table)} · ${x.col_count} 属性</div></div>
+        </div>`).join('')}
+      </div>
+      <div class="sec-hd" style="margin-top:4px"><span>共享基准维度 (${m.dimensions.length})</span><button type="button" class="link-sm" id="ins-go-arch" style="font-size:11.5px;color:var(--sub)">查看全部 →</button></div>
+      <div class="rel-list">
+        ${m.dimensions.slice(0, 4).map(d => `<div class="rel-row" style="cursor:default">
+          <div class="rr-main"><div class="rr-nm">${esc(d.name)} <span class="mono" style="font-size:11px;color:var(--faint)">${esc(d.column)}</span></div><div class="rr-sub">${esc(d.source_table)}</div></div>
+        </div>`).join('')}
+      </div>`;
+    box.querySelectorAll('[data-sel-obj]').forEach(el => el.onclick = () => { state.selectedObjId = el.dataset.selObj; applyHighlight(); renderInspector(); });
+    const ga = $('#ins-go-arch'); if (ga) ga.onclick = () => switchTab('arch');
+    return;
+  }
+
+  const rels = m.links.filter(l => l.source === o.id || l.target === o.id);
+  const mets = o.linked_metrics || [];
+  let tabHtml = '';
+  if (state.inspectorTab === 'links') {
+    tabHtml = `
+      <div class="kv-list">
+        <div class="kv-item full"><div class="k">权威主表 (L2)</div><div class="v mono">${esc(o.primary_table)}</div></div>
+        <div class="kv-item full"><div class="k">逻辑主键</div><div class="v mono">${esc(o.primary_key)}</div></div>
+        <div class="kv-item"><div class="k">标准属性</div><div class="v mono">${o.col_count} 列 · 标 ${o.std_rate}%</div></div>
+        <div class="kv-item"><div class="k">监管报送</div><div class="v mono">${o.regulatory_tables.length ? esc(o.regulatory_tables.join(', ')) : '—'}</div></div>
+      </div>
+      <div class="sec-hd"><span>语义关联 (${rels.length})</span></div>
+      <div class="rel-list">
+        ${rels.map(l => {
+          const isOut = l.source === o.id;
+          const peer = m.objects.find(x => x.id === (isOut ? l.target : l.source));
+          return `<div class="rel-row" data-sel-obj="${esc(peer ? peer.id : '')}">
+            <span style="color:var(--faint);font-size:12px">${isOut ? '→' : '←'}</span>
+            <div class="rr-main">
+              <div class="rr-nm">${esc(peer ? peer.name : '')} <span style="font-size:11px;color:var(--faint);font-weight:400">${esc(l.label)}</span></div>
+              <div class="rr-sub">${esc(l.predicate)} · ${esc(l.join_key)} · ${esc(l.cardinality)}</div>
+            </div>
+          </div>`;
+        }).join('')}
+      </div>`;
+  } else if (state.inspectorTab === 'props') {
+    const cached = state.objectCache.get(o.id);
+    const cols = cached ? cached.properties : (o.key_properties || []);
+    tabHtml = `
+      <input id="ins-prop-kw" placeholder="搜索属性名、中文名或标准号" style="width:100%;height:30px;padding:0 10px;border:1px solid var(--line);border-radius:6px;font-size:12px;outline:none;background:var(--card)">
+      <div class="col-mini" id="ins-prop-wrap">${renderMiniProps(cols, '', o.primary_table)}</div>`;
+    if (!cached) {
+      fetchObjectDetail(o.id).then(det => {
+        if (state.selectedObjId === o.id && state.inspectorTab === 'props') {
+          const w = $('#ins-prop-wrap');
+          if (w) { w.innerHTML = renderMiniProps(det.properties || [], ($('#ins-prop-kw')?.value || '').trim().toLowerCase(), o.primary_table); bindCodeSetClicks(w); }
+        }
+      }).catch(() => {});
+    }
+  } else {
+    tabHtml = `
+      <div class="sec-hd"><span>衍生经营指标 (${o.metric_count})</span></div>
+      <div class="rel-list">
+        ${mets.length ? mets.map(x => `<a class="rel-row" style="text-decoration:none" href="index.html#codes=${encodeURIComponent(x.code)}">
+          <div class="rr-main">
+            <div class="rr-nm">${esc(x.name)}${x.bi_view_count ? ` <span class="tag">BI ${x.bi_view_count}</span>` : ''}</div>
+            <div class="rr-sub">${esc(x.code)}${x.unit ? ' · ' + esc(x.unit) : ''}${x.freq ? ' · ' + esc(x.freq) : ''}${x.valid_dim ? ' · 维:' + esc(x.valid_dim.slice(0, 26)) : ''}</div>
+            ${x.desc ? `<div class="rr-sub" style="color:var(--faint);white-space:normal;line-height:1.4;margin-top:2px">${esc(x.desc.slice(0, 88))}${x.desc.length > 88 ? '…' : ''}</div>` : ''}
+          </div>
+        </a>`).join('') : '<div class="empty" style="padding:20px">暂无直接衍生轻汇指标</div>'}
+      </div>`;
+  }
+
+  box.innerHTML = `
+    <div class="d-top">
+      <div style="min-width:0">
+        <div class="d-title">${esc(o.name)}</div>
+        <div class="d-sub">
+          <span style="width:6px;height:6px;border-radius:50%;background:${domainColor(o.domain)};display:inline-block"></span>
+          <span>${esc(o.id)}</span>
+          <span>·</span><span>${esc(o.domain_name)}</span>
+          <span>·</span><span>${esc(o.fibo_class)}</span>
+        </div>
+      </div>
+      <button type="button" class="btn ghost sm" id="btn-copy-obj-json" style="flex-shrink:0">复制 JSON</button>
+    </div>
+    <div class="d-def">${esc(o.description)}</div>
+    <div class="dtabs" id="ins-tabs">
+      <button type="button" data-it="links" class="${state.inspectorTab === 'links' ? 'on' : ''}">映射与关系 (${rels.length})</button>
+      <button type="button" data-it="props" class="${state.inspectorTab === 'props' ? 'on' : ''}">属性字典 (${o.col_count})</button>
+      <button type="button" data-it="metrics" class="${state.inspectorTab === 'metrics' ? 'on' : ''}">衍生指标 (${o.metric_count})</button>
+    </div>
+    ${tabHtml}
+    <div class="sd-foot">
+      <button type="button" class="sd-link pri" id="btn-open-obj-tab">完整规格 →</button>
+      <a class="sd-link" href="catalog.html#table=${encodeURIComponent(o.primary_table.toLowerCase())}">资产目录</a>
+      <a class="sd-link" href="lineage.html#node=${encodeURIComponent(o.primary_table.toLowerCase())}">血缘图谱</a>
+      ${o.queryable ? `<a class="sd-link" href="explore.html#schema=${encodeURIComponent(o.primary_schema)}&table=${encodeURIComponent(o.primary_table_name)}">明细分析</a>` : ''}
+    </div>`;
+
+  $('#btn-copy-obj-json').onclick = () => copyObjectSchemaJson(o.id);
+  $('#btn-open-obj-tab').onclick = () => { state.objExplorerId = o.id; switchTab('objects'); };
+  $('#ins-tabs').onclick = e => { const b = e.target.closest('button[data-it]'); if (b) { state.inspectorTab = b.dataset.it; renderInspector(); } };
+  box.querySelectorAll('[data-sel-obj]').forEach(el => el.onclick = () => { state.selectedObjId = el.dataset.selObj; applyHighlight(); renderInspector(); });
+  const pkw = $('#ins-prop-kw');
+  if (pkw) pkw.oninput = () => {
+    const cached = state.objectCache.get(o.id);
+    const cols = cached ? cached.properties : (o.key_properties || []);
+    const w = $('#ins-prop-wrap'); w.innerHTML = renderMiniProps(cols, pkw.value.trim().toLowerCase(), o.primary_table);
+    bindCodeSetClicks(w);
+  };
+  bindCodeSetClicks(box);
+}
+
+function renderMiniProps(cols, kw, primaryTable = '') {
+  const list = kw ? cols.filter(c => `${c.name} ${c.cn} ${c.code_set || ''} ${c.de_code || ''}`.toLowerCase().includes(kw)) : cols;
+  if (!list.length) return '<div class="empty" style="padding:18px">无匹配属性</div>';
+  return `<table><thead><tr><th>属性</th><th>中文名</th><th>代码集 / 实测</th></tr></thead><tbody>`
+    + list.map(c => {
+      const ep = c.enum_profile;
+      const feBtn = (ep && primaryTable)
+        ? `<button type="button" class="cs-btn" data-fe-tbl="${esc(primaryTable)}" data-fe-col="${esc(c.name)}" title="生产实测 ${ep.distinct_cnt} 个值（已核 ${ep.verified_cnt}）">${ep.distinct_cnt}值</button>`
+        : '';
+      const stdPart = c.code_set
+        ? `<button type="button" class="cs-btn" data-cs="${esc(c.code_set)}">${esc(c.code_set)}</button>`
+        : (c.de_code ? `<a class="link-sm mono" style="font-size:11px;color:var(--faint)" href="standards.html#element=${encodeURIComponent(c.de_code)}">${esc(c.de_code)}</a>` : '');
+      return `<tr>
+      <td class="mono">${esc(c.name)}${c.pk ? ' <span class="tag">PK</span>' : ''}</td>
+      <td style="color:var(--sub)">${esc(c.cn || '—')}</td>
+      <td style="white-space:nowrap">${stdPart}${stdPart && feBtn ? ' ' : ''}${feBtn || (!stdPart ? '<span class="void">—</span>' : '')}</td>
+    </tr>`;
+    }).join('') + '</tbody></table>';
+}
+
+function bindCodeSetClicks(container) {
+  if (!container) return;
+  container.querySelectorAll('[data-cs]').forEach(b => b.onclick = ev => { ev.stopPropagation(); openCodeSetPopup(b.dataset.cs); });
+  container.querySelectorAll('[data-fe-col]').forEach(b => b.onclick = ev => { ev.stopPropagation(); openFieldEnumPopup(b.dataset.feTbl, b.dataset.feCol); });
+}
+
+/* ═══════════ Tab 2: 对象与属性浏览器 ═══════════ */
+function renderObjectsTab() {
+  const m = state.model; if (!m) return;
+  const kw = ($('#obj-kw').value || '').trim().toLowerCase();
+  const fDom = $('#obj-dom').value || 'ALL';
+  const list = m.objects.filter(o => {
+    if (fDom !== 'ALL' && o.domain !== fDom) return false;
+    if (kw && !`${o.id} ${o.name} ${o.domain} ${o.domain_name} ${o.fibo_class} ${o.primary_table}`.toLowerCase().includes(kw)) return false;
+    return true;
+  });
+  const grouped = new Map();
+  for (const d of m.domains) grouped.set(d.id, { dom: d, items: [] });
+  list.forEach(o => grouped.get(o.domain)?.items.push(o));
+  let html = '';
+  for (const [did, grp] of grouped) {
+    if (!grp.items.length) continue;
+    html += `<div class="og-hd"><span class="og-dot" style="background:${domainColor(did)}"></span><span>${esc(did)} · ${esc(grp.dom.name)}</span><span style="margin-left:auto">${grp.items.length}</span></div>`;
+    html += grp.items.map(o => `<button type="button" class="o-item ${state.objExplorerId === o.id ? 'on' : ''}" data-oid="${esc(o.id)}">
+      <div class="oi-r1"><span class="oi-nm">${esc(o.name)}</span><span class="oi-meta">${o.col_count} 列</span></div>
+      <span class="oi-id">${esc(o.id)}</span>
+    </button>`).join('');
+  }
+  $('#obj-list').innerHTML = html || '<div class="empty" style="padding:24px">无匹配对象</div>';
+  $('#obj-list').querySelectorAll('[data-oid]').forEach(b => b.onclick = () => {
+    state.objExplorerId = b.dataset.oid;
+    $('#obj-list').querySelectorAll('.o-item.on').forEach(x => x.classList.remove('on'));
+    b.classList.add('on');
+    loadObjectSheet(b.dataset.oid);
+  });
+  const target = list.find(x => x.id === state.objExplorerId) || list[0];
+  if (target) {
+    state.objExplorerId = target.id;
+    const activeBtn = $('#obj-list').querySelector(`[data-oid="${CSS.escape(target.id)}"]`);
+    if (activeBtn) activeBtn.classList.add('on');
+    loadObjectSheet(target.id);
+  }
+}
+
+async function loadObjectSheet(oid) {
+  $('#obj-detail').innerHTML = '<div class="loading-box"><div class="spinner"></div>加载对象完整规格…</div>';
+  try {
+    const det = await fetchObjectDetail(oid);
+    const o = det.object, props = det.properties || [], links = det.links || [], mets = det.metrics || [];
+    $('#obj-detail').innerHTML = `
+      <div class="d-top">
+        <div style="min-width:0">
+          <div class="d-title" style="font-size:18px">${esc(o.name)}</div>
+          <div class="d-sub">
+            <span style="width:6px;height:6px;border-radius:50%;background:${domainColor(o.domain)};display:inline-block"></span>
+            <span>${esc(o.id)}</span>
+            <span>·</span><span>${esc(o.domain)} · ${esc(o.domain_name)}</span>
+            <span>·</span><span>${esc(o.fibo_class)}</span>
+          </div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;flex-shrink:0">
+          <button type="button" class="btn sm" id="os-copy-json">复制对象 JSON</button>
+          <button type="button" class="btn ghost sm" id="os-locate">图谱定位</button>
+          <a class="btn ghost sm" href="catalog.html#table=${encodeURIComponent(o.primary_table.toLowerCase())}">资产目录</a>
+        </div>
+      </div>
+
+      <div class="d-def">${esc(o.description)}</div>
+
+      <div class="kv-list" style="grid-template-columns:repeat(4,1fr)">
+        <div class="kv-item"><div class="k">权威主表</div><div class="v mono">${esc(o.primary_table)}</div></div>
+        <div class="kv-item"><div class="k">逻辑主键</div><div class="v mono">${esc(o.primary_key)}</div></div>
+        <div class="kv-item"><div class="k">标准属性 / 落标 / 码值</div><div class="v mono">${o.col_count} 列 · ${o.std_rate}%${o.enum_field_count ? ` · ${o.enum_field_count} 码值列` : ''}</div></div>
+        <div class="kv-item"><div class="k">监管报送</div><div class="v mono">${o.regulatory_tables.length ? esc(o.regulatory_tables.join(', ')) : '—'}</div></div>
+      </div>
+
+      <div>
+        <div class="sec-hd" style="margin-bottom:8px"><span>语义关系 (${links.length})</span></div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px">
+          ${links.map(l => `<button type="button" class="btn ghost sm" data-os-peer="${esc(l.peer_id)}">
+            <span>${l.direction === 'out' ? '→' : '←'}</span><b>${esc(l.peer_name)}</b>
+            <span style="color:var(--faint);font-weight:400">${esc(l.label)} (${esc(l.cardinality)} · ${esc(l.join_key)})</span>
+          </button>`).join('')}
+        </div>
+      </div>
+
+      <div>
+        <div class="sec-hd" style="margin-bottom:8px">
+          <span>标准属性字典 (${props.length})</span>
+          <input id="os-prop-kw" placeholder="筛选属性名 / 中文名 / 标准编号" style="padding:4px 9px;border:1px solid var(--line);border-radius:5px;font-size:12px;width:220px;outline:none">
+        </div>
+        <div class="tblwrap" id="os-prop-wrap" style="max-height:380px">${renderFullProps(props, '', o.primary_table)}</div>
+      </div>
+
+      ${mets.length ? `
+      <div>
+        <div class="sec-hd" style="margin-bottom:8px"><span>衍生经营指标 (${mets.length})</span></div>
+        <div class="tblwrap" style="max-height:300px">
+          <table><thead><tr><th>指标编码</th><th>指标名称</th><th>口径与允许维度</th><th>单位/频次</th><th style="width:110px"></th></tr></thead><tbody>
+            ${mets.map(x => `<tr>
+              <td class="mono" style="font-weight:500;white-space:nowrap">${esc(x.metric_code)}</td>
+              <td style="font-weight:500">${esc(x.metric_name)}${x.bi_view_count ? ` <span class="tag">BI ${x.bi_view_count}</span>` : ''}</td>
+              <td style="color:var(--sub);font-size:12px;max-width:340px">
+                ${x.metric_desc ? `<div>${esc(x.metric_desc.slice(0, 120))}${x.metric_desc.length > 120 ? '…' : ''}</div>` : ''}
+                ${x.valid_dim ? `<div style="color:var(--faint);font-size:11px;margin-top:2px">维度：${esc(x.valid_dim)}</div>` : ''}
+                ${!x.metric_desc && !x.valid_dim ? '<span class="void">—</span>' : ''}
+              </td>
+              <td style="color:var(--sub);white-space:nowrap">${esc(x.metric_unit || '—')} / ${esc(x.metric_freq || '—')}</td>
+              <td style="white-space:nowrap;text-align:right">
+                <a class="link-sm" href="index.html#codes=${encodeURIComponent(x.metric_code)}" style="color:var(--sub)">查询</a>
+                <a class="link-sm" href="lineage.html#node=${encodeURIComponent('metric.' + x.metric_code)}" style="color:var(--faint);margin-left:10px">血缘</a>
+              </td>
+            </tr>`).join('')}
+          </tbody></table>
+        </div>
+      </div>` : ''}`;
+
+    $('#os-copy-json').onclick = () => copyText(JSON.stringify(det.schema_json, null, 2), `已复制 ${oid} 对象 JSON`);
+    $('#os-locate').onclick = () => locateObject(oid);
+    $('#obj-detail').querySelectorAll('[data-os-peer]').forEach(b => b.onclick = () => { state.objExplorerId = b.dataset.osPeer; renderObjectsTab(); });
+    const kwInp = $('#os-prop-kw');
+    if (kwInp) kwInp.oninput = () => {
+      const w = $('#os-prop-wrap'); w.innerHTML = renderFullProps(props, kwInp.value.trim().toLowerCase(), o.primary_table);
+      bindCodeSetClicks(w);
+    };
+    bindCodeSetClicks($('#obj-detail'));
+  } catch (e) {
+    $('#obj-detail').innerHTML = `<div class="empty" style="color:var(--red)">${esc(e.message)}</div>`;
+  }
+}
+
+function renderFullProps(cols, kw, primaryTable = '') {
+  const list = kw ? cols.filter(c => `${c.name} ${c.cn} ${c.type} ${c.code_set || ''} ${c.de_code || ''}`.toLowerCase().includes(kw)) : cols;
+  if (!list.length) return '<div class="empty" style="padding:20px">暂无属性记录</div>';
+  return `<table><thead><tr><th class="num" style="width:40px">#</th><th>属性名</th><th>业务中文名</th><th>数据类型</th><th>数据元</th><th>代码集</th><th>实测码值</th></tr></thead><tbody>`
+    + list.map(c => {
+      const ep = c.enum_profile;
+      const feCell = (ep && primaryTable)
+        ? `<button type="button" class="cs-btn" data-fe-tbl="${esc(primaryTable)}" data-fe-col="${esc(c.name)}" title="点击查看生产全历史枚举分布">${ep.distinct_cnt}值 · 核${ep.verified_cnt}${ep.missing_cnt ? ' · 缺' + ep.missing_cnt : ''}</button>`
+        : '<span class="void">—</span>';
+      return `<tr>
+      <td class="num" style="color:var(--faint)">${c.pos}</td>
+      <td class="mono" style="font-weight:500">${esc(c.name)}${c.pk ? ' <span class="tag">PK</span>' : ''}</td>
+      <td>${esc(c.cn || '—')}</td>
+      <td class="mono" style="font-size:11.5px;color:var(--faint)">${esc(c.type || '—')}</td>
+      <td class="mono" style="font-size:11.5px">${c.de_code ? `<a class="link-sm" href="standards.html#element=${encodeURIComponent(c.de_code)}">${esc(c.de_code)}</a>` : '<span class="void">—</span>'}</td>
+      <td>${c.code_set ? `<button type="button" class="cs-btn" data-cs="${esc(c.code_set)}" title="${esc(c.code_set_name || '')}">${esc(c.code_set)}</button>` : '<span class="void">—</span>'}</td>
+      <td style="white-space:nowrap">${feCell}</td>
+    </tr>`;
+    }).join('') + '</tbody></table>';
+}
+
+/* ═══════════ Tab 3: 分层与维度 ═══════════ */
+function renderArchTab() {
+  const m = state.model; if (!m) return;
+  $('#arch-layers').innerHTML = (m.meta.layers || []).map(l => `
+    <div class="arch-cell">
+      <div class="ac-code">${esc(l.code)} · ${esc(l.en)}</div>
+      <div class="ac-nm">${esc(l.name)}</div>
+      <div class="ac-desc">${esc(l.desc)}</div>
+    </div>`).join('');
+
+  const doms = m.domains || [];
+  $('#arch-domains').innerHTML = doms.map(d => `
+    <div class="dom-cell" data-arch-dom="${esc(d.id)}">
+      <div class="dc-top">
+        <span class="dc-id"><span style="width:7px;height:7px;border-radius:50%;background:${domainColor(d.id)};display:inline-block"></span>${esc(d.id)} · ${esc(d.fibo)}</span>
+        <span class="dc-cnt">${d.object_count}</span>
+      </div>
+      <div class="dc-nm">${esc(d.name)}</div>
+      <div class="dc-desc">${esc(d.desc)}</div>
+      <div class="dc-meta">${fmtInt(d.property_count)} 属性${d.metric_count ? ' · ' + d.metric_count + ' 指标' : ''}</div>
+    </div>`).join('') + `
+    <div class="dom-cell" id="arch-go-svc" style="background:var(--subtle)">
+      <div class="dc-top">
+        <span class="dc-id">L3 · MCP / JSON-LD</span>
+        <span class="dc-cnt">${fmtInt(m.meta.object_count)}</span>
+      </div>
+      <div class="dc-nm">开放语义与码值治理</div>
+      <div class="dc-desc">${m.enum_governance && m.enum_governance.enum_fields ? `已融合 ${fmtInt(m.enum_governance.enum_fields)} 个 DWD 码值字段（绑定率 ${m.enum_governance.binding_rate}% · 核验 ${m.enum_governance.verified_rate}%）与 ${fmtInt(m.meta.metric_count)} 项指标口径。` : '查看对象的 JSON Schema 和 JSON-LD，在线调试 MCP 方法。'}</div>
+      <div class="dc-meta" style="color:var(--txt);font-weight:500">进入服务接入中心 →</div>
+    </div>`;
+
+  $('#arch-domains').querySelectorAll('[data-arch-dom]').forEach(el => el.onclick = () => {
+    state.activeDomain = el.dataset.archDom; $('#f-dom').value = state.activeDomain;
+    state.viewMode = 'semantic';
+    document.querySelectorAll('#view-seg button').forEach(b => b.classList.toggle('on', b.dataset.m === 'semantic'));
+    switchTab('graph'); renderGraphView();
+  });
+  const goSvc = $('#arch-go-svc');
+  if (goSvc) goSvc.onclick = () => switchTab('service');
+
+  $('#arch-dims').innerHTML = `<table><thead><tr><th>维度名称</th><th>标准键名</th><th>类型</th><th>权威来源表</th><th>代码集</th><th>业务定义</th></tr></thead><tbody>`
+    + (m.dimensions || []).map(d => `<tr>
+      <td style="font-weight:500">${esc(d.name)}</td>
+      <td class="mono" style="font-weight:500">${esc(d.column)}</td>
+      <td class="mono" style="font-size:11px;color:var(--faint)">${esc(d.dim_type)}</td>
+      <td class="mono" style="font-size:11.5px;color:var(--sub)"><a class="link-sm" href="catalog.html#table=${encodeURIComponent(d.source_table.toLowerCase())}">${esc(d.source_table)}</a></td>
+      <td>${d.code_set ? `<button type="button" class="cs-btn" data-cs="${esc(d.code_set)}">${esc(d.code_set)}</button>` : '<span class="void">—</span>'}</td>
+      <td style="color:var(--sub)">${esc(d.description)}</td>
+    </tr>`).join('') + '</tbody></table>';
+  bindCodeSetClicks($('#arch-dims'));
+
+  const objById = new Map(m.objects.map(o => [o.id, o]));
+  $('#arch-links-cnt').textContent = `共 ${m.links.length} 条`;
+  $('#arch-links').innerHTML = `<table><thead><tr><th>源对象</th><th>关系谓词</th><th>目标对象</th><th>基数</th><th>关联键</th><th>类型</th></tr></thead><tbody>`
+    + m.links.map(l => {
+      const s = objById.get(l.source), t = objById.get(l.target);
+      return `<tr>
+        <td><b>${esc(s ? s.name : l.source)}</b> <span class="mono" style="font-size:11px;color:var(--faint)">${esc(l.source)}</span></td>
+        <td>${esc(l.label)} <span class="mono" style="font-size:11px;color:var(--faint)">${esc(l.predicate)}</span></td>
+        <td><b>${esc(t ? t.name : l.target)}</b> <span class="mono" style="font-size:11px;color:var(--faint)">${esc(l.target)}</span></td>
+        <td class="mono" style="font-size:11.5px">${esc(l.cardinality)}</td>
+        <td class="mono" style="font-size:11.5px;color:var(--sub)">${esc(l.join_key)}</td>
+        <td style="color:var(--faint)">${l.kind === 'AGGREGATE' ? '指标汇总' : '业务关联'}</td>
+      </tr>`;
+    }).join('') + '</tbody></table>';
+}
+
+/* ═══════════ Tab 4: 服务与接入 (MCP / JSON / JSON-LD / AI Prompt) ═══════════ */
+function buildMcpConfigSnippet() {
+  const apiBase = resolveApiBaseAbs();
+  const mcpUrl = `${apiBase}/ontology/mcp`;
+  return JSON.stringify({
+    mcpServers: {
+      "metricquery-financial-ontology": {
+        transport: "streamable-http",
+        url: mcpUrl,
+        description: "示例财务金融本体 v3.0 MCP 服务（提供 6 项语义资源与 7 项查询/路径/码值/指标工具）",
+      },
+    },
+    endpoints: {
+      mcp_rpc: mcpUrl,
+      ontology_model_json: `${apiBase}/ontology/model`,
+      ontology_jsonld: `${apiBase}/ontology/jsonld`,
+      object_schema: `${apiBase}/ontology/object/{object_id}`,
+      join_path: `${apiBase}/ontology/join-path?source=CorporateCustomer&target=LoanContract`,
+      field_enums: `${apiBase}/ontology/field-enums?table=dwd_agr_crd_acpt&column=ACPTER_TYPE`,
+      metrics: `${apiBase}/ontology/metrics?kw=存款&active_only=1`,
+    },
+  }, null, 2);
+}
+
+function buildCompactOntologyJson() {
+  const m = state.model;
+  return JSON.stringify({
+    ontology: m.meta.name,
+    version: m.meta.version,
+    namespace: m.meta.namespace,
+    standardAlignment: m.meta.standard_alignment,
+    domains: m.domains.map(d => ({ id: d.id, name: d.name, en: d.en, fibo: d.fibo, objectCount: d.object_count })),
+    dimensions: m.dimensions,
+    objects: m.objects.map(o => ({
+      id: o.id, name: o.name, domain: o.domain, fiboClass: o.fibo_class,
+      primaryKey: o.primary_key, primaryTable: o.primary_table, backingTables: o.backing_tables,
+      regulatoryReports: o.regulatory_tables, propertyCount: o.col_count, metricCount: o.metric_count,
+      description: o.description,
+    })),
+    links: m.links,
+  }, null, 2);
+}
+
+function buildAiPromptContext() {
+  const m = state.model;
+  const lines = [
+    `# ${m.meta.name} (v${m.meta.version}, FIBO-Aligned Semantic Layer)`,
+    ``,
+    `## 共享基准维度 (Shared Dimensions)`,
+    ...m.dimensions.map(d => `- ${d.column} (${d.name}): 主源 ${d.source_table}${d.code_set ? `，码表 ${d.code_set}` : ''} — ${d.description}`),
+    ``,
+    `## 金融业务对象与权威物理表 (Object Types -> Backing Tables)`,
+    ...m.objects.map(o => `- [${o.domain}] ${o.id} (${o.name}): 主表 \`${o.primary_table}\` | 主键(${o.primary_key}) | ${o.col_count}属性 | ${o.description}`),
+    ``,
+    `## 标准语义关联与连接键 (Semantic Join Paths)`,
+    ...m.links.map(l => `- ${l.source} --[${l.predicate} / ${l.label}, ${l.cardinality}]--> ${l.target} ON ${l.join_key}`),
+  ];
+  return lines.join('\n');
+}
+
+async function renderServiceTab() {
+  const m = state.model; if (!m) return;
+  const sel = $('#svc-obj-sel');
+  sel.style.display = state.svcFmt === 'json' ? '' : 'none';
+  const pre = $('#svc-code');
+
+  if (state.svcFmt === 'mcp') {
+    pre.textContent = buildMcpConfigSnippet();
+  } else if (state.svcFmt === 'json') {
+    if (state.svcObjScope === 'ALL') {
+      pre.textContent = buildCompactOntologyJson();
+    } else {
+      pre.textContent = '加载对象 Schema JSON…';
+      try {
+        const det = await fetchObjectDetail(state.svcObjScope);
+        pre.textContent = JSON.stringify(det.schema_json, null, 2);
+      } catch (e) { pre.textContent = '加载失败: ' + e.message; }
+    }
+  } else if (state.svcFmt === 'jsonld') {
+    if (!state.jsonldCache) {
+      pre.textContent = '加载 W3C JSON-LD…';
+      try {
+        const txt = await fetch('../api/ontology/jsonld').then(r => r.text());
+        state.jsonldCache = txt;
+      } catch (e) { pre.textContent = '加载失败: ' + e.message; return; }
+    }
+    pre.textContent = state.jsonldCache;
+  } else {
+    pre.textContent = buildAiPromptContext();
+  }
+  if (!state.mcpBootstrapped) {
+    state.mcpBootstrapped = true;
+    callMcp('tools/list');
+  }
+}
+
+async function callMcp(method, params = {}) {
+  const out = $('#mcp-out');
+  out.textContent = `POST ../api/ontology/mcp  method=${method} …`;
+  try {
+    const resp = await fetch('../api/ontology/mcp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: Date.now() % 10000, method, params }),
+    }).then(r => r.json());
+    out.textContent = JSON.stringify(resp, null, 2);
+  } catch (e) {
+    out.textContent = '调用失败: ' + e.message;
+  }
+}
+
+function downloadText(content, filename, mime) {
+  const blob = new Blob([content], { type: mime });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+/* ═══════════ 事件绑定与启动 ═══════════ */
+function init() {
+  $('#main-tabs').onclick = e => { const b = e.target.closest('button[data-tab]'); if (b) switchTab(b.dataset.tab); };
+  $('#view-seg').onclick = e => {
+    const b = e.target.closest('button[data-m]'); if (!b) return;
+    state.viewMode = b.dataset.m;
+    document.querySelectorAll('#view-seg button').forEach(x => x.classList.toggle('on', x === b));
+    renderGraphView();
+  };
+  $('#f-dom').onchange = () => { state.activeDomain = $('#f-dom').value; renderGraphView(); };
+  $('#f-kind').onchange = () => { state.filterKind = $('#f-kind').value; renderGraphView(); };
+  let kwT = null;
+  $('#f-kw').addEventListener('input', () => { clearTimeout(kwT); kwT = setTimeout(() => { state.filterKw = $('#f-kw').value; renderGraphView(); }, 180); });
+  $('#btn-f-reset').onclick = () => {
+    state.activeDomain = 'ALL'; state.filterKind = 'ALL'; state.filterKw = '';
+    $('#f-dom').value = 'ALL'; $('#f-kind').value = 'ALL'; $('#f-kw').value = '';
+    renderGraphView();
+  };
+
+  $('#z-in').onclick = () => { const r = vp.getBoundingClientRect(); zoomAt(1.2, r.left + r.width / 2, r.top + r.height / 2); };
+  $('#z-out').onclick = () => { const r = vp.getBoundingClientRect(); zoomAt(0.82, r.left + r.width / 2, r.top + r.height / 2); };
+  $('#z-fit').onclick = fitView;
+  $('#z-reset').onclick = () => { state.semOffsets.clear(); $('#z-reset').disabled = true; renderGraphView(); };
+
+  $('#btn-copy-all-json').onclick = () => {
+    if (!state.model) return;
+    copyText(buildCompactOntologyJson(), '已复制完整金融本体 JSON');
+  };
+  $('#btn-open-mcp').onclick = () => { state.svcFmt = 'mcp'; switchTab('service'); };
+
+  $('#obj-kw').addEventListener('input', renderObjectsTab);
+  $('#obj-dom').onchange = renderObjectsTab;
+
+  $('#svc-fmt-seg').onclick = e => {
+    const b = e.target.closest('button[data-fmt]'); if (!b) return;
+    state.svcFmt = b.dataset.fmt;
+    document.querySelectorAll('#svc-fmt-seg button').forEach(x => x.classList.toggle('on', x === b));
+    renderServiceTab();
+  };
+  $('#svc-obj-sel').onchange = () => { state.svcObjScope = $('#svc-obj-sel').value; renderServiceTab(); };
+  $('#btn-svc-copy').onclick = () => {
+    const lbl = { mcp: 'MCP 服务配置', json: '本体 JSON', jsonld: 'W3C JSON-LD', prompt: 'AI 语义上下文' }[state.svcFmt];
+    copyText($('#svc-code').textContent, `已复制 ${lbl}`);
+  };
+  $('#btn-svc-dl').onclick = () => {
+    const ext = state.svcFmt === 'jsonld' ? 'jsonld' : (state.svcFmt === 'prompt' ? 'md' : 'json');
+    const nm = state.svcFmt === 'mcp' ? 'metricquery_ontology_mcp.json' : (state.svcFmt === 'json' && state.svcObjScope !== 'ALL' ? `${state.svcObjScope}.schema.json` : `metricquery_ontology.${ext}`);
+    downloadText($('#svc-code').textContent, nm, 'application/json;charset=utf-8');
+  };
+
+  $('#mcp-presets').onclick = e => {
+    const b = e.target.closest('button[data-rpc]'); if (!b) return;
+    const r = b.dataset.rpc;
+    if (r === 'init') callMcp('initialize', { protocolVersion: '2024-11-05', clientInfo: { name: 'web-playground', version: '1.0' } });
+    else if (r === 'tools') callMcp('tools/list');
+    else if (r === 'resources') callMcp('resources/list');
+    else if (r === 'schema') callMcp('tools/call', { name: 'get_object_schema', arguments: { object_id: 'LoanContract' } });
+    else if (r === 'codeset') callMcp('tools/call', { name: 'get_codeset_values', arguments: { code_set: 'DM0029' } });
+    else if (r === 'field_enums') callMcp('tools/call', { name: 'get_field_enum_analysis', arguments: { table: 'dwd_agr_crd_acpt', column: 'ACPTER_TYPE' } });
+    else if (r === 'metrics') callMcp('tools/call', { name: 'query_metric_definitions', arguments: { kw: '存款', active_only: true, limit: 10 } });
+  };
+  $('#btn-run-jp').onclick = () => callMcp('tools/call', {
+    name: 'find_join_path',
+    arguments: { source_object: $('#jp-src').value, target_object: $('#jp-tgt').value },
+  });
+  $('#btn-copy-rpc').onclick = () => copyText($('#mcp-out').textContent, '已复制 MCP 响应');
+
+  window.addEventListener('resize', () => { if (state.tab === 'graph' && state.viewMode === 'semantic') fitView(); });
+  initGlobalSearch();
+  Platform.loadAlertBadge();
+  loadModel();
+}
+init();
+</script>
+</body>
+</html>

@@ -1,0 +1,1091 @@
+{
+  "tables": [
+    {
+      "id": "dwd.dwd_sts_dep",
+      "schema": "dwd",
+      "table": "dwd_sts_dep",
+      "cn": "存款明细",
+      "layer": "dwd",
+      "type": "TABLE",
+      "domain": "演示",
+      "col_count": 8,
+      "cn_col_count": 8,
+      "queryable": true
+    },
+    {
+      "id": "dwd.dwd_sts_crd_loan_prom_note",
+      "schema": "dwd",
+      "table": "dwd_sts_crd_loan_prom_note",
+      "cn": "贷款借据",
+      "layer": "dwd",
+      "type": "TABLE",
+      "domain": "演示",
+      "col_count": 7,
+      "cn_col_count": 7,
+      "queryable": true
+    },
+    {
+      "id": "dwd.dwd_fin_subj_info",
+      "schema": "dwd",
+      "table": "dwd_fin_subj_info",
+      "cn": "科目目录",
+      "layer": "dwd",
+      "type": "TABLE",
+      "domain": "演示",
+      "col_count": 8,
+      "cn_col_count": 8,
+      "queryable": true
+    },
+    {
+      "id": "dwd.dwd_fin_subj_bal",
+      "schema": "dwd",
+      "table": "dwd_fin_subj_bal",
+      "cn": "科目余额",
+      "layer": "dwd",
+      "type": "TABLE",
+      "domain": "演示",
+      "col_count": 7,
+      "cn_col_count": 7,
+      "queryable": true
+    },
+    {
+      "id": "dwd.dwd_fin_genr_ldgr_acont_asb",
+      "schema": "dwd",
+      "table": "dwd_fin_genr_ldgr_acont_asb",
+      "cn": "分户账",
+      "layer": "dwd",
+      "type": "TABLE",
+      "domain": "演示",
+      "col_count": 8,
+      "cn_col_count": 8,
+      "queryable": true
+    },
+    {
+      "id": "dws.dws_metric_info",
+      "schema": "dws",
+      "table": "dws_metric_info",
+      "cn": "指标定义",
+      "layer": "dws",
+      "type": "TABLE",
+      "domain": "演示",
+      "col_count": 16,
+      "cn_col_count": 16,
+      "queryable": true
+    },
+    {
+      "id": "dws.dws_metric_val",
+      "schema": "dws",
+      "table": "dws_metric_val",
+      "cn": "指标结果",
+      "layer": "dws",
+      "type": "TABLE",
+      "domain": "演示",
+      "col_count": 6,
+      "cn_col_count": 6,
+      "queryable": true
+    },
+    {
+      "id": "ods.ods_mdm_htorganization",
+      "schema": "ods",
+      "table": "ods_mdm_htorganization",
+      "cn": "行政组织",
+      "layer": "ods",
+      "type": "TABLE",
+      "col_count": 7,
+      "cn_col_count": 7,
+      "queryable": true
+    },
+    {
+      "id": "ods.ods_mdm_htemployee",
+      "schema": "ods",
+      "table": "ods_mdm_htemployee",
+      "cn": "人员",
+      "layer": "ods",
+      "type": "TABLE",
+      "col_count": 5,
+      "cn_col_count": 5,
+      "queryable": true
+    },
+    {
+      "id": "ods.ods_mdm_htemployeept",
+      "schema": "ods",
+      "table": "ods_mdm_htemployeept",
+      "cn": "兼职岗位",
+      "layer": "ods",
+      "type": "TABLE",
+      "col_count": 4,
+      "cn_col_count": 4,
+      "queryable": true
+    },
+    {
+      "id": "ods.ods_mdm_htstation",
+      "schema": "ods",
+      "table": "ods_mdm_htstation",
+      "cn": "岗位",
+      "layer": "ods",
+      "type": "TABLE",
+      "col_count": 4,
+      "cn_col_count": 4,
+      "queryable": true
+    },
+    {
+      "id": "ods.ods_mdm_htaccount",
+      "schema": "ods",
+      "table": "ods_mdm_htaccount",
+      "cn": "核算组织",
+      "layer": "ods",
+      "type": "TABLE",
+      "col_count": 5,
+      "cn_col_count": 5,
+      "queryable": true
+    },
+    {
+      "id": "ods.ods_mdm_htaccountbook",
+      "schema": "ods",
+      "table": "ods_mdm_htaccountbook",
+      "cn": "账簿",
+      "layer": "ods",
+      "type": "TABLE",
+      "col_count": 4,
+      "cn_col_count": 4,
+      "queryable": true
+    },
+    {
+      "id": "ods.ods_mdm_htaccountunion",
+      "schema": "ods",
+      "table": "ods_mdm_htaccountunion",
+      "cn": "账套",
+      "layer": "ods",
+      "type": "TABLE",
+      "col_count": 4,
+      "cn_col_count": 4,
+      "queryable": true
+    },
+    {
+      "id": "ods.ods_mdm_htsystem",
+      "schema": "ods",
+      "table": "ods_mdm_htsystem",
+      "cn": "科目体系",
+      "layer": "ods",
+      "type": "TABLE",
+      "col_count": 4,
+      "cn_col_count": 4,
+      "queryable": true
+    },
+    {
+      "id": "ods.ods_mdm_htacctitle",
+      "schema": "ods",
+      "table": "ods_mdm_htacctitle",
+      "cn": "会计科目",
+      "layer": "ods",
+      "type": "TABLE",
+      "col_count": 5,
+      "cn_col_count": 5,
+      "queryable": true
+    },
+    {
+      "id": "ods.ods_mdm_htbank",
+      "schema": "ods",
+      "table": "ods_mdm_htbank",
+      "cn": "银行",
+      "layer": "ods",
+      "type": "TABLE",
+      "col_count": 4,
+      "cn_col_count": 4,
+      "queryable": true
+    },
+    {
+      "id": "ods.ods_mdm_htbanktype",
+      "schema": "ods",
+      "table": "ods_mdm_htbanktype",
+      "cn": "银行类别",
+      "layer": "ods",
+      "type": "TABLE",
+      "col_count": 4,
+      "cn_col_count": 4,
+      "queryable": true
+    },
+    {
+      "id": "ods.ods_mdm_htcurrency",
+      "schema": "ods",
+      "table": "ods_mdm_htcurrency",
+      "cn": "币种",
+      "layer": "ods",
+      "type": "TABLE",
+      "col_count": 4,
+      "cn_col_count": 4,
+      "queryable": true
+    },
+    {
+      "id": "ods.ods_mdm_htcodeitems",
+      "schema": "ods",
+      "table": "ods_mdm_htcodeitems",
+      "cn": "代码项",
+      "layer": "ods",
+      "type": "TABLE",
+      "col_count": 5,
+      "cn_col_count": 5,
+      "queryable": true
+    }
+  ],
+  "table_columns": {
+    "dwd.dwd_sts_dep": [
+      {
+        "pos": 1,
+        "name": "DPST_AGMT_ID",
+        "cn": "存款协议",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 2,
+        "name": "ORG_ID",
+        "cn": "所属机构",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 3,
+        "name": "CUST_ID",
+        "cn": "客户编码",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 4,
+        "name": "CURR_CD",
+        "cn": "币种",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 5,
+        "name": "DATA_DT",
+        "cn": "业务日期",
+        "type": "date",
+        "nullable": "YES"
+      },
+      {
+        "pos": 6,
+        "name": "DPST_BAL",
+        "cn": "存款余额",
+        "type": "decimal(20,4)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 7,
+        "name": "SUBJ_ID",
+        "cn": "科目编号",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 8,
+        "name": "ACCT_STS",
+        "cn": "账户状态",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      }
+    ],
+    "dwd.dwd_sts_crd_loan_prom_note": [
+      {
+        "pos": 1,
+        "name": "PROM_NOTE_ID",
+        "cn": "贷款借据",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 2,
+        "name": "ORG_ID",
+        "cn": "所属机构",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 3,
+        "name": "CUST_ID",
+        "cn": "客户编码",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 4,
+        "name": "CURR_CD",
+        "cn": "币种",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 5,
+        "name": "BIZ_DT",
+        "cn": "业务日期",
+        "type": "date",
+        "nullable": "YES"
+      },
+      {
+        "pos": 6,
+        "name": "LOAN_BAL",
+        "cn": "贷款余额",
+        "type": "decimal(20,4)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 7,
+        "name": "LOAN_STS",
+        "cn": "贷款状态",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      }
+    ],
+    "dwd.dwd_fin_subj_info": [
+      {
+        "pos": 1,
+        "name": "SUBJ_ID",
+        "cn": "科目编号",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 2,
+        "name": "SUBJ_NAME",
+        "cn": "科目名称",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 3,
+        "name": "SUBJ_LVL",
+        "cn": "科目级别",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 4,
+        "name": "SUBJ_TYPE",
+        "cn": "科目类别",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 5,
+        "name": "CRDT_DEBIT_ID",
+        "cn": "借贷方向",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 6,
+        "name": "SPVS_SUBJ_ID",
+        "cn": "上级科目",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 7,
+        "name": "OFF_BAL_SHT_FLAG",
+        "cn": "表外标志",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 8,
+        "name": "ETL_DATE",
+        "cn": "采集日期",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      }
+    ],
+    "dwd.dwd_fin_subj_bal": [
+      {
+        "pos": 1,
+        "name": "DATA_DT",
+        "cn": "业务日期",
+        "type": "date",
+        "nullable": "YES"
+      },
+      {
+        "pos": 2,
+        "name": "ETL_DATE",
+        "cn": "采集日期",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 3,
+        "name": "SUBJ_ID",
+        "cn": "科目编号",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 4,
+        "name": "SUBJ_TYPE",
+        "cn": "科目类别",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 5,
+        "name": "SUBJ_NAME",
+        "cn": "科目名称",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 6,
+        "name": "BAL_END",
+        "cn": "期末余额",
+        "type": "decimal(20,4)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 7,
+        "name": "DAILY_AVG",
+        "cn": "日均余额",
+        "type": "decimal(20,4)",
+        "nullable": "YES"
+      }
+    ],
+    "dwd.dwd_fin_genr_ldgr_acont_asb": [
+      {
+        "pos": 1,
+        "name": "ACONT_DT",
+        "cn": "记账日期",
+        "type": "date",
+        "nullable": "YES"
+      },
+      {
+        "pos": 2,
+        "name": "SUBJ_ID",
+        "cn": "科目编号",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 3,
+        "name": "SUBJ_NAME",
+        "cn": "科目名称",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 4,
+        "name": "END_BAL",
+        "cn": "期末余额",
+        "type": "decimal(20,4)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 5,
+        "name": "CUR_PRD_DEBIT_AMT",
+        "cn": "借方发生额",
+        "type": "decimal(20,4)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 6,
+        "name": "CUR_PRD_CRDT_AMT",
+        "cn": "贷方发生额",
+        "type": "decimal(20,4)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 7,
+        "name": "DATA_SRC",
+        "cn": "来源",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 8,
+        "name": "CURR_CD",
+        "cn": "币种",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      }
+    ],
+    "dws.dws_metric_info": [
+      {
+        "pos": 1,
+        "name": "metric_code",
+        "cn": "指标编码",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 2,
+        "name": "metric_name",
+        "cn": "指标名称",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 3,
+        "name": "lvl1_type",
+        "cn": "一级分类",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 4,
+        "name": "lvl2_type",
+        "cn": "二级分类",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 5,
+        "name": "lvl3_type",
+        "cn": "三级分类",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 6,
+        "name": "metric_unit",
+        "cn": "计量单位",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 7,
+        "name": "metric_freq",
+        "cn": "统计频率",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 8,
+        "name": "metric_type",
+        "cn": "指标类型",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 9,
+        "name": "source_table",
+        "cn": "来源表",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 10,
+        "name": "metric_desc",
+        "cn": "指标说明",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 11,
+        "name": "metric_exp",
+        "cn": "计算公式",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 12,
+        "name": "valid_dim",
+        "cn": "可用维度",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 13,
+        "name": "is_achieve",
+        "cn": "加工状态",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 14,
+        "name": "is_del",
+        "cn": "删除标志",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 15,
+        "name": "start_dt",
+        "cn": "开始日期",
+        "type": "date",
+        "nullable": "YES"
+      },
+      {
+        "pos": 16,
+        "name": "end_dt",
+        "cn": "结束日期",
+        "type": "date",
+        "nullable": "YES"
+      }
+    ],
+    "dws.dws_metric_val": [
+      {
+        "pos": 1,
+        "name": "metric_code",
+        "cn": "指标编码",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 2,
+        "name": "metric_name",
+        "cn": "指标名称",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 3,
+        "name": "data_dt",
+        "cn": "业务日期",
+        "type": "date",
+        "nullable": "YES"
+      },
+      {
+        "pos": 4,
+        "name": "dim",
+        "cn": "维度组合",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 5,
+        "name": "val",
+        "cn": "指标值",
+        "type": "decimal(20,4)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 6,
+        "name": "etl_date",
+        "cn": "采集日期",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      }
+    ],
+    "ods.ods_mdm_htorganization": [
+      {
+        "pos": 1,
+        "name": "htorganization_id",
+        "cn": "标识",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 2,
+        "name": "htorganization_code",
+        "cn": "业务编码",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 3,
+        "name": "htorganization_nameout",
+        "cn": "名称",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 4,
+        "name": "etl_date",
+        "cn": "采集日期",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 5,
+        "name": "htorganization_parentid",
+        "cn": "上级标识",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 6,
+        "name": "htorganization_type",
+        "cn": "组织类型",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 7,
+        "name": "htorganization_status",
+        "cn": "状态",
+        "type": "varchar(120)"
+      }
+    ],
+    "ods.ods_mdm_htemployee": [
+      {
+        "pos": 1,
+        "name": "htemployee_id",
+        "cn": "标识",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 2,
+        "name": "htemployee_code",
+        "cn": "业务编码",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 3,
+        "name": "htemployee_name",
+        "cn": "名称",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 4,
+        "name": "etl_date",
+        "cn": "采集日期",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 5,
+        "name": "htemployee_departmentid",
+        "cn": "所属部门",
+        "type": "varchar(120)"
+      }
+    ],
+    "ods.ods_mdm_htemployeept": [
+      {
+        "pos": 1,
+        "name": "htemployeept_id",
+        "cn": "标识",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 2,
+        "name": "htemployeept_code",
+        "cn": "业务编码",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 3,
+        "name": "htemployeept_name",
+        "cn": "名称",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 4,
+        "name": "etl_date",
+        "cn": "采集日期",
+        "type": "varchar(120)"
+      }
+    ],
+    "ods.ods_mdm_htstation": [
+      {
+        "pos": 1,
+        "name": "htstation_id",
+        "cn": "标识",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 2,
+        "name": "htstation_code",
+        "cn": "业务编码",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 3,
+        "name": "htstation_name",
+        "cn": "名称",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 4,
+        "name": "etl_date",
+        "cn": "采集日期",
+        "type": "varchar(120)"
+      }
+    ],
+    "ods.ods_mdm_htaccount": [
+      {
+        "pos": 1,
+        "name": "htaccount_id",
+        "cn": "标识",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 2,
+        "name": "htaccount_code",
+        "cn": "业务编码",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 3,
+        "name": "htaccount_name",
+        "cn": "名称",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 4,
+        "name": "etl_date",
+        "cn": "采集日期",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 5,
+        "name": "htaccount_parentid",
+        "cn": "上级标识",
+        "type": "varchar(120)"
+      }
+    ],
+    "ods.ods_mdm_htaccountbook": [
+      {
+        "pos": 1,
+        "name": "htaccountbook_id",
+        "cn": "标识",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 2,
+        "name": "htaccountbook_code",
+        "cn": "业务编码",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 3,
+        "name": "htaccountbook_name",
+        "cn": "名称",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 4,
+        "name": "etl_date",
+        "cn": "采集日期",
+        "type": "varchar(120)"
+      }
+    ],
+    "ods.ods_mdm_htaccountunion": [
+      {
+        "pos": 1,
+        "name": "htaccountunion_id",
+        "cn": "标识",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 2,
+        "name": "htaccountunion_code",
+        "cn": "业务编码",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 3,
+        "name": "htaccountunion_name",
+        "cn": "名称",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 4,
+        "name": "etl_date",
+        "cn": "采集日期",
+        "type": "varchar(120)"
+      }
+    ],
+    "ods.ods_mdm_htsystem": [
+      {
+        "pos": 1,
+        "name": "htsystem_id",
+        "cn": "标识",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 2,
+        "name": "htsystem_code",
+        "cn": "业务编码",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 3,
+        "name": "htsystem_name",
+        "cn": "名称",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 4,
+        "name": "etl_date",
+        "cn": "采集日期",
+        "type": "varchar(120)"
+      }
+    ],
+    "ods.ods_mdm_htacctitle": [
+      {
+        "pos": 1,
+        "name": "htacctitle_id",
+        "cn": "标识",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 2,
+        "name": "htacctitle_code",
+        "cn": "业务编码",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 3,
+        "name": "htacctitle_name",
+        "cn": "名称",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 4,
+        "name": "etl_date",
+        "cn": "采集日期",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 5,
+        "name": "htacctitle_parentid",
+        "cn": "上级标识",
+        "type": "varchar(120)"
+      }
+    ],
+    "ods.ods_mdm_htbank": [
+      {
+        "pos": 1,
+        "name": "htbank_id",
+        "cn": "标识",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 2,
+        "name": "htbank_code",
+        "cn": "业务编码",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 3,
+        "name": "htbank_name",
+        "cn": "名称",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 4,
+        "name": "etl_date",
+        "cn": "采集日期",
+        "type": "varchar(120)"
+      }
+    ],
+    "ods.ods_mdm_htbanktype": [
+      {
+        "pos": 1,
+        "name": "htbanktype_id",
+        "cn": "标识",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 2,
+        "name": "htbanktype_code",
+        "cn": "业务编码",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 3,
+        "name": "htbanktype_name",
+        "cn": "名称",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 4,
+        "name": "etl_date",
+        "cn": "采集日期",
+        "type": "varchar(120)"
+      }
+    ],
+    "ods.ods_mdm_htcurrency": [
+      {
+        "pos": 1,
+        "name": "htcurrency_id",
+        "cn": "标识",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 2,
+        "name": "htcurrency_code",
+        "cn": "业务编码",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 3,
+        "name": "htcurrency_name",
+        "cn": "名称",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 4,
+        "name": "etl_date",
+        "cn": "采集日期",
+        "type": "varchar(120)"
+      }
+    ],
+    "ods.ods_mdm_htcodeitems": [
+      {
+        "pos": 1,
+        "name": "htcodeitems_id",
+        "cn": "标识",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 2,
+        "name": "htcodeitems_code",
+        "cn": "业务编码",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 3,
+        "name": "htcodeitems_name",
+        "cn": "名称",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 4,
+        "name": "etl_date",
+        "cn": "采集日期",
+        "type": "varchar(120)"
+      },
+      {
+        "pos": 5,
+        "name": "htcodeitems_parentid",
+        "cn": "上级标识",
+        "type": "varchar(120)"
+      }
+    ]
+  },
+  "ontology": {
+    "systems": [
+      {
+        "layer": "DWD",
+        "entity": "存款明细",
+        "members": "dwd.dwd_sts_dep",
+        "desc": "按日记录余额",
+        "status": "示例"
+      }
+    ],
+    "identifications": [
+      {
+        "name": "机构标识",
+        "sample": "DEMO-ORG-1",
+        "location": "ORG_ID",
+        "system": "演示",
+        "semantic": "机构",
+        "status": "示例"
+      }
+    ],
+    "dimensions": [
+      {
+        "name": "CURR_CD",
+        "business_name": "币种",
+        "source_table": "dwd_sts_dep",
+        "source_column": "CURR_CD",
+        "source_schema": "dwd",
+        "dim_type": "CODE"
+      }
+    ],
+    "glossary": [
+      {
+        "term": "存款余额",
+        "definition": "指定业务日期的账户余额合计。"
+      }
+    ],
+    "relations": [
+      {
+        "source": "组织",
+        "relation": "管理",
+        "target": "存款账户"
+      }
+    ]
+  }
+}

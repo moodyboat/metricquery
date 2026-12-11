@@ -1,0 +1,1292 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>业财对账 · 数据资产管理与应用平台</title>
+<link rel="icon" href="brand.svg" type="image/svg+xml">
+<link rel="stylesheet" href="platform.css?v=2.7.1">
+<script src="echarts.min.js"></script>
+<script src="platform.js?v=2.7.1"></script>
+<style>
+/* 顶部错误提示：仅接口真正报错时出现，克制单线 */
+.scan-notice{margin:0;padding:10px 14px;color:var(--amber);border:1px solid var(--amber-bd);border-radius:var(--radius);background:var(--amber-bg);font-size:12px}
+.scan-notice[hidden]{display:none}
+.scan-notice summary{cursor:pointer;font-weight:600;line-height:1.5}
+.scan-notice ul{margin:8px 0 0 15px;padding:0 0 0 12px;color:var(--sub);overflow-wrap:anywhere}
+.scan-notice li+li{margin-top:4px}
+.queue-heading{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.queue-heading h2{font-size:16px;line-height:1.5;letter-spacing:-.025em;font-weight:650}
+.queue-heading .ws-cnt{font:11px/1.5 var(--mono);color:var(--muted)}
+.result-empty{padding:clamp(44px,8vh,96px) 20px;text-align:center}
+.result-empty b{display:block;font-size:15px;color:var(--sub);font-weight:600}
+.result-empty p{font-size:12px;margin-top:6px;color:var(--muted)}
+
+.rc-kpi .sv{display:flex;align-items:baseline;gap:6px}
+.rc-kpi .kp{font:12px var(--mono);color:var(--muted)}
+.kdot{width:6px;height:6px;border-radius:50%;flex-shrink:0}
+.kdot.ok{background:var(--ok)}
+.kdot.err{background:var(--red)}
+.kdot.warn{background:var(--amber)}
+.kdot.slate{background:var(--muted)}
+
+.rc-meta{font-size:12px;color:var(--muted);display:inline-flex;align-items:center;gap:6px;margin-right:6px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.rc-meta button.link-meta{border:none;background:none;padding:0;color:var(--muted);font:inherit;cursor:pointer;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px;transition:color .12s}
+.rc-meta button.link-meta:hover{color:var(--txt)}
+
+/* 主工作台：纯净白底 + 单层容器，杜绝框套框 */
+.rc-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 20px;border-bottom:1px solid var(--line);flex-wrap:wrap;min-height:48px}
+.rc-tabs{display:flex;align-items:center;gap:2px;max-width:100%;overflow-x:auto}
+.rc-tabs button{border:none;background:none;color:var(--muted);padding:14px 10px 12px;margin-bottom:-1px;border-bottom:2px solid transparent;font-family:inherit;font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap;transition:color .12s,border-color .12s}
+.rc-tabs button:hover{color:var(--txt)}
+.rc-tabs button.on{color:var(--txt);font-weight:600;border-bottom-color:var(--accent)}
+.rc-tabs button:focus-visible{outline:2px solid var(--sub);outline-offset:-2px;border-radius:4px}
+
+.rc-filters{display:flex;align-items:center;gap:8px;padding:9px 18px;flex-wrap:wrap;background:var(--subtle);border-bottom:1px solid var(--line)}
+.rc-sel,.rc-inp{height:30px;padding:0 10px;border:1px solid var(--line);border-radius:6px;font-family:inherit;font-size:12.5px;color:var(--txt);background:var(--card);outline:none;transition:border-color .12s,box-shadow .12s}
+.rc-sel:focus,.rc-inp:focus{border-color:var(--sub);box-shadow:0 0 0 2px var(--weak-shadow)}
+.rc-inp{width:190px}
+.rc-chk{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);font-family:inherit;font-size:12.5px;font-weight:500;color:var(--txt);cursor:pointer;user-select:none;white-space:nowrap;transition:border-color .12s,background-color .12s,color .12s}
+.rc-chk:hover{border-color:var(--faint)}
+.rc-chk.on{border-color:var(--accent);background:var(--pri-bg);color:var(--accent)}
+.rc-chk input{margin:0;width:14px;height:14px;accent-color:var(--accent);cursor:pointer}
+.rc-date-grp{display:inline-flex;align-items:center;height:30px;border:1px solid var(--line);border-radius:6px;background:var(--card);overflow:hidden;transition:border-color .12s,box-shadow .12s}
+.rc-date-grp:focus-within{border-color:var(--sub);box-shadow:0 0 0 2px var(--weak-shadow)}
+.rc-date-inp{height:28px;border:none;outline:none;padding:0 6px;font:500 12px/1 var(--mono);color:var(--txt);background:transparent;font-variant-numeric:tabular-nums}
+.rc-step{width:24px;height:28px;border:none;background:transparent;color:var(--muted);font:600 14px/1 inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;transition:background-color .12s,color .12s}
+.rc-step:hover:not(:disabled){background:var(--subtle);color:var(--txt)}
+.rc-step:disabled{opacity:.35;cursor:not-allowed}
+.rc-step:first-child{border-right:1px solid var(--line2)}
+.rc-step:last-child{border-left:1px solid var(--line2)}
+.rc-clear{display:none;border:none;background:none;color:var(--muted);font-size:12px;cursor:pointer;padding:4px 6px;border-radius:4px}
+.rc-clear.on{display:inline-flex;align-items:center}
+.rc-clear:hover{color:var(--txt);background:var(--subtle)}
+
+/* 左右双栏：左账表 + 右无嵌套详查面板 */
+.rc-body{display:flex;align-items:stretch;min-height:0}
+.rc-list{flex:1;min-width:0;max-height:max(440px,calc(100vh - 318px));min-height:330px;overflow:auto;overscroll-behavior:contain}
+.rc-list table{width:100%;border-collapse:collapse;font-size:13px}
+.rc-list th{position:sticky;top:0;z-index:2;background:var(--subtle);color:var(--muted);font-size:11.5px;font-weight:500;padding:10px 14px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:left}
+.rc-list th.num,.rc-list td.num{text-align:right;font-variant-numeric:tabular-nums}
+.rc-list td{padding:11px 14px;border-bottom:1px solid var(--line2);vertical-align:middle}
+.rc-list tbody tr{cursor:pointer;transition:background-color .1s}
+@media (hover: hover){.rc-list tbody tr:hover td{background:var(--subtle)}}
+.rc-list tbody tr.sel td{background:var(--pri-bg)}
+.rc-list tbody tr.sel td:first-child{box-shadow:inset 2px 0 0 var(--accent)}
+.rc-list th.sortable{cursor:pointer}
+.rc-list th.sortable:hover{color:var(--txt)}
+.rc-list th .arr{font-size:9px;margin-left:3px;color:var(--txt)}
+
+/* 单元格极简排版：纯文字与状态点，零彩色胶囊噪声 */
+.st-cell{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:500;white-space:nowrap;color:var(--sub)}
+.st-cell .dot{width:6px;height:6px;border-radius:50%;flex-shrink:0}
+.st-cell.p0{color:var(--txt);font-weight:600}
+.st-cell.p0 .dot{background:var(--red)}
+.st-cell.p1 .dot{background:var(--amber)}
+.st-cell.ok{color:var(--muted)}
+.st-cell.ok .dot{background:var(--ok)}
+.st-cell.none .dot{background:var(--faint)}
+
+.item-nm{font-weight:500;color:var(--txt);line-height:1.35;max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item-meta{display:flex;align-items:baseline;gap:5px;font-size:11.5px;color:var(--faint);margin-top:2px;font-family:var(--mono);max-width:300px;white-space:nowrap}
+.item-meta .pair-m{flex-shrink:0}
+.item-meta .pair-vs{flex-shrink:0;font-family:inherit;font-size:11px;color:var(--faint)}
+.item-meta .pair-f{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.num-val{font-family:var(--mono);font-size:12.5px;color:var(--txt);white-space:nowrap}
+.diff-err{color:var(--red);font-weight:600}
+.diff-warn{color:var(--amber);font-weight:500}
+.diff-ok{color:var(--ok)}
+
+/* 右侧详查面板：纯白平面、留白分组、无嵌套边框卡、无眉标 */
+.rc-side{width:clamp(340px,29vw,468px);min-width:0;flex-shrink:0;border-left:1px solid var(--line);background:var(--card);padding:20px 22px;display:flex;flex-direction:column;gap:15px;max-height:max(440px,calc(100vh - 318px));overflow-y:auto;overscroll-behavior:contain}
+.sd-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.sd-title{font-size:17px;font-weight:600;color:var(--txt);letter-spacing:-.025em;line-height:1.4}
+.sd-sub{font-size:12px;color:var(--muted);margin-top:4px;font-family:var(--mono);display:flex;flex-wrap:wrap;gap:2px 6px}
+.sd-sub span{overflow-wrap:anywhere}
+.sd-head-right{display:flex;align-items:center;gap:8px;flex-shrink:0}
+
+.sd-nums{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px;padding:14px 0;border-top:1px solid var(--line2);border-bottom:1px solid var(--line2)}
+.sd-num .k{font-size:11.5px;color:var(--muted)}
+.sd-num .v{font-size:14.5px;font-weight:600;color:var(--txt);font-family:var(--mono);font-variant-numeric:tabular-nums;margin-top:3px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sd-num .v.diff-err{color:var(--red)}
+.sd-num .v.diff-warn{color:var(--amber)}
+.sd-num .v.diff-ok{color:var(--ok)}
+.sd-num .s{font-size:11.5px;color:var(--faint);margin-top:2px;font-variant-numeric:tabular-nums}
+
+.sd-summary{font-size:12.5px;color:var(--sub);line-height:1.6}
+.sd-summary strong{color:var(--txt);font-weight:600}
+
+/* 面板内渐进披露下划线页签（趋势 / 科目明细 / 口径规则） */
+.sd-tabs{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);gap:8px}
+.sd-tab-btns{display:flex;gap:16px}
+.sd-tab-btns button{border:none;background:none;padding:0 0 9px;margin-bottom:-1px;border-bottom:2px solid transparent;font:500 12.5px/1.2 inherit;color:var(--muted);cursor:pointer;transition:color .12s,border-color .12s}
+.sd-tab-btns button:hover{color:var(--txt)}
+.sd-tab-btns button.on{color:var(--txt);font-weight:600;border-bottom-color:var(--accent)}
+.sd-cm{display:inline-flex;gap:2px;background:var(--subtle);padding:2px;border-radius:6px;margin-bottom:6px}
+.sd-cm button{border:none;background:none;padding:3px 8px;border-radius:4px;font:500 11.5px/1.2 inherit;color:var(--muted);cursor:pointer}
+.sd-cm button.on{background:var(--card);color:var(--txt);box-shadow:0 1px 2px var(--weak-shadow)}
+
+#reconchart{width:100%;height:230px}
+.chart-hint{font-size:11px;color:var(--faint);margin-top:4px;display:flex;justify-content:space-between}
+
+.subj-tbl{width:100%;border-collapse:collapse;font-size:12px}
+.subj-tbl th{color:var(--muted);font-weight:500;font-size:11px;padding:7px 6px;border-bottom:1px solid var(--line);text-align:left;background:transparent;position:static}
+.subj-tbl th.num,.subj-tbl td.num{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+.subj-tbl td{padding:8px 6px;border-bottom:1px solid var(--line2);vertical-align:top}
+.subj-id{font-family:var(--mono);color:var(--sub);white-space:nowrap}
+.subj-nm{color:var(--txt);line-height:1.4}
+.subj-role{font-size:10.5px;color:var(--muted);margin-right:4px}
+
+.cal-list{display:flex;flex-direction:column;gap:10px;font-size:12.5px}
+.cal-row{display:grid;grid-template-columns:88px minmax(0,1fr);gap:10px;align-items:baseline}
+.cal-row .ck{font-size:12px;color:var(--muted)}
+.cal-row .cv{color:var(--txt);line-height:1.55;word-break:break-word}
+.cal-row .cv.mono{font-family:var(--mono);font-size:12px}
+
+/* 弹窗内规则管理与科目检索 */
+.rm-list{display:flex;flex-direction:column;border-top:1px solid var(--line2);max-height:52vh;overflow:auto;overscroll-behavior:contain}
+.rm-item{display:flex;align-items:center;gap:12px;padding:10px 4px;border-bottom:1px solid var(--line2);font-size:12.5px}
+.rm-item.disabled{opacity:.52}
+.rm-info{flex:1;min-width:0}
+.rm-info b{color:var(--txt);font-weight:600}
+.rm-meta{font-size:11.5px;color:var(--muted);font-family:var(--mono);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.subj-picker{border:1px solid var(--line);border-radius:8px;background:var(--subtle);padding:10px;display:flex;flex-direction:column;gap:8px}
+.subj-pick-res{max-height:150px;overflow:auto;display:flex;flex-direction:column;gap:4px}
+.subj-pick-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 8px;border-radius:5px;background:var(--card);border:1px solid var(--line2);font-size:12px;cursor:pointer}
+.subj-pick-row:hover{border-color:var(--faint)}
+
+.rc-side[hidden]{display:none}
+.rc-side .sd-nums{background:var(--subtle);padding:12px;gap:12px;border:1px solid var(--line);border-radius:4px}
+.rc-side .sd-tabs button,.rc-step,.sd-cm button{font-family:inherit}
+@media (max-width:1080px){
+  .rc-body{flex-direction:column}
+  .rc-list{max-height:520px}
+  .rc-side{width:100%;border-left:none;border-top:1px solid var(--line);max-height:none}
+}
+@media(max-width:680px){
+  .rc-bar{display:block;padding:0 12px;min-width:0}
+  .rc-bar .queue-heading{padding-top:12px}
+  .rc-tabs button{padding:9px 7px}
+  .rc-filters{padding:8px 12px}
+  .rc-inp{flex:1 1 150px;min-width:0}
+  .rc-meta{white-space:normal;flex-wrap:wrap}
+  .rc-list{max-height:350px;min-height:0}
+  .rc-side{padding:14px}
+  .rm-item{flex-wrap:wrap}
+  .rm-info{min-width:min(180px,100%)}
+}
+
+.row-select{display:block;text-align:left;padding:0;background:transparent;border:0;color:var(--txt);font:inherit;font-weight:600;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row-select:is(:hover,:focus-visible){color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+.sort-key{padding:0;background:transparent;border:0;color:inherit;font:inherit;cursor:pointer}
+.back-to-list{display:none}
+@media(max-width:1080px){
+  .back-to-list{display:inline-flex;align-self:flex-start;align-items:center;color:var(--accent);font-size:12px;font-weight:600;cursor:pointer;border:0;background:transparent;padding:4px 0}
+  #detailcard{scroll-margin-top:12px}
+}
+</style>
+</head>
+<body>
+<aside class="app-rail" id="app-rail" aria-label="平台导航">
+  <nav aria-label="主导航">
+    <div class="nav-group" role="group" aria-label="数据分析">
+      <a class="navtab" href="index.html"><span class="nav-label">指标查询</span></a>
+      <a class="navtab" href="metrics.html"><span class="nav-label">指标信息</span></a>
+      <a class="navtab" href="explore.html"><span class="nav-label">明细分析</span></a>
+    </div>
+    <div class="nav-group" role="group" aria-label="资产治理">
+      <a class="navtab" href="catalog.html"><span class="nav-label">资产目录</span></a>
+      <a class="navtab" href="mdm.html"><span class="nav-label">主数据</span></a>
+      <a class="navtab" href="standards.html"><span class="nav-label">数据标准</span></a>
+      <a class="navtab" href="ontology.html"><span class="nav-label">本体图谱</span></a>
+      <a class="navtab" href="lineage.html"><span class="nav-label">元数据与血缘</span></a>
+    </div>
+    <div class="nav-group" role="group" aria-label="质量管控">
+      <a class="navtab" href="alerts.html"><span class="nav-label">质量预警</span><span class="navbadge" id="alert-badge" style="display:none"></span></a>
+      <a class="navtab" href="reconcile.html" aria-current="page"><span class="nav-label">业财对账</span></a>
+    </div>
+  </nav>
+</aside>
+<div class="rail-scrim" hidden></div>
+<header class="work-heading">
+  <div class="work-title"><div class="work-group">质量管控</div><h1>业财对账</h1></div>
+  <div class="heading-actions">
+      <span class="rc-meta" id="scanmeta"></span>
+      <button type="button" class="btn ghost sm" id="btn-rules">规则管理</button>
+      <button type="button" class="btn ghost sm" id="btn-export">导出 CSV</button>
+      <button type="button" class="btn sm" id="btn-rescan">立即对账</button>
+  </div>
+</header>
+
+<div class="page">
+  <section class="stat-strip" aria-label="对账概览">
+    <div class="stat-items" id="kpis">
+      <button type="button" class="stat-item click rc-kpi active" data-kpi="all">
+        <span class="sl">全部规则</span>
+        <span class="sv" id="kv-total">—</span>
+      </button>
+      <button type="button" class="stat-item click rc-kpi" data-kpi="matched">
+        <span class="sl"><span class="kdot ok"></span>一致</span>
+        <span class="sv"><span id="kv-matched">—</span><span class="kp" id="ks-rate"></span></span>
+      </button>
+      <button type="button" class="stat-item click rc-kpi" data-kpi="p0">
+        <span class="sl"><span class="kdot err"></span>高危 P0</span>
+        <span class="sv" id="kv-p0">—</span>
+      </button>
+      <button type="button" class="stat-item click rc-kpi" data-kpi="p1">
+        <span class="sl"><span class="kdot warn"></span>警告 P1</span>
+        <span class="sv" id="kv-p1">—</span>
+      </button>
+      <button type="button" class="stat-item click rc-kpi" data-kpi="shift">
+        <span class="sl"><span class="kdot slate"></span>错期 / 缺失</span>
+        <span class="sv" id="kv-shift">—</span>
+      </button>
+    </div>
+
+
+  </section>
+
+  <details id="errbanner" class="scan-notice" hidden></details>
+
+  <section class="ws-shell">
+    <div class="rc-bar">
+      <div class="queue-heading"><h2>对账清单</h2><span id="list-cnt" class="ws-cnt" aria-live="polite"></span></div>
+      <div class="rc-tabs" id="dom-seg" role="tablist" aria-label="业务域筛选">
+        <button type="button" data-dom="all" class="on" role="tab" aria-selected="true">全部</button>
+        <button type="button" data-dom="存款业务" role="tab" aria-selected="false">存款</button>
+        <button type="button" data-dom="贷款业务" role="tab" aria-selected="false">贷款</button>
+        <button type="button" data-dom="表外业务" role="tab" aria-selected="false">表外</button>
+        <button type="button" data-dom="贴现业务" role="tab" aria-selected="false">贴现</button>
+        <button type="button" data-dom="中间业务" role="tab" aria-selected="false">中间业务</button>
+        <button type="button" data-dom="风控合规" role="tab" aria-selected="false">风控</button>
+      </div>
+
+    </div>
+    <div class="rc-filters">
+        <div class="rc-date-grp" title="支持选择 2025-01-01 至最新对账日">
+          <button type="button" class="rc-step" id="btn-prev-dt" aria-label="前一日">‹</button>
+          <input type="date" id="f-date" class="rc-date-inp" min="2025-01-01" aria-label="对账日期">
+          <button type="button" class="rc-step" id="btn-next-dt" aria-label="后一日">›</button>
+        </div>
+        <label class="rc-chk on" id="lbl-rmb-only" title="默认勾选：仅核对人民币(CNY)口径，剔除 USD/EUR/HKD 等外币原币尾差；取消勾选可切回全币种">
+          <input type="checkbox" id="f-rmb-only" checked>
+          <span>只核对人民币</span>
+        </label>
+        <select id="f-days" class="rc-sel" aria-label="趋势窗口">
+          <option value="30">近 30 天</option>
+          <option value="60" selected>近 60 天</option>
+          <option value="90">近 90 天</option>
+          <option value="365">近 1 年</option>
+          <option value="730">近 2 年 (2025年起)</option>
+        </select>
+        <input id="f-kw" class="rc-inp" placeholder="搜索对账项、指标或科目" aria-label="搜索对账项" autocomplete="off">
+        <button type="button" class="rc-clear" id="btn-reset">清空筛选</button>
+    </div>
+
+    <div class="rc-body">
+      <div class="rc-list" id="tblwrap">
+        <div class="loading-box"><div class="spinner"></div>正在加载业财对账数据…</div>
+      </div>
+      <aside class="rc-side" id="detailcard" aria-label="对账项详情">
+        <div class="empty">选择左侧对账项查看趋势与科目明细</div>
+      </aside>
+    </div>
+  </section>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const { esc, toast, apiGet, apiPost, apiDelete, fmtInt, copyText, openModal } = Platform;
+
+const state = {
+  data: null,
+  days: 60,
+  date: '',
+  rmbOnly: true,
+  domain: 'all',
+  status: 'all',
+  kw: '',
+  selectedId: null,
+  sideTab: 'trend',   // trend | subjects | caliber
+  chartMode: 'dual',  // dual | diff
+  chart: null,
+  sort: null,
+  loading: false,
+};
+
+function fmtVal(v, unit = '元', compact = false) {
+  if (v === null || v === undefined || v === '') return '—';
+  const n = Number(v);
+  if (!isFinite(n)) return String(v);
+  if (unit === '%') return n.toFixed(4) + '%';
+  if (compact) {
+    const a = Math.abs(n);
+    if (a >= 1e12) return (n / 1e12).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '万亿';
+    if (a >= 1e8) return (n / 1e8).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '亿';
+    if (a >= 1e4) return (n / 1e4).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '万';
+  }
+  return n.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function fmtDiff(v, unit = '元', compact = false) {
+  if (v === null || v === undefined || v === '') return '—';
+  const n = Number(v);
+  if (!isFinite(n)) return String(v);
+  const sign = n > 0.000001 ? '+' : '';
+  return sign + fmtVal(n, unit, compact);
+}
+
+function fmtPct(p) {
+  if (p === null || p === undefined || !isFinite(Number(p))) return '—';
+  const v = Number(p) * 100;
+  const sign = v > 0.00005 ? '+' : '';
+  return `${sign}${v.toFixed(3)}%`;
+}
+
+function fmtAxisTrim(x) {
+  let s = Math.abs(x) >= 100 ? x.toFixed(0) : Math.abs(x) >= 10 ? x.toFixed(1) : x.toFixed(2);
+  return s.includes('.') ? s.replace(/0+$/, '').replace(/\.$/, '') : s;
+}
+
+function fmtAxis(v, unit = '元') {
+  if (v === null || v === undefined || !isFinite(v)) return '—';
+  if (unit === '%') return fmtAxisTrim(v) + '%';
+  const a = Math.abs(v);
+  if (a >= 1e12) return fmtAxisTrim(v / 1e12) + '万亿';
+  if (a >= 1e8) return fmtAxisTrim(v / 1e8) + '亿';
+  if (a >= 1e4) return fmtAxisTrim(v / 1e4) + '万';
+  return fmtAxisTrim(v);
+}
+
+function pendingData(item) {
+  return item.status === 'no_data' && Boolean(state.data?.errors?.length);
+}
+
+function conciseReason(item) {
+  if (pendingData(item)) return { text: '待核实', cls: '' };
+  const k = (item.diagnostic && item.diagnostic.kind) || '';
+  if (item.status === 'no_data') return { text: '双边无数据', cls: '' };
+  if (k === 'fin_lag_1d') return { text: '总账错期 +1天', cls: 'err' };
+  if (k === 'metric_lag_1d') return { text: '指标滞后 1天', cls: 'err' };
+  if (k === 'missing_metric') return { text: '指标缺失', cls: 'err' };
+  if (k === 'missing_fin') return { text: '科目缺失', cls: 'err' };
+  if (k === 'fixed_residual') return { text: '固定尾差', cls: '' };
+  if (k === 'fx_minor') return { text: '外币微差', cls: '' };
+  if (k === 'matched_vat') return { text: '不含税一致', cls: 'ok' };
+  if (k === 'matched') return { text: '一致', cls: 'ok' };
+  if (item.severity === 'P0') return { text: '显著偏离', cls: 'err' };
+  if (item.severity === 'P1') return { text: '轻度偏离', cls: '' };
+  return { text: '—', cls: 'ok' };
+}
+
+function statusHtml(item) {
+  if (pendingData(item)) return '<span class="st-cell none"><span class="dot"></span>待核实</span>';
+  if (item.status === 'missing_metric' || item.status === 'missing_fin') {
+    return '<span class="st-cell p0"><span class="dot"></span>缺失</span>';
+  }
+  if (item.severity === 'P0') return '<span class="st-cell p0"><span class="dot"></span>P0</span>';
+  if (item.severity === 'P1') return '<span class="st-cell p1"><span class="dot"></span>P1</span>';
+  if (item.status === 'no_data') return '<span class="st-cell none"><span class="dot"></span>无数据</span>';
+  return '<span class="st-cell ok"><span class="dot"></span>一致</span>';
+}
+
+function sevRank(item) {
+  return item.severity === 'P0' ? 0 : (item.severity === 'P1' ? 1 : 2);
+}
+
+function filteredItems() {
+  const all = (state.data && state.data.items) || [];
+  const kw = state.kw.trim().toLowerCase();
+  let list = all.filter(x => {
+    if (state.domain !== 'all' && x.domain !== state.domain) return false;
+    if (state.status === 'p0' && x.severity !== 'P0') return false;
+    if (state.status === 'p1' && x.severity !== 'P1') return false;
+    if (state.status === 'matched' && x.status !== 'matched') return false;
+    if (state.status === 'shift' && !['fin_lag_1d', 'metric_lag_1d', 'missing_metric', 'missing_fin'].includes(x.diagnostic.kind)) return false;
+    if (kw) {
+      const hay = `${x.id} ${x.name} ${x.domain} ${x.metric_code} ${x.metric_name} ${x.fin_expr_label} ${x.diagnostic.label}`.toLowerCase();
+      if (!hay.includes(kw)) return false;
+    }
+    return true;
+  });
+  if (state.sort) {
+    const { col, dir } = state.sort;
+    list = [...list].sort((a, b) => {
+      if (col === 'severity') return (sevRank(a) - sevRank(b)) * dir;
+      if (col === 'diff' || col === 'diff_pct') {
+        return (Math.abs(Number(a[col] || 0)) - Math.abs(Number(b[col] || 0))) * dir;
+      }
+      if (col === 'metric_adj' || col === 'fin_val' || col === 'mismatch_days') {
+        return ((Number(a[col] || 0)) - (Number(b[col] || 0))) * dir;
+      }
+      return String(a[col] || '').localeCompare(String(b[col] || ''), 'zh') * dir;
+    });
+  }
+  return list;
+}
+
+function syncControls() {
+  document.querySelectorAll('#kpis .rc-kpi').forEach(el => {
+    const k = el.dataset.kpi;
+    const on = k === 'all' ? state.status === 'all' : state.status === k;
+    el.classList.toggle('active', on);
+    el.setAttribute('aria-pressed', String(on));
+  });
+  document.querySelectorAll('#dom-seg button').forEach(b => {
+    const on = b.dataset.dom === state.domain;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  const rmbEl = $('#f-rmb-only');
+  if (rmbEl) { rmbEl.checked = !!state.rmbOnly; }
+  const rmbLbl = $('#lbl-rmb-only');
+  if (rmbLbl) { rmbLbl.classList.toggle('on', !!state.rmbOnly); }
+  const hasFilter = state.domain !== 'all' || state.status !== 'all' || state.kw.trim() !== '';
+  $('#btn-reset').classList.toggle('on', hasFilter);
+}
+
+function showScanNotice(messages, label) {
+  const notice = $('#errbanner');
+  const errors = [...new Set((messages || []).filter(Boolean))];
+  notice.hidden = !errors.length;
+  notice.open = false;
+  if (errors.length) {
+    notice.innerHTML = `<summary>${esc(label)} · 查看原因</summary><ul>${errors.map(message => `<li>${esc(message)}</li>`).join('')}</ul>`;
+  }
+}
+
+function renderSummary() {
+  if (!state.data) return;
+  const s = state.data.summary || {};
+  const pending = state.data.errors?.length && state.data.items.every(item => item.status === 'no_data');
+  $('#kv-total').textContent = fmtInt(s.total_rules ?? 0);
+  $('#kv-matched').textContent = pending ? '—' : fmtInt(s.matched ?? 0);
+  $('#ks-rate').textContent = state.data.items.some(item => item.status !== 'no_data') ? `${s.pass_rate ?? 0}%` : '';
+  $('#kv-p0').textContent = pending ? '—' : fmtInt(s.p0 ?? 0);
+  $('#kv-p1').textContent = pending ? '—' : fmtInt(s.p1 ?? 0);
+  $('#kv-shift').textContent = pending ? '—' : fmtInt((s.shift_suspected_cnt || 0) + (s.missing_cnt || 0));
+
+  const dateInp = $('#f-date');
+  const curTarget = state.data.target_date || '';
+  const histStart = state.data.history_start || '2025-01-01';
+  const maxDt = state.data.ref_date || state.data.max_date || curTarget;
+  if (dateInp) {
+    dateInp.min = histStart;
+    if (maxDt) dateInp.max = maxDt;
+    if (curTarget) dateInp.value = curTarget;
+  }
+  const prevBtn = $('#btn-prev-dt');
+  const nextBtn = $('#btn-next-dt');
+  if (prevBtn) prevBtn.disabled = !curTarget || curTarget <= histStart;
+  if (nextBtn) nextBtn.disabled = !curTarget || (maxDt && curTarget >= maxDt);
+  const daysSel = $('#f-days');
+  if (daysSel && state.data.window_preset) {
+    state.days = Number(state.data.window_preset) || state.days;
+    daysSel.value = String(state.days);
+  }
+
+  const sched = state.data.schedule_label || '';
+  const hasSched = state.data.schedule && state.data.schedule !== 'off';
+  const metaEl = $('#scanmeta');
+  metaEl.innerHTML = `<span class="sync-dot ${hasSched ? '' : 'off'}"></span><span>${esc(curTarget || '—')}${sched ? ' · ' + esc(sched) : ''}</span><span>·</span><button type="button" class="link-meta" id="btn-scope">范围与流水</button>`;
+  metaEl.title = `最近计算：${state.data.generated_at || '—'}${state.data.next_run_at ? ' · 下次定时：' + state.data.next_run_at : ''}`;
+  const sb = $('#btn-scope');
+  if (sb) sb.onclick = openScopeAndRunsModal;
+
+  showScanNotice(state.data.errors, pending ? '对账结果待核实' : '部分对账数据采集失败');
+}
+
+function renderTable() {
+  syncControls();
+  if (!state.data) return;
+  const list = filteredItems();
+  const total = (state.data && state.data.items ? state.data.items.length : 0);
+
+  $('#list-cnt').textContent = list.length === total ? `${total} 项` : `${list.length} / ${total} 项`;
+  if (!list.length) {
+    $('#tblwrap').innerHTML = `<div class="empty">${total ? '当前筛选条件下无对账项，可清空筛选查看全部。' : '暂无启用的对账规则'}</div>`;
+    renderDetail(null);
+    return;
+  }
+
+  if (!list.some(x => x.id === state.selectedId)) {
+    state.selectedId = list[0].id;
+  }
+
+  const thSort = (col, label, cls = '') => {
+    const arr = state.sort && state.sort.col === col ? `<span class="arr">${state.sort.dir > 0 ? '▲' : '▼'}</span>` : '';
+    const direction = state.sort?.col === col ? (state.sort.dir > 0 ? 'ascending' : 'descending') : 'none';
+    return `<th class="${cls} sortable" data-col="${col}" aria-sort="${direction}"><button type="button" class="sort-key">${label}${arr}</button></th>`;
+  };
+
+  const html = `<table><thead><tr>`
+    + thSort('severity', '状态')
+    + thSort('name', '对账项')
+    + thSort('metric_adj', '指标值', 'num')
+    + thSort('fin_val', '财务科目值', 'num')
+    + thSort('diff', '差额', 'num')
+    + thSort('diff_pct', '差异率', 'num')
+    + `</tr></thead><tbody>`
+    + list.map(x => {
+      const sel = x.id === state.selectedId ? 'sel' : '';
+      const diffCls = x.diff == null ? 'void' : x.severity === 'P0' ? 'diff-err' : (x.severity === 'P1' ? 'diff-warn' : 'diff-ok');
+      const pairTip = `${x.metric_name || x.metric_code} (${x.metric_code}) vs 财务科目 ${x.fin_expr_label}`;
+      return `<tr class="${sel}" data-id="${esc(x.id)}">`
+        + `<td>${statusHtml(x)}</td>`
+        + `<td>
+            <button type="button" class="row-select item-nm" title="${esc(x.name)}">${esc(x.name)}</button>
+            <div class="item-meta" title="${esc(pairTip)}"><span class="pair-m">${esc(x.metric_code)}</span><span class="pair-vs">vs</span><span class="pair-f">${esc(x.fin_expr_label)}</span></div>
+          </td>`
+        + `<td class="num" title="${x.metric_adj == null ? '当日无记录' : esc(fmtVal(x.metric_adj, x.unit, false))}">
+            <div class="num-val">${x.metric_adj == null ? '<span class="void">缺失</span>' : esc(fmtVal(x.metric_adj, x.unit, true))}</div>
+          </td>`
+        + `<td class="num" title="${x.fin_val == null ? '当日无科目记录' : esc(fmtVal(x.fin_val, x.unit, false))}">
+            <div class="num-val">${x.fin_val == null ? '<span class="void">缺失</span>' : esc(fmtVal(x.fin_val, x.unit, true))}</div>
+          </td>`
+        + `<td class="num ${diffCls}" title="${esc(fmtDiff(x.diff, x.unit, false))}">${esc(fmtDiff(x.diff, x.unit, true))}</td>`
+        + `<td class="num ${diffCls}">${esc(fmtPct(x.diff_pct))}</td>`
+        + `</tr>`;
+    }).join('')
+    + `</tbody></table>`;
+
+  $('#tblwrap').innerHTML = html;
+
+  document.querySelectorAll('#tblwrap th.sortable').forEach(th => {
+    th.onclick = () => {
+      const col = th.dataset.col;
+      state.sort = (state.sort && state.sort.col === col)
+        ? { col, dir: -state.sort.dir }
+        : { col, dir: (col === 'diff' || col === 'diff_pct') ? -1 : 1 };
+      renderTable();
+    };
+  });
+
+  document.querySelectorAll('#tblwrap tbody tr').forEach(tr => {
+    tr.onclick = () => {
+      state.selectedId = tr.dataset.id;
+      document.querySelectorAll('#tblwrap tbody tr.sel').forEach(el => el.classList.remove('sel'));
+      tr.classList.add('sel');
+      const found = list.find(x => x.id === state.selectedId) || null;
+      renderDetail(found);
+      if (found && window.matchMedia('(max-width:1080px)').matches) {
+        const panel = $('#detailcard');
+        panel.querySelector('.back-to-list')?.focus({ preventScroll: true });
+        panel.scrollIntoView({ block: 'start' });
+      }
+    };
+  });
+
+  const active = list.find(x => x.id === state.selectedId) || list[0];
+  renderDetail(active);
+}
+
+function renderDetail(item) {
+  const box = $('#detailcard');
+  box.hidden = !item;
+  if (!item) {
+    if (state.chart) { state.chart.dispose(); state.chart = null; }
+    box.innerHTML = '<div class="empty">选择左侧对账项查看趋势与科目明细</div>';
+    return;
+  }
+
+  const diffCls = item.diff == null ? 'void' : item.severity === 'P0' ? 'diff-err' : (item.severity === 'P1' ? 'diff-warn' : 'diff-ok');
+  const hasDiv = Math.abs((item.metric_divisor || 1) - 1) > 1e-6;
+  const subjects = item.subjects || [];
+  const startDt = (item.series && item.series.length) ? item.series[0][0] : '';
+  const endDt = item.target_date || '';
+
+  let tabBodyHtml = '';
+  if (state.sideTab === 'trend') {
+    const spanTxt = startDt && endDt ? `${esc(startDt)} ~ ${esc(item.series[item.series.length - 1][0])} · ` : '';
+    tabBodyHtml = `
+      <div>
+        <div id="reconchart"></div>
+        <div class="chart-hint">
+          <span>${spanTxt}共 ${item.total_days} 天（异常 ${item.mismatch_days} 天）${item.latest_matched_dt ? ' · 最近一致 ' + esc(item.latest_matched_dt) : ''}</span>
+          <span>点击日期可切换对账日</span>
+        </div>
+      </div>`;
+  } else if (state.sideTab === 'subjects') {
+    const rows = subjects.length
+      ? subjects.map(s => {
+          const role = item.fin_field === 'RATIO_BAL_END'
+            ? `<span class="subj-role">${s.role === 'numerator' ? '[分子]' : '[分母]'}</span>`
+            : '';
+          return `<tr>
+            <td class="subj-id">${esc(s.subj_id)}</td>
+            <td class="subj-nm">${role}${esc(s.subj_name)}</td>
+            <td class="num">${esc(fmtVal(s.val, '元', false))}</td>
+            <td class="num" style="color:var(--faint)">${s.share_pct.toFixed(1)}%</td>
+          </tr>`;
+        }).join('')
+      : '<tr><td colspan="4" class="empty" style="padding:24px">当日无匹配财务科目记录</td></tr>';
+    tabBodyHtml = `
+      <div style="overflow:auto">
+        <table class="subj-tbl">
+          <thead><tr><th>科目号</th><th>总账科目名称</th><th class="num">金额</th><th class="num">占比</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>`;
+  } else {
+    tabBodyHtml = `
+      <div class="cal-list">
+        <div class="cal-row"><div class="ck">业务口径</div><div class="cv">${esc(item.caliber_note || '—')}</div></div>
+        <div class="cal-row"><div class="ck">指标来源</div><div class="cv mono">${esc(item.metric_code)}（${esc(item.metric_name)} · ${esc(item.metric_mode_label)}${hasDiv ? ' ÷ ' + item.metric_divisor : ''}）</div></div>
+        ${item.metric_dim_desc ? `<div class="cal-row"><div class="ck">维度切片</div><div class="cv mono">${esc(item.metric_dim_desc)}</div></div>` : ''}
+        <div class="cal-row"><div class="ck">财务科目</div><div class="cv mono">${esc(item.fin_expr_label)} · ${esc(item.fin_field_label || item.fin_field)}</div></div>
+        <div class="cal-row"><div class="ck">财务来源表</div><div class="cv mono">dwd.${esc(item.fin_source || 'dwd_fin_subj_bal')}${item.fin_source === 'dwd_fin_genr_ldgr_acont_asb' ? " (DATA_SRC='核心')" : ''}</div></div>
+        <div class="cal-row"><div class="ck">预警阈值</div><div class="cv mono">容差 ≤ ${esc(fmtVal(item.abs_tol, item.unit))} · P1 ≥ ${(item.p1_pct * 100).toFixed(2)}% · P0 ≥ ${(item.p0_pct * 100).toFixed(2)}% 或 ${esc(fmtVal(item.p0_abs, item.unit, true))}</div></div>
+        <div class="cal-row"><div class="ck">规则编号</div><div class="cv mono">${esc(item.id)}</div></div>
+      </div>`;
+  }
+
+  const finTbl = item.fin_source || 'dwd_fin_subj_bal';
+  const jumpMetricHref = `index.html#metric_code=${encodeURIComponent(item.metric_code)}&start_dt=${encodeURIComponent(startDt)}&end_dt=${encodeURIComponent(endDt)}`;
+  const jumpExploreHref = `explore.html#schema=dwd&table=${encodeURIComponent(finTbl)}`;
+  const jumpLineageHref = `lineage.html#node=${encodeURIComponent('metric.' + item.metric_code)}`;
+
+  box.innerHTML = `
+    <button type="button" class="back-to-list">‹ 返回对账清单</button>
+    <div class="sd-head">
+      <div style="min-width:0">
+        <div class="sd-title">${esc(item.name)}</div>
+        <div class="sd-sub"><span>${esc(item.metric_code)}</span><span style="font-family:inherit;color:var(--faint)">vs</span><span>${esc(item.fin_expr_label)}</span></div>
+      </div>
+      <div class="sd-head-right">
+        ${statusHtml(item)}
+        <button type="button" class="btn ghost sm" id="btn-edit-one">编辑</button>
+      </div>
+    </div>
+
+    <div class="sd-nums">
+      <div class="sd-num">
+        <div class="k">指标口径值</div>
+        <div class="v" title="${item.metric_adj == null ? '缺失' : esc(fmtVal(item.metric_adj, item.unit, false))}">${item.metric_adj == null ? (item.status === 'no_data' ? `<span class="void">${pendingData(item) ? '待核实' : '无数据'}</span>` : '<span class="diff-err">缺失</span>') : esc(fmtVal(item.metric_adj, item.unit, false))}</div>
+        <div class="s">${hasDiv ? '原值 ' + esc(fmtVal(item.metric_raw, item.unit, true)) + ' ÷ ' + item.metric_divisor : esc(item.metric_mode_label + ' · ' + item.unit)}</div>
+      </div>
+      <div class="sd-num">
+        <div class="k">财务科目值</div>
+        <div class="v" title="${item.fin_val == null ? '缺失' : esc(fmtVal(item.fin_val, item.unit, false))}">${item.fin_val == null ? (item.status === 'no_data' ? `<span class="void">${pendingData(item) ? '待核实' : '无数据'}</span>` : '<span class="diff-err">缺失</span>') : esc(fmtVal(item.fin_val, item.unit, false))}</div>
+        <div class="s">命中 ${subjects.length} 个末级科目</div>
+      </div>
+      <div class="sd-num">
+        <div class="k">当日差额</div>
+        <div class="v ${diffCls}" title="${esc(fmtDiff(item.diff, item.unit, false))}">${esc(fmtDiff(item.diff, item.unit, false))}</div>
+        <div class="s">指标减财务科目</div>
+      </div>
+      <div class="sd-num">
+        <div class="k">相对差异率</div>
+        <div class="v ${diffCls}">${esc(fmtPct(item.diff_pct))}</div>
+        <div class="s">近 ${item.total_days} 天异常 ${item.mismatch_days} 天</div>
+      </div>
+    </div>
+
+    <div class="sd-summary"><strong>${esc(conciseReason(item).text)}：</strong>${pendingData(item) ? '采集未完成，恢复连接后可重新对账。' : esc(item.diagnostic.detail)}</div>
+
+    <div class="sd-tabs">
+      <div class="sd-tab-btns" id="sd-tabs">
+        <button type="button" data-st="trend" class="${state.sideTab === 'trend' ? 'on' : ''}">走势</button>
+        <button type="button" data-st="subjects" class="${state.sideTab === 'subjects' ? 'on' : ''}">科目明细 (${subjects.length})</button>
+        <button type="button" data-st="caliber" class="${state.sideTab === 'caliber' ? 'on' : ''}">口径与阈值</button>
+      </div>
+      ${state.sideTab === 'trend' ? `
+        <div class="sd-cm" id="cseg">
+          <button type="button" data-cm="dual" class="${state.chartMode === 'dual' ? 'on' : ''}">双线</button>
+          <button type="button" data-cm="diff" class="${state.chartMode === 'diff' ? 'on' : ''}">差额</button>
+        </div>` : ''}
+    </div>
+
+    ${tabBodyHtml}
+
+    <div class="sd-foot">
+      <a class="sd-link pri" href="${jumpMetricHref}" target="_blank" rel="noopener">查看指标趋势</a>
+      <a class="sd-link" href="${jumpExploreHref}" target="_blank" rel="noopener">${finTbl === 'dwd_fin_genr_ldgr_acont_asb' ? '核查核心分户账' : '核查科目余额表'}</a>
+      <a class="sd-link" href="${jumpLineageHref}" target="_blank" rel="noopener">血缘溯源</a>
+      <button type="button" class="sd-link" id="btn-copy-recon">复制核对单</button>
+    </div>
+  `;
+
+  box.querySelector('.back-to-list').onclick = () => {
+    const selected = document.querySelector('#tblwrap tr.sel .row-select');
+    if (selected) {
+      selected.focus({ preventScroll: true });
+      selected.scrollIntoView({ block: 'center' });
+    }
+  };
+  $('#sd-tabs').onclick = e => {
+    const b = e.target.closest('button[data-st]'); if (!b) return;
+    state.sideTab = b.dataset.st;
+    renderDetail(item);
+  };
+  const cseg = $('#cseg');
+  if (cseg) {
+    cseg.onclick = e => {
+      const b = e.target.closest('button[data-cm]'); if (!b) return;
+      state.chartMode = b.dataset.cm;
+      renderDetail(item);
+    };
+  }
+  $('#btn-edit-one').onclick = () => openRuleEditorModal(item);
+  $('#btn-copy-recon').onclick = () => {
+    const txt = [
+      `业财对账核对单 · ${item.name} (${item.id})`,
+      `日期：${item.target_date} | 状态：${item.severity} (${conciseReason(item).text})`,
+      `指标(${item.metric_code})：${fmtVal(item.metric_adj, item.unit, false)} ${item.unit}`,
+      `科目(${item.fin_expr_label})：${fmtVal(item.fin_val, item.unit, false)} ${item.unit}`,
+      `差额：${fmtDiff(item.diff, item.unit, false)} (${fmtPct(item.diff_pct)})`,
+      `说明：${item.diagnostic.detail}`,
+    ].join('\n');
+    copyText(txt, '已复制核对单');
+  };
+
+  if (state.sideTab === 'trend') {
+    renderChart(item);
+  } else if (state.chart) {
+    state.chart.dispose();
+    state.chart = null;
+  }
+}
+
+function renderChart(item) {
+  const el = $('#reconchart');
+  if (!el) return;
+  if (state.chart) { state.chart.dispose(); state.chart = null; }
+  const raw = item.series || [];
+  if (!raw.some(row => row[1] != null || row[2] != null)) {
+    el.innerHTML = '<div class="empty" style="padding:80px 10px">暂无趋势数据</div>';
+    return;
+  }
+
+  const dates = raw.map(r => r[0]);
+  const mVals = raw.map(r => r[1]);
+  const fVals = raw.map(r => r[2]);
+  const dVals = raw.map(r => r[3]);
+  const sevs = raw.map(r => r[5]);
+  const unit = item.unit || '元';
+  const curDt = item.target_date;
+
+  const series = state.chartMode === 'dual'
+    ? [
+        {
+          name: '指标',
+          type: 'line',
+          data: mVals,
+          smooth: 0.12,
+          showSymbol: false,
+          lineStyle: { width: 1.8, color: 'var(--series-2)' },
+          itemStyle: { color: 'var(--series-2)' },
+          markLine: curDt ? {
+            silent: true, symbol: 'none',
+            lineStyle: { color: 'var(--line)', type: 'dashed', width: 1 },
+            label: { show: false },
+            data: [{ xAxis: curDt }],
+          } : undefined,
+        },
+        {
+          name: '财务科目',
+          type: 'line',
+          data: fVals,
+          smooth: 0.12,
+          showSymbol: false,
+          lineStyle: { width: 1.8, type: 'dashed', color: 'var(--accent)' },
+          itemStyle: { color: 'var(--accent)' },
+        },
+      ]
+    : [
+        {
+          name: '差额',
+          type: 'bar',
+          barMaxWidth: 10,
+          data: dVals.map((v, i) => ({
+            value: v,
+            itemStyle: {
+              color: sevs[i] === 'P0' ? 'var(--red)' : (sevs[i] === 'P1' ? 'var(--amber)' : 'var(--ok)'),
+              borderRadius: (v || 0) >= 0 ? [2, 2, 0, 0] : [0, 0, 2, 2],
+              opacity: dates[i] === curDt ? 1 : 0.72,
+            },
+          })),
+          markLine: curDt ? {
+            silent: true, symbol: 'none',
+            lineStyle: { color: 'var(--muted)', type: 'dashed', width: 1 },
+            label: { show: false },
+            data: [{ xAxis: curDt }],
+          } : undefined,
+        },
+      ];
+
+  state.chart = echarts.init(el);
+  Platform.setChartOption(state.chart, {
+    grid: { left: 56, right: 10, top: 28, bottom: 34 },
+    legend: state.chartMode === 'dual'
+      ? { top: 0, right: 0, itemWidth: 14, itemHeight: 6, textStyle: { fontSize: 11.5, color: 'var(--muted)' } }
+      : undefined,
+    tooltip: {
+      trigger: 'axis',
+      backgroundColor: 'var(--code-bg)',
+      borderWidth: 0,
+      textStyle: { color: 'var(--code-fg)', fontSize: 12 },
+      formatter: params => {
+        const idx = params[0] ? params[0].dataIndex : -1;
+        if (idx < 0) return '';
+        const r = raw[idx];
+        const sc = r[5] === 'P0' ? 'var(--tip-red)' : (r[5] === 'P1' ? 'var(--tip-amber)' : 'var(--tip-ok)');
+        return `<div>
+          <div style="color:var(--tip-muted);font-size:11px;margin-bottom:3px">${esc(r[0])} · <span style="color:${sc};font-weight:600">${esc(r[5])}</span></div>
+          <div>指标：<b>${r[1] == null ? '缺失' : esc(fmtVal(r[1], unit, false))}</b></div>
+          <div>科目：<b>${r[2] == null ? '缺失' : esc(fmtVal(r[2], unit, false))}</b></div>
+          <div style="color:${sc};margin-top:2px">差额：<b>${esc(fmtDiff(r[3], unit, false))}</b> (${esc(fmtPct(r[4]))})</div>
+        </div>`;
+      },
+    },
+    dataZoom: [{ type: 'inside' }, { type: 'slider', height: 12, bottom: 4, borderColor: 'transparent', fillerColor: 'var(--weak-shadow)' }],
+    xAxis: { type: 'category', data: dates, axisTick: { show: false }, axisLabel: { fontSize: 10.5, color: 'var(--faint)' }, axisLine: { lineStyle: { color: 'var(--line2)' } } },
+    yAxis: { type: 'value', scale: true, axisLabel: { fontSize: 10.5, color: 'var(--faint)', formatter: v => fmtAxis(v, unit) }, splitLine: { lineStyle: { color: 'var(--line2)' } } },
+    series,
+  }, true);
+
+  state.chart.on('click', params => {
+    if (params && params.name && params.name !== state.date) {
+      state.date = params.name;
+      loadReconcile(false);
+    }
+  });
+  state.chart.resize();
+}
+
+async function loadReconcile(refresh = false, showLoading = false) {
+  if (state.loading) return;
+  state.loading = true;
+  const btn = $('#btn-rescan');
+  btn.disabled = true; btn.textContent = '对账中…';
+  if (refresh || showLoading || !state.data) {
+    const hint = state.days >= 365 ? '正在加载长周期业财对账（首次加载约需 10 秒）…' : '正在计算业财对账…';
+    $('#tblwrap').innerHTML = `<div class="loading-box"><div class="spinner"></div>${hint}</div>`;
+  }
+  try {
+    const qs = new URLSearchParams({ days: String(state.days), rmb_only: state.rmbOnly ? '1' : '0' });
+    if (state.date) qs.set('date', state.date);
+    if (refresh) qs.set('refresh', '1');
+    const data = await apiGet('reconcile?' + qs.toString());
+    state.data = data;
+    state.date = data.target_date || '';
+    if (data.window_preset) state.days = Number(data.window_preset) || state.days;
+    if (typeof data.rmb_only === 'boolean') state.rmbOnly = data.rmb_only;
+    renderSummary();
+    renderTable();
+    if (refresh && !data.errors?.length) {
+      const s = data.summary || {};
+      toast(`对账完成：一致 ${s.matched}，P0 ${s.p0}，P1 ${s.p1}`, s.p0 === 0);
+    }
+  } catch (e) {
+    state.data = null;
+    $('#list-cnt').textContent = '未加载';
+    $('#scanmeta').textContent = '';
+    for (const id of ['kv-total','kv-matched','kv-p0','kv-p1','kv-shift']) document.getElementById(id).textContent = '—';
+    $('#ks-rate').textContent = '';
+    renderDetail(null);
+    showScanNotice([e.message], '请求失败');
+    $('#tblwrap').innerHTML = '<div class="result-empty"><b>对账清单加载失败</b><p>查看错误原因后可重新对账。</p></div>';
+  } finally {
+    state.loading = false;
+    btn.disabled = false; btn.textContent = '立即对账';
+  }
+}
+
+/* ---------------- 弹窗：对标范围与执行流水 ---------------- */
+async function openScopeAndRunsModal() {
+  let runs = [];
+  try { runs = await apiGet('reconcile/runs?limit=30'); } catch { runs = []; }
+  const notes = (state.data && state.data.scope_notes) || [];
+  const notesHtml = notes.map(n => `
+    <tr>
+      <td style="font-weight:500;white-space:nowrap">${esc(n.category)}</td>
+      <td class="mono" style="white-space:nowrap;color:var(--muted)">${esc(n.count_est)}</td>
+      <td style="font-size:12px;color:var(--sub)">${esc(n.examples)}</td>
+      <td style="font-size:12px;color:var(--sub)">${esc(n.reason)}</td>
+    </tr>
+  `).join('');
+
+  const trigLabel = t => ({ startup: '启动预热', schedule: '每日定时', manual: '手工触发', auto: '按需计算' }[t] || t);
+  const runsHtml = runs.length
+    ? runs.map(r => `
+        <tr>
+          <td class="mono">${esc(r.executed_at)}</td>
+          <td>${esc(trigLabel(r.trigger_type))}</td>
+          <td class="mono">${esc(r.ref_date)}</td>
+          <td class="num">${r.total_rules}</td>
+          <td class="num diff-ok">${r.matched_cnt}</td>
+          <td class="num ${r.p0_cnt ? 'diff-err' : ''}">${r.p0_cnt}</td>
+          <td class="num ${r.p1_cnt ? 'diff-warn' : ''}">${r.p1_cnt}</td>
+          <td class="num" style="color:var(--faint)">${(r.duration_ms / 1000).toFixed(1)}s</td>
+        </tr>
+      `).join('')
+    : '<tr><td colspan="8" class="empty" style="padding:20px">暂无执行记录</td></tr>';
+
+  const bodyHtml = `
+    <div class="sd-tabs" style="margin-bottom:4px">
+      <div class="sd-tab-btns" id="scope-tabs">
+        <button type="button" data-st="runs" class="on">执行流水 (${runs.length})</button>
+        <button type="button" data-st="scope">未纳入对标说明</button>
+      </div>
+    </div>
+    <div id="pane-runs">
+      <div class="tblwrap" style="max-height:46vh">
+        <table>
+          <thead><tr><th>执行时间</th><th>方式</th><th>基准日</th><th class="num">规则</th><th class="num">一致</th><th class="num">P0</th><th class="num">P1</th><th class="num">耗时</th></tr></thead>
+          <tbody>${runsHtml}</tbody>
+        </table>
+      </div>
+    </div>
+    <div id="pane-scope" style="display:none">
+      <div class="form-hint" style="margin-bottom:8px">当前纳管 ${(state.data && state.data.summary && state.data.summary.total_rules) || 54} 项核心对账规则（覆盖总账科目余额表 dwd_fin_subj_bal 与核心分户账 dwd_fin_genr_ldgr_acont_asb）；其余活跃指标暂不纳入对标：</div>
+      <div class="tblwrap">
+        <table>
+          <thead><tr><th>类别</th><th>约数量</th><th>示例</th><th>原因</th></tr></thead>
+          <tbody>${notesHtml}</tbody>
+        </table>
+      </div>
+    </div>
+  `;
+  const { mask } = openModal({ title: '对标范围与执行流水', bodyHtml, wide: true });
+  mask.querySelector('#scope-tabs').onclick = e => {
+    const b = e.target.closest('button[data-st]'); if (!b) return;
+    mask.querySelectorAll('#scope-tabs button').forEach(x => x.classList.toggle('on', x === b));
+    mask.querySelector('#pane-runs').style.display = b.dataset.st === 'runs' ? '' : 'none';
+    mask.querySelector('#pane-scope').style.display = b.dataset.st === 'scope' ? '' : 'none';
+  };
+}
+
+/* ---------------- 弹窗：规则管理与编辑 ---------------- */
+async function openRulesManagerModal() {
+  let rules = [];
+  try { rules = await apiGet('reconcile/rules'); }
+  catch (e) { toast('加载规则失败：' + e.message); return; }
+
+  const listHtml = rules.map(r => `
+    <div class="rm-item ${r.enabled ? '' : 'disabled'}">
+      <div class="rm-info">
+        <div><b>${esc(r.name)}</b> <span style="color:var(--muted);font-size:11.5px;margin-left:6px">${esc(r.domain)}${r.enabled ? '' : ' · 已停用'}</span></div>
+        <div class="rm-meta">${esc(r.metric_code)} (${esc(r.metric_mode)}${Math.abs(r.metric_divisor - 1) > 1e-6 ? ' ÷' + r.metric_divisor : ''})  ⇄  ${esc((r.fin_subj_patterns || []).join(' + '))} · ${esc(r.fin_field)}</div>
+      </div>
+      <button type="button" class="btn ghost sm" data-edit="${esc(r.id)}">编辑</button>
+      <button type="button" class="btn ghost sm" data-toggle="${esc(r.id)}">${r.enabled ? '停用' : '启用'}</button>
+      <button type="button" class="btn danger sm" data-del="${esc(r.id)}">删除</button>
+    </div>
+  `).join('');
+
+  const { mask, close } = openModal({
+    title: `对账规则 (${rules.length})`,
+    wide: true,
+    bodyHtml: `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+        <span class="form-hint">规则保存在应用本地配置库，修改后将自动重新计算。</span>
+        <button type="button" class="btn sm" id="btn-add-rule">新增规则</button>
+      </div>
+      <div class="rm-list" id="rm-list">${listHtml}</div>
+    `,
+  });
+
+  mask.querySelector('#btn-add-rule').onclick = () => { close(); openRuleEditorModal(null); };
+  mask.querySelector('#rm-list').onclick = async e => {
+    const editId = e.target.dataset.edit;
+    const toggleId = e.target.dataset.toggle;
+    const delId = e.target.dataset.del;
+    if (editId) {
+      const r = rules.find(x => x.id === editId);
+      close();
+      openRuleEditorModal(r);
+    } else if (toggleId) {
+      const r = rules.find(x => x.id === toggleId);
+      if (!r) return;
+      try {
+        await apiPost('reconcile/rules', { ...r, enabled: !r.enabled });
+        toast(`${r.name} 已${r.enabled ? '停用' : '启用'}`, true);
+        close();
+        loadReconcile(true);
+      } catch (err) { toast(err.message); }
+    } else if (delId) {
+      const r = rules.find(x => x.id === delId);
+      if (!r || !confirm(`确定删除对账规则「${r.name}」吗？`)) return;
+      try {
+        await apiDelete('reconcile/rules/' + encodeURIComponent(delId));
+        toast(`已删除 ${r.name}`, true);
+        close();
+        loadReconcile(true);
+      } catch (err) { toast(err.message); }
+    }
+  };
+}
+
+function openRuleEditorModal(rule) {
+  const isEdit = Boolean(rule && rule.id);
+  const r = rule || {
+    id: '', name: '', domain: '存款业务', priority: 50, enabled: true,
+    metric_code: '', metric_name: '', metric_mode: 'daily', metric_dim_filters: [], metric_divisor: 1.0,
+    fin_field: 'BAL_END', fin_subj_patterns: [], fin_denom_patterns: [],
+    unit: '元', abs_tol: 1.0, p1_pct: 0.0001, p0_pct: 0.005, p0_abs: 1000000.0, caliber_note: '',
+  };
+  const bodyHtml = `
+    <div class="form-grid">
+      <div class="form-fld">
+        <label>规则 ID（留空自动生成）</label>
+        <input id="rf-id" value="${esc(r.id)}" ${isEdit ? 'readonly style="background:var(--subtle)"' : ''} placeholder="REC_CUSTOM_01">
+      </div>
+      <div class="form-fld">
+        <label>对账项名称 *</label>
+        <input id="rf-name" value="${esc(r.name)}" placeholder="如 自营贷款余额">
+      </div>
+      <div class="form-fld">
+        <label>业务域</label>
+        <select id="rf-domain">
+          ${['存款业务', '贷款业务', '表外业务', '贴现业务', '中间业务', '风控合规'].map(d => `<option value="${d}"${r.domain === d ? ' selected' : ''}>${d}</option>`).join('')}
+        </select>
+      </div>
+      <div class="form-fld">
+        <label>指标编码 *</label>
+        <input id="rf-mcode" value="${esc(r.metric_code)}" placeholder="FC-CRD-02-0001-B">
+      </div>
+      <div class="form-fld">
+        <label>指标名称</label>
+        <input id="rf-mname" value="${esc(r.metric_name)}" placeholder="贷款余额">
+      </div>
+      <div class="form-fld">
+        <label>计算方式</label>
+        <select id="rf-mmode">
+          <option value="daily"${r.metric_mode === 'daily' ? ' selected' : ''}>当日合计 (daily)</option>
+          <option value="ytd"${r.metric_mode === 'ytd' ? ' selected' : ''}>本年累计 (ytd)</option>
+        </select>
+      </div>
+      <div class="form-fld">
+        <label>财务科目字段</label>
+        <select id="rf-ffield">
+          <optgroup label="总账科目余额表 (dwd_fin_subj_bal)">
+            <option value="BAL_END"${r.fin_field === 'BAL_END' ? ' selected' : ''}>期末余额 (BAL_END)</option>
+            <option value="DAILY_AVG"${r.fin_field === 'DAILY_AVG' ? ' selected' : ''}>本年日均 (DAILY_AVG)</option>
+            <option value="RATIO_BAL_END"${r.fin_field === 'RATIO_BAL_END' ? ' selected' : ''}>科目比率 % (RATIO_BAL_END)</option>
+          </optgroup>
+          <optgroup label="核心分户账 (dwd_fin_genr_ldgr_acont_asb)">
+            <option value="ASB_END_BAL"${r.fin_field === 'ASB_END_BAL' ? ' selected' : ''}>分户账期末余额 (ASB_END_BAL)</option>
+            <option value="ASB_DEBIT"${r.fin_field === 'ASB_DEBIT' ? ' selected' : ''}>分户账当日借方发生额 (ASB_DEBIT)</option>
+            <option value="ASB_CRDT"${r.fin_field === 'ASB_CRDT' ? ' selected' : ''}>分户账当日贷方发生额 (ASB_CRDT)</option>
+            <option value="ASB_YTD_DEBIT"${r.fin_field === 'ASB_YTD_DEBIT' ? ' selected' : ''}>分户账本年累计借方 (ASB_YTD_DEBIT)</option>
+            <option value="ASB_YTD_CRDT"${r.fin_field === 'ASB_YTD_CRDT' ? ' selected' : ''}>分户账本年累计贷方 (ASB_YTD_CRDT)</option>
+            <option value="ASB_YTD_AVG_BAL"${r.fin_field === 'ASB_YTD_AVG_BAL' ? ' selected' : ''}>分户账余额年日均 (ASB_YTD_AVG_BAL)</option>
+            <option value="ASB_YTD_AVG_DEBIT"${r.fin_field === 'ASB_YTD_AVG_DEBIT' ? ' selected' : ''}>分户账借方年日均 (ASB_YTD_AVG_DEBIT)</option>
+            <option value="ASB_YTD_AVG_CRDT"${r.fin_field === 'ASB_YTD_AVG_CRDT' ? ' selected' : ''}>分户账贷方年日均 (ASB_YTD_AVG_CRDT)</option>
+          </optgroup>
+        </select>
+      </div>
+      <div class="form-fld">
+        <label>折算除数（含 6% 增值税填 1.06）</label>
+        <input id="rf-div" type="number" step="0.01" value="${esc(r.metric_divisor ?? 1.0)}">
+      </div>
+      <div class="form-fld full">
+        <label>财务科目模式 *（逗号分隔，支持前缀 %）</label>
+        <input id="rf-pats" value="${esc((r.fin_subj_patterns || []).join(', '))}" placeholder="2011%, 2002%">
+      </div>
+      <div class="form-fld full">
+        <label>分母科目模式（仅比率模式填写）</label>
+        <input id="rf-denom" value="${esc((r.fin_denom_patterns || []).join(', '))}" placeholder="2011%, 2002%">
+      </div>
+      <div class="form-fld full">
+        <label>指标维度过滤 JSON（可选）</label>
+        <textarea id="rf-dimf" style="min-height:50px">${esc(JSON.stringify(r.metric_dim_filters || []))}</textarea>
+      </div>
+      <div class="form-fld">
+        <label>绝对容差</label>
+        <input id="rf-tol" type="number" step="0.01" value="${esc(r.abs_tol ?? 1.0)}">
+      </div>
+      <div class="form-fld">
+        <label>P0 绝对差额阈值</label>
+        <input id="rf-p0abs" type="number" step="1" value="${esc(r.p0_abs ?? 1000000)}">
+      </div>
+      <div class="form-fld">
+        <label>P1 相对差异率</label>
+        <input id="rf-p1pct" type="number" step="0.0001" value="${esc(r.p1_pct ?? 0.0001)}">
+      </div>
+      <div class="form-fld">
+        <label>P0 相对差异率</label>
+        <input id="rf-p0pct" type="number" step="0.0005" value="${esc(r.p0_pct ?? 0.005)}">
+      </div>
+      <div class="form-fld full">
+        <label>口径说明</label>
+        <textarea id="rf-note" style="min-height:54px">${esc(r.caliber_note || '')}</textarea>
+      </div>
+      <div class="form-fld full">
+        <div class="subj-picker">
+          <div style="display:flex;align-items:center;gap:6px">
+            <input id="rf-subj-q" style="flex:1;padding:5px 8px;font-size:12px" placeholder="检索财务科目（如 1303、存款、贴现），点击结果追加">
+            <button type="button" class="btn ghost sm" id="rf-subj-go">查科目</button>
+          </div>
+          <div class="subj-pick-res" id="rf-subj-res"></div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  const { mask } = openModal({
+    title: isEdit ? `编辑规则 · ${r.name}` : '新增对账规则',
+    wide: true,
+    okText: '保存并重算',
+    bodyHtml,
+    onSubmit: async m => {
+      let dimFilters = [];
+      const rawDim = m.querySelector('#rf-dimf').value.trim();
+      if (rawDim) {
+        try { dimFilters = JSON.parse(rawDim); }
+        catch { throw new Error('维度过滤 JSON 格式无效'); }
+      }
+      const payload = {
+        id: m.querySelector('#rf-id').value.trim(),
+        name: m.querySelector('#rf-name').value.trim(),
+        domain: m.querySelector('#rf-domain').value,
+        priority: r.priority ?? 50,
+        enabled: r.enabled !== false,
+        metric_code: m.querySelector('#rf-mcode').value.trim(),
+        metric_name: m.querySelector('#rf-mname').value.trim(),
+        metric_mode: m.querySelector('#rf-mmode').value,
+        metric_dim_filters: dimFilters,
+        metric_divisor: Number(m.querySelector('#rf-div').value) || 1.0,
+        fin_field: m.querySelector('#rf-ffield').value,
+        fin_subj_patterns: m.querySelector('#rf-pats').value.trim(),
+        fin_denom_patterns: m.querySelector('#rf-denom').value.trim(),
+        unit: m.querySelector('#rf-ffield').value === 'RATIO_BAL_END' ? '%' : (r.unit || '元'),
+        abs_tol: Number(m.querySelector('#rf-tol').value),
+        p0_abs: Number(m.querySelector('#rf-p0abs').value),
+        p1_pct: Number(m.querySelector('#rf-p1pct').value),
+        p0_pct: Number(m.querySelector('#rf-p0pct').value),
+        caliber_note: m.querySelector('#rf-note').value.trim(),
+      };
+      const saved = await apiPost('reconcile/rules', payload);
+      toast(`已保存「${saved.name}」`, true);
+      state.selectedId = saved.id;
+      loadReconcile(true);
+    },
+  });
+
+  const doSearchSubj = async () => {
+    const kw = mask.querySelector('#rf-subj-q').value.trim();
+    const resBox = mask.querySelector('#rf-subj-res');
+    resBox.innerHTML = '<span class="form-hint">查询中…</span>';
+    try {
+      const list = await apiGet('reconcile/subjects?limit=40&kw=' + encodeURIComponent(kw));
+      if (!list.length) {
+        resBox.innerHTML = '<span class="form-hint">未找到匹配科目</span>';
+        return;
+      }
+      resBox.innerHTML = list.map(s => `
+        <div class="subj-pick-row" data-sid="${esc(s.subj_id)}">
+          <span><b class="mono">${esc(s.subj_id)}</b> · ${esc(s.subj_name)}</span>
+          <span class="mono" style="color:var(--muted)">${s.in_bal ? esc(fmtVal(s.bal_end, '元', true)) : '仅目录'}</span>
+        </div>
+      `).join('');
+      resBox.querySelectorAll('.subj-pick-row').forEach(row => {
+        row.onclick = () => {
+          const inp = mask.querySelector('#rf-pats');
+          const cur = inp.value.split(/[,，\s]+/).map(x => x.trim()).filter(Boolean);
+          if (!cur.includes(row.dataset.sid)) cur.push(row.dataset.sid);
+          inp.value = cur.join(', ');
+          toast(`已追加 ${row.dataset.sid}`, true);
+        };
+      });
+    } catch (e) {
+      resBox.innerHTML = `<span class="form-hint" style="color:var(--red)">${esc(e.message)}</span>`;
+    }
+  };
+  mask.querySelector('#rf-subj-go').onclick = doSearchSubj;
+  mask.querySelector('#rf-subj-q').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); doSearchSubj(); } };
+}
+
+function init() {
+  Platform.loadAlertBadge();
+  $('#btn-rescan').onclick = () => loadReconcile(true);
+  $('#btn-rules').onclick = openRulesManagerModal;
+
+  $('#kpis').onclick = e => {
+    const card = e.target.closest('.rc-kpi'); if (!card) return;
+    const k = card.dataset.kpi;
+    state.status = k === 'all' ? 'all' : (state.status === k ? 'all' : k);
+    renderTable();
+  };
+  $('#dom-seg').onclick = e => {
+    const b = e.target.closest('button[data-dom]'); if (!b) return;
+    state.domain = b.dataset.dom;
+    renderTable();
+  };
+  function shiftIsoDate(ymd, deltaDays) {
+    const d = new Date(ymd + 'T00:00:00Z');
+    d.setUTCDate(d.getUTCDate() + deltaDays);
+    return d.toISOString().slice(0, 10);
+  }
+  function jumpToDate(targetDt) {
+    if (!targetDt || !/^\d{4}-\d{2}-\d{2}$/.test(targetDt)) return;
+    const histStart = (state.data && state.data.history_start) || '2025-01-01';
+    const maxDt = (state.data && (state.data.ref_date || state.data.max_date)) || '';
+    if (targetDt < histStart) targetDt = histStart;
+    if (maxDt && targetDt > maxDt) targetDt = maxDt;
+    const curMin = state.data && state.data.min_date;
+    let expanded = false;
+    if (curMin && targetDt < curMin && state.days < 730) {
+      state.days = 730;
+      $('#f-days').value = '730';
+      expanded = true;
+    }
+    state.date = targetDt;
+    loadReconcile(false, expanded);
+  }
+  $('#f-date').onchange = e => { if (e.target.value) jumpToDate(e.target.value); };
+  $('#btn-prev-dt').onclick = () => {
+    const cur = state.date || (state.data && state.data.target_date);
+    if (!cur) return;
+    const avail = (state.data && state.data.available_dates) || [];
+    const idx = avail.indexOf(cur);
+    if (idx >= 0 && idx + 1 < avail.length) {
+      jumpToDate(avail[idx + 1]);
+    } else {
+      jumpToDate(shiftIsoDate(cur, -1));
+    }
+  };
+  $('#btn-next-dt').onclick = () => {
+    const cur = state.date || (state.data && state.data.target_date);
+    if (!cur) return;
+    const avail = (state.data && state.data.available_dates) || [];
+    const idx = avail.indexOf(cur);
+    if (idx > 0) {
+      jumpToDate(avail[idx - 1]);
+    } else {
+      jumpToDate(shiftIsoDate(cur, 1));
+    }
+  };
+  $('#f-days').onchange = e => {
+    const nextDays = Number(e.target.value) || 60;
+    const prevDays = state.days;
+    state.days = nextDays;
+    if (nextDays < prevDays) state.date = '';
+    loadReconcile(false, nextDays >= 365);
+  };
+  $('#f-kw').addEventListener('input', e => { state.kw = e.target.value; renderTable(); });
+  $('#btn-reset').onclick = () => {
+    state.domain = 'all'; state.status = 'all'; state.kw = '';
+    $('#f-kw').value = '';
+    renderTable();
+  };
+  $('#f-rmb-only').onchange = e => {
+    state.rmbOnly = !!e.target.checked;
+    syncControls();
+    loadReconcile(false, true);
+  };
+  $('#btn-export').onclick = () => {
+    const qs = new URLSearchParams({ days: String(state.days), domain: state.domain, status: state.status, rmb_only: state.rmbOnly ? '1' : '0' });
+    if (state.date) qs.set('date', state.date);
+    window.location = '../api/reconcile.csv?' + qs.toString();
+  };
+  window.addEventListener('resize', () => { state.chart && state.chart.resize(); });
+
+  loadReconcile(false);
+}
+init();
+</script>
+</body>
+</html>

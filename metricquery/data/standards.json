@@ -1,0 +1,47 @@
+{
+  "elements": [
+    {
+      "code": "DEMO-CURRENCY",
+      "name": "币种",
+      "definition": "余额记录使用的货币代码。",
+      "code_set": "DEMO_CURR_CD",
+      "domain": "演示"
+    }
+  ],
+  "code_sets": [
+    {
+      "no": "DEMO_CURR_CD",
+      "name": "币种",
+      "unique_cnt": 2
+    }
+  ],
+  "code_values": {
+    "DEMO_CURR_CD": [
+      [
+        "CNY",
+        "人民币",
+        "演示字典",
+        "示例",
+        0
+      ],
+      [
+        "USD",
+        "美元",
+        "演示字典",
+        "示例",
+        0
+      ]
+    ]
+  },
+  "field_mappings": [
+    {
+      "de_code": "DEMO-CURRENCY",
+      "de_name": "币种",
+      "schema": "dwd",
+      "table": "dwd_sts_dep",
+      "column": "CURR_CD",
+      "col_cn": "币种",
+      "code_set": "DEMO_CURR_CD"
+    }
+  ]
+}
