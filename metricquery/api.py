@@ -28,7 +28,7 @@ from fastapi import Body, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, db, dim_codes, explore, gov_store, governance, mdm, metric_info, monitor, query, reconcile
+from . import __version__, db, dim_codes, explore, gov_store, governance, mdm, metric_info, monitor, operations, query, reconcile
 from .app_config import APP_HOST, APP_PORT
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -421,6 +421,14 @@ def api_alerts_summary(days: int = Query(60)) -> JSONResponse:
     return JSONResponse({"success": True, "data": monitor.cached_summary(days=days)})
 
 
+@app.get("/api/operations/summary")
+def api_operations_summary(days: int = Query(60), rmb_only: bool = Query(True)) -> JSONResponse:
+    """返回两项最近缓存的业务日、取证状态和检查计数。"""
+    if days not in (30, 60, 90, 365):
+        raise HTTPException(422, "巡检窗口支持 30、60、90、365 天")
+    return JSONResponse({"success": True, "data": operations.inspection_summary(days, rmb_only)})
+
+
 @app.get("/api/alerts")
 def api_alerts(
     days: int = Query(60),
@@ -436,16 +444,29 @@ def api_alerts(
 
 
 @app.get("/api/alerts.csv")
-def api_alerts_csv(days: int = Query(60), layer: str = Query("all")) -> Response:
+def api_alerts_csv(
+    days: int = Query(60), layer: str = Query("all"), domain: str = "all",
+    category: str = "all", severity: str = "all", kw: str = "",
+) -> Response:
     try:
         data = monitor.get_alerts(days=days, layer=layer.lower(), refresh=False)
     except Exception as e:  # noqa: BLE001
         return Response(f"导出失败: {e}", status_code=500, media_type="text/plain")
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow(["级别", "层级", "异常类型", "对象编码", "对象名称", "板块", "异常天数", "最新日期", "异常日期", "异常说明"])
+    w.writerow(["级别", "层级", "异常类型", "对象编码", "对象名称", "板块", "异常天数", "最新日期", "异常日期", "异常说明", "异常数量", "计数单位"])
     layer_labels = {"dws": "DWS指标层", "dwd": "DWD明细层", "ods": "ODS贴源层"}
+    keyword = kw.strip().lower()
+    search_fields = ("object_code", "object_name", "domain", "category_label", "date_summary", "detail")
     for a in data["alerts"]:
+        if layer.lower() == "ods" and domain != "all" and a["domain"] != domain:
+            continue
+        if category != "all" and a["category"] != category:
+            continue
+        if severity != "all" and a["severity"] != severity:
+            continue
+        if keyword and keyword not in " ".join(str(a.get(field) or "") for field in search_fields).lower():
+            continue
         w.writerow([
             a["severity"],
             layer_labels.get(a["layer"], str(a["layer"]).upper()),
@@ -457,6 +478,8 @@ def api_alerts_csv(days: int = Query(60), layer: str = Query("all")) -> Response
             a["latest_dt"],
             a["date_summary"],
             a["detail"],
+            a.get("anomaly_count", a["anomaly_days"]),
+            a.get("anomaly_unit", "天"),
         ])
     fname = time.strftime("quality_alerts_%Y%m%d_%H%M%S.csv")
     return Response(

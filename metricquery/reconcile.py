@@ -1894,6 +1894,9 @@ def cached_summary(days: int = 60, rmb_only: bool = True) -> dict[str, Any]:
     s = res["summary"]
     return {
         "ready": True,
+        "source_errors": len(hit[1]["errors"]),
+        "generated_at": hit[1]["generated_at"],
+        "missing_count": s["missing_cnt"],
         "rmb_only": rmb_flag,
         "p0": s["p0"],
         "p1": s["p1"],

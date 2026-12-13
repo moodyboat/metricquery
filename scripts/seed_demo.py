@@ -161,6 +161,25 @@ def add_subledger(cur):
     """)
 
 
+def add_monthly_stock(cur):
+    cur.execute("SELECT MAX(data_dt) FROM dws.dws_metric_val WHERE metric_code=%s", (DEPOSIT,))
+    end = date.fromisoformat(str(cur.fetchone()[0]))
+    last_closed = (end + timedelta(days=1)).replace(day=1) - timedelta(days=1)
+    # 留出最近两个完整报告月，方便在质量页与导出中核对缺期。
+    previous = last_closed.replace(day=1) - timedelta(days=1)
+    observed = previous.replace(day=1) - timedelta(days=1)
+    code, name = "DEMO-STOCK-EOM", "主仓月末库存"
+    insert(cur, "dws.dws_metric_info", [dict(
+        metric_code=code, metric_name=name, lvl1_type="运营", lvl2_type="库存",
+        metric_unit="件", metric_freq="月", valid_dim="WAREHOUSE", metric_type="基础",
+        metric_desc="用于按报告月核对缺期的合成快照", is_del="0", is_achieve="1",
+    )])
+    insert(cur, "dws.dws_metric_val", [dict(
+        metric_code=code, metric_name=name, data_dt=observed, dim=json.dumps({"WAREHOUSE": "main"}),
+        val=120, etl_date=observed.isoformat(),
+    )])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -201,6 +220,11 @@ def main():
                 cur.execute("INSERT INTO metricquery_demo.installation VALUES ('subledger-v1')")
                 conn.commit()
                 print("Installed synthetic subledger balances")
+            if "stock-monthly-v1" not in installed:
+                add_monthly_stock(cur)
+                cur.execute("INSERT INTO metricquery_demo.installation VALUES ('stock-monthly-v1')")
+                conn.commit()
+                print("Installed synthetic month-end stock")
     finally:
         conn.close()
 
