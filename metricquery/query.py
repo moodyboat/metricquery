@@ -1345,6 +1345,7 @@ def _run_query_uncached(p: QueryParams) -> dict[str, Any]:
         return {
             "mode": "detail",
             "metrics": metrics,
+            "columns": list(DETAIL_COLS_EN),
             "rows": rows,
             "sql": display_sql(sql, params),
             "elapsed_ms": int((time.time() - t0) * 1000),

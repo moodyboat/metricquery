@@ -270,7 +270,7 @@ function filteredAlerts() {
     const { col, dir } = state.sort;
     list = [...list].sort((a, b) => {
       if (col === 'severity') return (sevRank(a.severity) - sevRank(b.severity)) * dir;
-      if (col === 'anomaly_days') return ((a.anomaly_days || 0) - (b.anomaly_days || 0)) * dir;
+      if (col === 'anomaly_count') return ((a.anomaly_count ?? a.anomaly_days) - (b.anomaly_count ?? b.anomaly_days)) * dir;
       if (col === 'latest_dt') return String(a.latest_dt || '').localeCompare(String(b.latest_dt || '')) * dir;
       return String(a[col] || '').localeCompare(String(b[col] || ''), 'zh') * dir;
     });
@@ -366,7 +366,7 @@ function renderTable() {
     if (unavailable) $('#list-cnt').textContent = '待扫描';
     const heading = unavailable ? '暂无可用的扫描结果' : total ? '未找到匹配的预警' : '当前监控窗口内无异常预警';
     const hint = unavailable ? '连接数据源后可重新扫描。' : total ? '调整级别、类型或关键词可查看其他预警。' : '';
-    $('#tblwrap').innerHTML = `<table aria-label="预警清单"><thead><tr><th>级别</th><th>层级</th><th>类型</th><th>监控对象</th><th>最新日期</th><th>天数</th><th>异常摘要</th></tr></thead></table><div class="result-empty"><b>${heading}</b>${hint ? `<p>${hint}</p>` : ''}</div>`;
+    $('#tblwrap').innerHTML = `<table aria-label="预警清单"><thead><tr><th>级别</th><th>层级</th><th>类型</th><th>监控对象</th><th>最新日期</th><th>异常数量</th><th>异常摘要</th></tr></thead></table><div class="result-empty"><b>${heading}</b>${hint ? `<p>${hint}</p>` : ''}</div>`;
     renderDetail(null);
     return;
   }
@@ -389,7 +389,7 @@ function renderTable() {
     + thSort('category_label', '类型')
     + thSort('object_name', '监控对象')
     + thSort('latest_dt', '最新日期')
-    + thSort('anomaly_days', '天数', 'num')
+    + thSort('anomaly_count', '异常数量', 'num')
     + `<th>异常摘要</th>`
     + `</tr></thead><tbody>`
     + list.map(a => {
@@ -402,7 +402,7 @@ function renderTable() {
         + `<td style="color:var(--sub);white-space:nowrap">${esc(a.category_label)}</td>`
         + `<td><button type="button" class="row-select obj-nm" title="${esc(a.object_name)}">${esc(a.object_name)}</button><div class="obj-cd" title="${esc(a.object_code)}">${esc(a.object_code)}</div></td>`
         + `<td class="mono" style="font-size:11.5px;color:var(--faint);white-space:nowrap">${esc(a.latest_dt || '—')}</td>`
-        + `<td class="num" style="color:var(--sub)">${a.anomaly_days}</td>`
+        + `<td class="num" style="color:var(--sub)">${esc(a.anomaly_count ?? a.anomaly_days)} ${esc(a.anomaly_unit || '天')}</td>`
         + `<td><div class="brief-cell" title="${esc(a.detail)}">${esc(brief)}</div></td>`
         + `</tr>`;
     }).join('')
@@ -415,7 +415,7 @@ function renderTable() {
       const col = th.dataset.col;
       state.sort = (state.sort && state.sort.col === col)
         ? { col, dir: -state.sort.dir }
-        : { col, dir: col === 'anomaly_days' ? -1 : 1 };
+        : { col, dir: col === 'anomaly_count' ? -1 : 1 };
       renderTable();
     };
   });
@@ -511,11 +511,12 @@ function renderDetail(alert) {
   const adates = alert.anomaly_dates || [];
   const defaultShow = alert.category === 'missing' ? 10 : 6;
   const showLim = state.expandDates ? adates.length : defaultShow;
-  const chipLabel = alert.category === 'missing' ? '缺失日期' : '异常日期';
+  const chipLabel = alert.anomaly_unit === '月' ? '缺失月末' : (alert.category === 'missing' ? '缺失日期' : '异常日期');
+  const chipUnit = alert.anomaly_unit === '月' ? ' 期' : ' 天';
   const chipsHtml = adates.length
     ? `<div class="d-dates"><span class="dl">${chipLabel} (${adates.length})：</span>`
       + adates.slice(0, showLim).map(d => `<span class="d-chip">${esc(d)}</span>`).join('')
-      + (adates.length > defaultShow ? `<button type="button" class="link-sm" id="btn-exp-dt" style="font-size:11.5px;color:var(--sub)">${state.expandDates ? '收起' : '+' + (adates.length - defaultShow) + ' 天'}</button>` : '')
+      + (adates.length > defaultShow ? `<button type="button" class="link-sm" id="btn-exp-dt" style="font-size:11.5px;color:var(--sub)">${state.expandDates ? '收起' : '+' + (adates.length - defaultShow) + chipUnit}</button>` : '')
       + `</div>`
     : '';
 
@@ -543,7 +544,7 @@ function renderDetail(alert) {
     </div>
 
     <div class="kv-row">
-      <div><div class="k">异常天数</div><div class="v">${alert.anomaly_days}</div></div>
+      <div><div class="k">异常数量</div><div class="v">${esc(alert.anomaly_count ?? alert.anomaly_days)} ${esc(alert.anomaly_unit || '天')}</div></div>
       <div><div class="k">最新数据日</div><div class="v mono">${esc(alert.latest_dt || '—')}</div></div>
       <div><div class="k">监控窗口</div><div class="v">近 ${state.days} 天</div></div>
     </div>
@@ -760,7 +761,8 @@ function init() {
     renderTable();
   };
   $('#btn-export').onclick = () => {
-    window.location = `../api/alerts.csv?days=${state.days}&layer=${encodeURIComponent(state.layer)}`;
+    const { days, layer, domain, category, severity, kw } = state;
+    window.location = `../api/alerts.csv?${new URLSearchParams({ days, layer, domain, category, severity, kw })}`;
   };
   window.addEventListener('resize', () => { state.chart && state.chart.resize(); });
 

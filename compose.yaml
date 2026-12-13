@@ -30,7 +30,7 @@ services:
       GB_USER: demo
       GB_DATABASE: dws
       GB_PASSWORD: ${METRICQUERY_DEMO_PASSWORD:?请先生成演示密码}
-      MQ_ALERT_SCHEDULE: "off"
+      MQ_ALERT_SCHEDULE: "${MQ_ALERT_SCHEDULE:-off}"
     command: ["sh", "-ec", "python -m scripts.seed_demo --compose && exec python -m metricquery serve --host 0.0.0.0"]
 volumes:
   demo_db:

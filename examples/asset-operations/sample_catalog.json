@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "assets": [
+    {
+      "asset_id": "inventory.on_hand",
+      "name": "期末库存数量",
+      "version": "1",
+      "scope": "主仓",
+      "unit": "件",
+      "owner": "库存核算岗",
+      "source": "示例库存快照",
+      "valid_from": "2026-09",
+      "grace_days": 5,
+      "readings": [
+        {"business_date": "2026-09-30", "available_on": "2026-10-03", "value": "120", "evidence_id": "sample-stock-09"},
+        {"business_date": "2026-10-31", "available_on": "2026-11-02", "value": "0", "evidence_id": "sample-stock-10"},
+        {"business_date": "2026-11-29", "available_on": "2026-11-29", "value": "20", "evidence_id": "sample-stock-1129"},
+        {"business_date": "2026-12-13", "available_on": "2026-12-13", "value": "18", "evidence_id": "sample-stock-1213"}
+      ]
+    },
+    {
+      "asset_id": "subscriptions.active",
+      "name": "月末有效订阅数",
+      "version": "2",
+      "scope": "基础服务",
+      "unit": "户",
+      "owner": "客户运营岗",
+      "source": "示例订阅台账",
+      "valid_from": "2026-10",
+      "grace_days": null,
+      "readings": [
+        {"business_date": "2026-10-31", "available_on": "2026-11-01", "value": "42", "evidence_id": "sample-sub-10"}
+      ]
+    }
+  ]
+}

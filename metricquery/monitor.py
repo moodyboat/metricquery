@@ -206,6 +206,8 @@ def _make_alert(
         "object_name": object_name or object_code,
         "domain": domain,
         "anomaly_days": int(anomaly_days),
+        "anomaly_count": int(anomaly_days),
+        "anomaly_unit": "天",
         "latest_dt": latest_dt,
         "date_summary": date_summary,
         "detail": detail,
@@ -602,6 +604,7 @@ def detect_dws_alerts(
     metric_panels: dict[str, dict[str, Any]],
     ref_date: date,
     window_days: int = 60,
+    today: Optional[date] = None,
 ) -> list[dict[str, Any]]:
     """根据 DWS 指标日级聚合面板识别数值异动、行数异动、缺失、停更与脏数据。纯函数,可单测。
 
@@ -699,7 +702,29 @@ def detect_dws_alerts(
         # 2. 停更滞后
         lag = (ref_date - max_dt).days
         stale_lim = 3 if cadence == "daily" else (45 if cadence == "monthly" else (110 if cadence == "quarterly" else 60))
-        if lag > stale_lim:
+        monthly = str(mp.get("metric_freq") or "").strip().lower() in ("月", "月度", "monthly")
+        if monthly:
+            # 参考日可能是历史回看日。正在运行的自然日尚未结束。
+            cutoff = min(ref_date + timedelta(days=1), today or date.today())
+            closed = cutoff.replace(day=1) - timedelta(days=1)
+            periods = (closed.year - max_dt.year) * 12 + closed.month - max_dt.month
+            if periods > 0:
+                dates = []
+                cursor = closed
+                for _ in range(periods):
+                    dates.append(cursor.isoformat())
+                    cursor = cursor.replace(day=1) - timedelta(days=1)
+                alert = _make_alert(
+                    layer="dws", severity="P2", category="stale",
+                    object_code=code, object_name=nm, domain=domain, unit=unit,
+                    anomaly_days=lag, latest_dt=latest_str, series=series_out,
+                    anomaly_dates=dates, jump_range=((cursor + timedelta(days=1)).isoformat(), closed.isoformat()),
+                    date_summary=f"最近报告期 {latest_str[:7]}，其后缺 {periods} 个完整月",
+                    detail=f"截至 {closed.isoformat()} 有 {periods} 个已结束报告月无记录。交付时限以来源约定为准。",
+                )
+                alert.update(anomaly_count=periods, anomaly_unit="月")
+                alerts.append(alert)
+        elif lag > stale_lim:
             sev = "P1" if lag <= 45 else "P2"
             alerts.append(_make_alert(
                 layer="dws", severity=sev, category="stale",
@@ -714,7 +739,7 @@ def detect_dws_alerts(
         # 3. 窗口内日期缺失(仅针对日历日连续指标:窗口内覆盖率 >= 75% 且含周末)
         span_start = max(min_dt, win_start)
         span_days = (max_dt - span_start).days + 1
-        if span_days >= 14:
+        if span_days >= 14 and not monthly:
             in_span = [d for d in dts if span_start <= d <= max_dt]
             cov = len(in_span) / span_days
             wknd_tot = sum(1 for k in range(span_days) if (span_start + timedelta(days=k)).weekday() >= 5)
@@ -916,6 +941,16 @@ def _collect_dws_panels(ref_date: date, window_days: int) -> tuple[dict[str, dic
     except Exception:
         pass
 
+    # 单独读取可选的频度字段，旧目录仍可提供原有名称、单位与分层。
+    try:
+        for code, frequency in db.fetch_all(
+            "SELECT metric_code, MAX(metric_freq) FROM dws.dws_metric_info "
+            "WHERE COALESCE(is_del, '') != '1' GROUP BY metric_code"
+        ):
+            info_map.setdefault(str(code), {})["metric_freq"] = str(frequency or "")
+    except Exception as exc:
+        logger.warning("无法读取指标登记频度，本轮按观察序列检查更新间隔 (%s)", type(exc).__name__)
+
     # 2. 全表指标边界(识别全部 181 指标含停更指标)
     bounds = db.fetch_all(
         "SELECT metric_code, MAX(metric_name), COUNT(DISTINCT data_dt), MIN(data_dt), MAX(data_dt) "
@@ -930,6 +965,7 @@ def _collect_dws_panels(ref_date: date, window_days: int) -> tuple[dict[str, dic
             "name": str(nm or code),
             "domain": domain,
             "unit": meta.get("unit", ""),
+            "metric_freq": meta.get("metric_freq", ""),
             "all_days": int(ndays or 0),
             "all_min_dt": str(db.norm_cell(mn) or ""),
             "all_max_dt": str(db.norm_cell(mx) or ""),
@@ -1057,10 +1093,7 @@ def _collect_dwd_panels(ref_date: date, window_days: int) -> tuple[list[dict[str
             }
         except Exception as exc:
             logger.warning("DWD 表扫描跳过 dwd.%s: %s", tn, exc)
-            return {
-                "table": tn, "comment": cmt, "date_col": col,
-                "series": [], "hist_max_dt": "", "hist_rows": 0,
-            }
+            return {"table": tn, "scan_error": f"dwd.{tn} 数据读取失败"}
 
     q: queue.Queue[tuple[int, tuple[str, str, str]]] = queue.Queue()
     for idx, item in enumerate(targets):
@@ -1177,10 +1210,7 @@ def _collect_ods_panels(ref_date: date, window_days: int) -> tuple[list[dict[str
             }
         except Exception as exc:
             logger.warning("ODS 表扫描跳过 ods.%s: %s", tn, exc)
-            return {
-                "table": tn, "comment": cmt, "domain": src_sys, "date_col": col,
-                "series": [], "hist_max_dt": "", "hist_rows": 0,
-            }
+            return {"table": tn, "scan_error": f"ods.{tn} 数据读取失败"}
 
     q: queue.Queue[tuple[int, tuple[str, str, str, str]]] = queue.Queue()
     for idx, item in enumerate(targets):
@@ -1315,11 +1345,16 @@ def _run_scan(window_days: int) -> dict[str, Any]:
         finally:
             db.close_thread_connection()
 
+    def _check_tables(panels, result, detect):
+        valid = [p for p in panels if not p.get("scan_error")]
+        result["table_errors"] = [p["scan_error"] for p in panels if p.get("scan_error")]
+        result["alerts"] = detect(valid, ref_date, window_days)
+        result["checked"] = len(valid)
+
     def _do_dwd():
         try:
-            panels, cnt = _collect_dwd_panels(ref_date, window_days)
-            dwd_res["alerts"] = detect_dwd_alerts(panels, ref_date, window_days)
-            dwd_res["checked"] = cnt
+            panels, _ = _collect_dwd_panels(ref_date, window_days)
+            _check_tables(panels, dwd_res, detect_dwd_alerts)
         except Exception as e:
             logger.exception("DWD 质量扫描失败")
             dwd_res["error"] = str(e)
@@ -1330,9 +1365,8 @@ def _run_scan(window_days: int) -> dict[str, Any]:
 
     def _do_ods():
         try:
-            panels, cnt = _collect_ods_panels(ref_date, window_days)
-            ods_res["alerts"] = detect_ods_alerts(panels, ref_date, window_days)
-            ods_res["checked"] = cnt
+            panels, _ = _collect_ods_panels(ref_date, window_days)
+            _check_tables(panels, ods_res, detect_ods_alerts)
         except Exception as e:
             logger.exception("ODS 质量扫描失败")
             ods_res["error"] = str(e)
@@ -1378,7 +1412,8 @@ def _run_scan(window_days: int) -> dict[str, Any]:
         "scan_ms": int((time.time() - t0) * 1000),
         "summary": summary,
         "alerts": all_alerts,
-        "errors": [e for e in (dws_res.get("error"), dwd_res.get("error"), ods_res.get("error")) if e],
+        "errors": [e for e in (dws_res.get("error"), dwd_res.get("error"), ods_res.get("error")) if e]
+                  + dwd_res.get("table_errors", []) + ods_res.get("table_errors", []),
     }
 
 
@@ -1505,7 +1540,12 @@ def cached_summary(days: int = 60) -> dict[str, Any]:
     if not hit:
         return {"ready": False, "p0": 0, "p1": 0, "total": 0, **sched}
     s = hit[1]["summary"]
-    return {"ready": True, "p0": s["p0"], "p1": s["p1"], "total": s["total"], "ref_date": hit[1]["ref_date"], **sched}
+    return {
+        "ready": True, "p0": s["p0"], "p1": s["p1"], "total": s["total"],
+        "ref_date": hit[1]["ref_date"], "generated_at": hit[1]["generated_at"],
+        "checked_objects": sum(s[k] for k in ("dwd_checked", "dws_checked", "ods_checked")),
+        "source_errors": len(hit[1]["errors"]), **sched,
+    }
 
 
 def _decorate(data: dict[str, Any], layer: str) -> dict[str, Any]:
