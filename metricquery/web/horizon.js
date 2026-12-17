@@ -33,7 +33,7 @@
   };
   const roles=Object.keys(people);
   const product=tech ? '资产治理与管理' : '资产分析与应用';
-  const nav={home:'智能空间', explore:tech?'资产地图':'指标探索', agents:'智能体', studio:tech?'治理任务':'应用工坊', tools:tech?'管理工具':'应用中心'};
+  const nav={home:'智能空间', explore:tech?'资产地图':'指标探索', agents:'智能体', ...(tech?{yuanqi:'源启中台'}:{}), studio:tech?'治理任务':'应用工坊', tools:tech?'管理工具':'应用中心'};
   const examples=tech ? [
     ['定位质量异常','inspection','ops'],['追踪表血缘','explore'],['新建治理任务','studio']
   ] : [
@@ -482,6 +482,47 @@
       (items.map(it=>`<div class="entry">${ico(tech?'lineage':'index')}<a href="#new?id=${it.id}">${attrs(it.name)}<small>${it.keys.length}${tech?' 张表':' 项指标　近 '+it.days+' 天'}</small></a>
         <a class="quiet" href="#new?id=${it.id}">运行 ${ico('play')}</a><button title="移除" aria-label="移除${attrs(it.name)}" data-delete="${it.id}">${ico('close')}</button></div>`).join('')||help('还没有保存的'+unitName));
   }
+  async function yuanqi(dataset){
+    const token=generation;
+    const caption=dataset==='loan'?'贷款':'存款';
+    const top=title('源启中台','<button class="quiet" id="yq-refresh">'+ico('reload')+'刷新</button>');
+    stage.innerHTML=top+help('正在向源启核对任务与服务…');
+    const refresh=()=>yuanqi(dataset);
+    $('yq-refresh').onclick=refresh;
+    let r;
+    try{r=await apiGet('agent/yuanqi?space=warehouse&dataset='+dataset)}
+    catch(e){if(token===generation)stage.innerHTML=top+help(e.message);if(token===generation)$('yq-refresh').onclick=refresh;return}
+    if(token!==generation)return;
+    if(r.mode==='disabled'){stage.innerHTML=title('源启中台','')+help('当前环境未接入源启，请在 HU 治理工作区查看。');return}
+    const live=r.native_ports, write=r.mode==='operate', flow=r.ddp, job=r.dsmp;
+    const modules=[
+      ['门户','portal','统一入口',['auth','portal_gateway']],
+      ['数据集成','exchange2',r.exchange.task_name||'未配置',['exchange']],
+      ['数据开发','ddp',flow.flow_name?flow.flow_name+' · V'+flow.version:'未配置',['ddp','query','executor']],
+      ['任务调度','datascheduler',job.name?(r.schedule.crontab||'无定时')+(r.schedule.release_state?' · 已上线':' · 未上线'):'未配置',['master','worker','api']],
+      ['数据服务','dataapi',r.service.api_id?r.service.api_id+' · 草稿':'未配置',['das','das_core']]
+    ];
+    const last=r.last_run;
+    const choices=[['巡检链路','检查源启中台'+caption+'日批的五个模块、版本、执行状态和配置异常，不做变更。']];
+    if(write)choices.push(['配置日批','在 HU 源启创建'+caption+'日批，配置集成、开发、调度与服务草稿，回读核对，不触发执行。'],
+      ['采集并核验','请在 HU 对'+caption+'日批用测试适配器采集和汇总，核验服务草稿 SQL。'],
+      ['提交调度','在 HU 向源启调度器提交一次'+caption+'日批，回查实例。不要改用适配器。'],
+      ['诊断与修复','检查 HU 源启'+caption+'日批，修复允许自动修复的配置问题，重新核对。']);
+    stage.innerHTML=top+`<section class="yq-panel"><header><div><small>HU　/　${write?'管理入口':'只读入口'}　·　合成数据</small>
+      <h2>${caption}日批</h2></div><div class="yq-tabs">${['deposit','loan'].map((v,i)=>`<a href="#yuanqi?dataset=${v}" aria-current="${v===dataset}">${i?'贷款':'存款'}</a>`).join('')}</div></header>
+      <div class="yq-grid">${modules.map(([name,slug,text,checks],i)=>{
+        const count=checks.filter(k=>live[k]).length;
+        return `<article><small>0${i+1}</small><h3>${name}</h3><p>${attrs(text)}</p><span class="${count===checks.length?'up':''}">${count} / ${checks.length} 后端端口监听</span>
+          ${write?'<a target="_blank" rel="noopener noreferrer" href="/'+slug+'/">打开原生页面 '+ico('next')+'</a>':''}</article>`;
+      }).join('')}</div>
+      <div class="yq-evidence"><div><small>最近一次产出</small><h3>${last.id?attrs(last.engine==='DSMP'?'源启调度':'测试适配器')+' · '+n(last.source_rows)+' 行 → '+n(last.days)+' 天':'暂无已核验产出'}</h3></div>
+      <div><small>调度实例</small><h3>${r.instance.id?'#'+attrs(r.instance.id)+' · 状态码 '+attrs(r.instance.state):r.pending.id?'等待执行':'暂无实例'}</h3></div>
+      <div><small>配置检查</small><h3>${r.issues.length?attrs(r.issues.join('、')):flow.flow_name?'已通过':'尚未配置'}</h3></div></div>
+      <footer><small>DeepSeek Harness</small><div>${choices.map(([label],i)=>`<button class="quiet" data-yq="${i}">${label} ${ico('next')}</button>`).join('')}</div></footer>
+      <p class="yq-note">端口监听只反映进程状态。原生执行以调度实例和产出为准。服务草稿需要发布后才能对外调用。</p></section>`;
+    $('yq-refresh').onclick=refresh;
+    stage.querySelectorAll('[data-yq]').forEach(btn=>btn.onclick=()=>{role='ops';send(choices[Number(btn.dataset.yq)][1])});
+  }
   function route(){
     clearGraphic();stage.classList.remove('split');contextKeys=[];
     ++generation;++version;++epoch;clearTimeout(timer);sending=false;
@@ -502,6 +543,7 @@
       review.open(k,run);
     }
     if(page==='agents')agents();
+    if(tech && page==='yuanqi')yuanqi(params.get('dataset')==='loan'?'loan':'deposit');
     if(page==='studio'){try{studio()}catch(e){stage.innerHTML=help('无法读取此浏览器中的配置。'+e.message)}}
     if(page==='explore'||page==='new'){
       const token=generation;

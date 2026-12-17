@@ -165,3 +165,18 @@ def api_agent_workspace_download(filename: str):
         return FileResponse(str(path), filename=safe, media_type="text/csv; charset=utf-8")
     except Exception as exc:  # noqa: BLE001
         return JSONResponse(status_code=404, content={"success": False, "error": str(exc)})
+
+
+@router.get("/yuanqi")
+def yuanqi_status(space: Space, dataset: Literal["deposit", "loan"] = "deposit"):
+    from . import yuanqi
+
+    if space != "warehouse":
+        raise HTTPException(404, "当前工作区未提供源启运维入口")
+    if not yuanqi.mode():
+        return {"success": True, "data": {"mode": "disabled"}}
+    try:
+        data = yuanqi.invoke("inspect", dataset)
+    except RuntimeError as exc:
+        return JSONResponse(status_code=503, content={"success": False, "error": str(exc)})
+    return {"success": True, "data": dict(data, mode=yuanqi.mode())}

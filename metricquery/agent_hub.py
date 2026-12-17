@@ -17,7 +17,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from . import navigation, harness_runtime
+from . import navigation, harness_runtime, yuanqi
 from . import app_config, bulu, db, gov_store, governance, kb, monitor, ops_engine, quality_report, quality_rules, query, reconcile, sql_formatter
 
 TZ_CN = dt.timezone(dt.timedelta(hours=8))
@@ -839,6 +839,10 @@ def chat(
         ctx.update(space=space, selection=selected)
 
         def execute(name, args):
+            if name.startswith("yuanqi_") and space == "warehouse":
+                event = yuanqi.trace(name, args)
+                traces.append(event)
+                return event.get("result") if event["ok"] else {"ok": False, "error": event["error"]}
             trace = invoke_tool(name, args)
             traces.append(trace)
             if not trace["ok"]:
