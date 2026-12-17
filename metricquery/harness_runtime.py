@@ -137,6 +137,16 @@ def run(cfg, question, persona, context, history, invoke, redact):
     if warehouse and context.get("sql"):
         prompt["待检查SQL"] = str(context["sql"])[:8000]
     tools = tools_for(space)
+    if yuanqi.mode():
+        if warehouse:
+            tools = [t for t in tools if t["name"] != "sched_monitor"]
+            system += "watch_report 是同一 HU 项目的历史巡检。现场状态以对应源启工具的新回执为准。涉及业务对象语义、粒度和跨表关系时按需使用已安装的 enterprise-ontology 技能。"
+        else:
+            tools.append(_spec("lending_analysis","读取信贷合同、签约本金、已入账还款本金、冲正等已核验指标。按机构 org、还款日 day、总体 total。",["group"],
+                group={"type":"string","enum":["org","day","total"],"maxLength":5}))
+            system+="信贷合同、还款本金、冲正和还款机构排名仅用 lending_analysis；总额用 total，分机构用 org，趋势用 day。贷款余额仍走指标目录。"
+        description = "读取自动值守的巡检时间、调度和质量异常、落标冲突、修复记录。" if warehouse else "读取自动业财核验的业务数、总账数和差异说明。"
+        tools.append(_spec("watch_report", description + "超时的检查只能作为历史记录。"))
 
     def execute(name, args):
         if name == "ops_quality_reconcile":
@@ -149,5 +159,5 @@ def run(cfg, question, persona, context, history, invoke, redact):
             args = dict(args, days=int(context["days"]))
         return invoke(name, args)
 
-    return _run({"config": cfg, "system": system, "tools": tools,
+    return _run({"space": space, "config": cfg, "system": system, "tools": tools,
                  "prompt": redact(json.dumps(prompt, ensure_ascii=False))}, execute, redact)

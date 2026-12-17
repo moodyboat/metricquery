@@ -764,3 +764,11 @@ html body a[data-other-product]{display:none!important}
 .ag-md-body .ag-table :is(td,th){text-align:left;padding:9px 11px;border-bottom:1px solid #8197b726;vertical-align:top;word-break:normal;min-width:78px;line-height:1.55}
 .ag-md-body .ag-table th{font-weight:600;background:#8197b719}
 .ag-md-body .ag-table tr:last-child td{border:0}
+
+/* The integrated shell uses the native portal's complete wordmark. */
+html[data-brand=yuanqi] .suite-logo{width:76px;height:auto;flex:none}
+html[data-brand=yuanqi] .app-brand{padding-inline:12px;gap:9px}
+html[data-brand=yuanqi] .app-brand small{font-size:12px;letter-spacing:.015em;line-height:1.4;color:var(--rail-text);white-space:normal;margin-top:0}
+@media(min-width:981px){html[data-rail=compact] .app-brand .suite-logo{width:50px}}
+html[data-brand=yuanqi] body:not(.horizon){font-family:"Inter Variable",Inter,"SF Pro Text","PingFang SC","Microsoft YaHei UI","Noto Sans CJK SC",sans-serif;font-variant-numeric:tabular-nums}
+html[data-brand=yuanqi] .work-heading h1{font-weight:600;letter-spacing:.015em}

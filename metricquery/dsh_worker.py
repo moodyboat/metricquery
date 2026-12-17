@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -40,6 +41,14 @@ def run(request):
         "persistent-bash", "persistent-pwsh", "terminal-bash", "terminal-pwsh",
         "tool-fs", "working-directory-context", "mcp-resources",
     )]
+    # Only the explicitly installed project skill is visible, in a fresh DSH home.
+    ontology = ROOT / ".dsh" / "skills" / "enterprise-ontology"
+    if request.get("space") == "warehouse" and (ontology / "SKILL.md").is_file():
+        shutil.copytree(ontology, here / "home" / "skills" / ontology.name)
+        entries.append({"insert": [
+            {"id": k, "name": "@deepseek-ai/dsh-" + k}
+            for k in ("skill", "skill-filesystem", "tool-skill")
+        ]})
     entries.extend([
         {"id": "plugin-package-inventory-deepseek", "config": {"enabled": False}},
         {"id": "session-log-deepseek", "config": {"enabled": False}},

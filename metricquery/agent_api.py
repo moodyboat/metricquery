@@ -168,7 +168,7 @@ def api_agent_workspace_download(filename: str):
 
 
 @router.get("/yuanqi")
-def yuanqi_status(space: Space, dataset: Literal["deposit", "loan"] = "deposit"):
+def yuanqi_status(space: Space, dataset: Literal["deposit", "loan", "lending"] = "deposit"):
     from . import yuanqi
 
     if space != "warehouse":
@@ -176,7 +176,63 @@ def yuanqi_status(space: Space, dataset: Literal["deposit", "loan"] = "deposit")
     if not yuanqi.mode():
         return {"success": True, "data": {"mode": "disabled"}}
     try:
-        data = yuanqi.invoke("inspect", dataset)
+        data = yuanqi.invoke("pg_status" if dataset == "lending" else "inspect", dataset)
     except RuntimeError as exc:
         return JSONResponse(status_code=503, content={"success": False, "error": str(exc)})
     return {"success": True, "data": dict(data, mode=yuanqi.mode())}
+
+
+class YuanqiAction(BaseModel, extra="forbid"):
+    space: Literal["warehouse"]
+    dataset: Literal["deposit", "loan"]
+    action: Literal["extract", "develop", "develop_org", "submit", "verify", "pipeline"]
+    strategy: Literal["day", "org"] = "day"
+
+
+@router.post("/yuanqi/execute")
+def yuanqi_execute(payload: YuanqiAction):
+    from . import yuanqi
+
+    if yuanqi.mode() != "operate":
+        raise HTTPException(403, "当前环境未开放源启操作")
+    try:
+        if payload.action == "pipeline":
+            develop = "develop_org" if payload.strategy == "org" else "develop"
+            label = "贷款" if payload.dataset == "loan" else "存款"
+            method = "先分机构再按日汇总" if payload.strategy == "org" else "按日直接汇总"
+            data = agent_hub.chat(
+                f"请立即执行 HU {label}日批 {payload.dataset} 全流程。先检查，再采集，"
+                f"{method}并保存试跑，提交一次调度，确认本次实例成功后核验服务草稿。"
+                f"依次执行 inspect、extract、{develop}、submit、verify。失败即停，不发布。用一句话报告结果。",
+                persona="ops", page_context={"space": "warehouse", "page": "portal"},
+                pipeline=(payload.dataset, develop),
+            )
+        else:
+            data = yuanqi.perform(payload.action, payload.dataset)
+    except (ValueError, RuntimeError) as exc:
+        return JSONResponse(status_code=409, content={"success": False, "error": str(exc)})
+    return {"success": True, "data": data}
+
+
+@router.get("/yuanqi/services/{dataset}/{api_id}")
+def yuanqi_service(dataset: Literal["loan", "deposit","lending"], api_id: str, biz_date: str | None = None):
+    """Invoke an unpublished service in the authenticated integration environment."""
+    from . import yuanqi
+
+    if not yuanqi.mode():
+        raise HTTPException(404, "未启用源启服务")
+    options = {"api_id": api_id}
+    if biz_date is not None:
+        options["biz_date"] = biz_date
+    try:
+        result = yuanqi.invoke("call_api", dataset, **options)
+    except (ValueError, RuntimeError) as exc:
+        return JSONResponse(status_code=400, content={"success": False, "error": str(exc)})
+    return {"success":True, "data":result["record"], "api_id":api_id, "api_version":result["api_version"],
+            "verified": result["verified"], "instance_id": result.get("instance_id")}
+
+
+@router.get("/watch")
+def watch_status(space: Space):
+    from . import agent_watch
+    return {"success": True, "data": agent_watch.read(space)}

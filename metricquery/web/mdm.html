@@ -925,6 +925,7 @@
     const das = m.das_api;
     const pane = document.getElementById('mdm-pane');
 
+    if(!das){pane.textContent='该实体尚未关联数据服务。';return}
     const paramRows = (das.params || []).map(p => `
       <tr>
         <td class="mono" style="font-weight:600">${esc(p.name)}</td>

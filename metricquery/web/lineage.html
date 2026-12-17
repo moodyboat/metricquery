@@ -663,19 +663,9 @@ async function initOverview(first = false) {
     }
 
     if (first) {
-      const quickIds = [
-        ['dwd.dwd_agr_crd_loan', 'DWD · 贷款协议表（全链路示例）'],
-        ['dws.dws_metric_val', 'DWS · 财司指标主表（表级 + 指标）'],
-        ['dws.dws_metric_val_st', 'DWS · 司库指标主表（表级 + 指标）'],
-        ['metric.FC-CRD-02-0001-B', 'DWS原子指标 · 贷款余额'],
-        ['metric.FC-CRD-02-0097-C', 'DWS派生指标 · 贷款年日均'],
-        ['metric.FC-CRD-02-0110-C', 'DWS派生指标 · 贷款余额同比'],
-        ['bi.主要信贷业务余额趋势图', 'BI数据集 · 主要信贷业务余额趋势图'],
-        ['bi.4.1.2.18存贷款日变动表', 'BI数据集 · 4.1.2.18存贷款日变动表'],
-        ['ads.ads_jds_dm_dkbnmx', 'ADS · 监管集市表内贷款明细'],
-        ['rec.rec_corp_five_lvl_ex', 'REC · 对公五级分类补录表'],
-        ['dim.dim_code_ods2dw', 'DIM · ODS→DW 码值映射维表'],
-      ];
+      await loadNodeList();
+      const quickIds = [...state.nodes].sort((a,b)=>b.up_count+b.down_count-a.up_count-a.down_count)
+        .slice(0,12).map(n=>[n.id,n.cn||n.name||n.id]);
       const quick = $('#hot-chips');
       quick.innerHTML = '<option value="">选择常用对象</option>' + quickIds.map(([id, label]) =>
         `<option value="${esc(id)}">${esc(label)}</option>`).join('');
@@ -683,7 +673,6 @@ async function initOverview(first = false) {
         if (quick.value) { switchTab('graph'); traceNode(quick.value); quick.value = ''; }
       };
 
-      await loadNodeList();
       applyHashState(true);
     } else {
       await loadNodeList();
@@ -718,7 +707,7 @@ function applyHashState(isFirst = false) {
     $('#lvl-seg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.l === state.level));
     syncLayerChipsUi();
   }
-  const targetNode = h.get('node') || (isFirst ? 'dwd.dwd_agr_crd_loan' : '');
+  const targetNode = h.get('node') || (isFirst ? state.nodes[0]?.id : '');
   if (tab && ['graph', 'tablelin', 'bimetric', 'collin', 'health'].includes(tab)) {
     switchTab(tab);
     if (tab === 'graph' && targetNode) traceNode(targetNode);
@@ -726,8 +715,8 @@ function applyHashState(isFirst = false) {
   } else if (targetNode && targetNode !== state.focusId) {
     switchTab('graph');
     traceNode(targetNode);
-  } else if (isFirst) {
-    traceNode('dwd.dwd_agr_crd_loan');
+  } else if (isFirst && state.nodes.length) {
+    traceNode(state.nodes[0].id);
   }
 }
 

@@ -1,6 +1,12 @@
 /* 数据资产管理与应用平台 共享前端工具(全离线、相对路径) */
 window.Platform = (function () {
   const root = document.documentElement;
+  const integrated = location.pathname.startsWith('/metricquery/');
+  if (integrated) {
+    const icon = document.querySelector('link[rel="icon"]');
+    if (icon) { icon.removeAttribute('type'); icon.href = '/i18n-img/zh-CN/gientech.ico'; }
+    root.dataset.brand = 'yuanqi';
+  }
   // 专属页面由功能目录确定岗位。共享页通过明确的链接参数进入，可在两个标签页同时使用。
   const querySpace = new URLSearchParams(location.search);
   const sharedWarehouse = querySpace.get('space') === 'warehouse' ||
@@ -158,6 +164,7 @@ window.Platform = (function () {
   const apiDelete = path => _req('DELETE', path);
 
   async function loadReconBadge() {
+    if (warehouse) return;
     try {
       const badge = document.getElementById('recon-badge');
       if (!badge) return;
@@ -521,7 +528,7 @@ window.Platform = (function () {
     const icon = name => `<svg class="ui-icon" aria-hidden="true"><use href="icons.svg?v=5.1.0#${name}"/></svg>`;
     rail.insertAdjacentHTML('afterbegin', `
       <a class="app-brand" href="${home}" aria-label="${productName}首页">
-        <img class="ui-icon" src="brand.svg" alt=""><span>源启<small>${productName}</small></span>
+        ${root.dataset.brand === 'yuanqi' ? '<img class="suite-logo" src="/i18n-img/zh-CN/nav_logo.png" alt="源启"><span>' : '<img class="ui-icon" src="brand.svg" alt=""><span>源启'}<small>${productName}</small></span>
       </a>
       <button type="button" class="rail-close" aria-label="关闭导航">${icon('close')}</button>`);
     rail.insertAdjacentHTML('beforeend', `

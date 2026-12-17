@@ -2,6 +2,18 @@
 <html lang="zh-CN" data-product="shared">
 <head>
 <meta charset="utf-8">
+<script>
+// The portal opens other products via hash routes. Only keep the workspace name.
+(() => {
+  const [route, query] = location.hash.slice(1).split('?', 2);
+  const entry = /^\/?(warehouse|business)\/?$/.exec(route);
+  const portalRoot = (route === '' || route === '/') && new URLSearchParams(query).has('bdaptoken');
+  if (entry || portalRoot) {
+    const space = new URLSearchParams(location.search).get('space') || (entry ? entry[1] : 'business');
+    history.replaceState(null, '', location.pathname + '?space=' + space);
+  }
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>智能工作台 · 企业数据资产与智能体平台</title>
 <link rel="icon" href="brand.svg" type="image/svg+xml">
@@ -10,9 +22,9 @@
 <script src="platform.js?v=5.1.0"></script>
 <script defer src="vendor/qrcode-generator-1.4.4.js"></script>
 <link rel="stylesheet" href="review.css?v=6">
-<link rel="stylesheet" href="horizon.css?v=7">
+<link rel="stylesheet" href="horizon.css?v=14">
 <script defer src="review.js?v=6"></script>
-<script defer src="horizon.js?v=7"></script>
+<script defer src="horizon.js?v=15"></script>
 <script defer src="ocean.js?v=6"></script>
 <script defer src="inspections.js?v=6"></script>
 </head>

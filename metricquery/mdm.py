@@ -379,7 +379,7 @@ def get_overview(refresh: bool = False) -> dict[str, Any]:
 
         domain = ent["domain"]
         domain_counts[domain] += 1
-        das = ent["das_api"]
+        das = ent.get("das_api") or {}
         prof = ent["profile"]
 
         entities_out.append({
@@ -390,7 +390,7 @@ def get_overview(refresh: bool = False) -> dict[str, Any]:
             "table": ent["table"],
             "table_short": ent["table_short"],
             "stg_table": ent["stg_table"],
-            "status": "ready" if (not live_ok or tshort in live_ods_tables) else "missing",
+            "status": "ready" if live_ok and tshort in live_ods_tables else "missing",
             "col_count": len(ent["columns"]),
             "has_tree": bool(prof.get("has_tree")),
             "has_pii": bool(prof.get("pii_cols")),
@@ -408,7 +408,7 @@ def get_overview(refresh: bool = False) -> dict[str, Any]:
                 "system_code": das["system_code"],
                 "param_count": len(das["params"]),
                 "required_params": [p["name"] for p in das["params"] if p.get("required")],
-            },
+            } if das else None,
         })
 
     pending_out: list[dict[str, Any]] = []
@@ -432,11 +432,11 @@ def get_overview(refresh: bool = False) -> dict[str, Any]:
         "das_portal": svc.get("das_portal", ""),
         "das_catalogue": svc.get("das_catalogue", {}),
         "summary": {
-            "ready_entities": len(entities_out),
+            "ready_entities": sum(x["status"]=="ready" for x in entities_out),
             "pending_entities": sum(1 for x in pending_out if x["status"] != "recovered"),
             "total_entities": len(entities_out) + len(pending_out),
             "total_rows": total_latest_rows,
-            "das_api_count": len(entities_out),
+            "das_api_count": sum(bool(x["das_api"]) for x in entities_out),
             "latest_etl_date": latest_etl_global,
             "domain_count": len(domain_counts),
             "domains": [{"name": k, "count": v} for k, v in domain_counts.items()],
@@ -537,7 +537,7 @@ def get_entity_meta(entity_code: str) -> dict[str, Any]:
     """返回单个主数据实体的字段元数据、批次列表、切片枚举及 DAS 转发接口详情。"""
     ent = _get_entity_or_raise(entity_code)
     prof = ent["profile"]
-    das = ent["das_api"]
+    das = ent.get("das_api") or {}
 
     stats = {
         "live": False,
@@ -563,7 +563,8 @@ def get_entity_meta(entity_code: str) -> dict[str, Any]:
         "token": "<调用方授权 Token>",
         "token_configured": das_token_configured,
     }
-    das_out["curl_example"] = _build_curl_sample(das_out, latest_etl or "20261211")
+    if das:
+        das_out["curl_example"] = _build_curl_sample(das_out, latest_etl)
 
     return {
         "entity_code": ent["entity_code"],
@@ -583,7 +584,7 @@ def get_entity_meta(entity_code: str) -> dict[str, Any]:
         "notes": prof.get("notes") or "",
         "stats": stats,
         "columns": ent["columns"],
-        "das_api": das_out,
+        "das_api": das_out if das else None,
     }
 
 
@@ -1019,7 +1020,9 @@ def test_das_forwarding_api(
 ) -> dict[str, Any]:
     """服务端只读代理调测对应的源启 DAS V4.2 转发接口（严格白名单防 SSRF，人员敏感字段自动脱敏）。"""
     ent = _get_entity_or_raise(entity_code)
-    das = ent["das_api"]
+    das = ent.get("das_api") or {}
+    if not das:
+        raise ValueError("该实体尚未关联数据服务")
     pii_set = set(ent["profile"].get("pii_cols") or [])
     allowed_param_names = {p["name"] for p in das.get("params") or []}
 

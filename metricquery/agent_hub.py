@@ -780,6 +780,7 @@ def chat(
     session_id: str = "",
     persona: str = "auto",
     page_context: dict[str, Any] | None = None,
+    *, pipeline: tuple[str, str] | None = None,
 ) -> dict[str, Any]:
     """智能体多轮对话：多角色路由 + 规划思考链 + 13 大只读 MCP 工具 + 内嵌图表/血缘 + 真实可执行闭环动作。"""
     q = redact_text(str(message or "").strip())
@@ -834,13 +835,44 @@ def chat(
                 history = [dict(r) for r in conn.execute(
                     "SELECT role, substr(content,1,1200) AS content FROM agent_messages "
                     "WHERE session_id=? ORDER BY rowid DESC LIMIT 6", (session_id,))][::-1]
+    if pipeline and (scoped != "warehouse" or not cfg.get("api_key")):
+        raise RuntimeError("当前治理工作区未连接 DeepSeek Harness")
     if cfg.get("api_key"):
         space = scoped
         ctx.update(space=space, selection=selected)
 
+        steps = ["inspect", "extract", pipeline[1], "submit", "verify"] if pipeline else []
+        failed = False
+
         def execute(name, args):
+            nonlocal failed
+            if pipeline and (failed or args != {"dataset": pipeline[0]} or
+                             name not in ("yuanqi_inspect", "yuanqi_" + steps[0] if steps else "yuanqi_inspect")):
+                return {"ok": False, "error": "只允许按本次授权顺序执行，禁止重复写入"}
+            if name == "lending_analysis" and space=="business" and not pipeline:
+                try:
+                    data=yuanqi.invoke("pg_metrics","lending",group=args["group"])
+                    data={key:value for key,value in data.items() if key not in ("action","dataset")}
+                    traces.append({"tool":name,"ok":True,"result":data})
+                    return data
+                except (ValueError,RuntimeError) as exc:
+                    traces.append({"tool":name,"ok":False,"error":str(exc)})
+                    return {"ok":False,"error":str(exc)}
+            if name == "watch_report" and not pipeline:
+                from . import agent_watch
+                report = agent_watch.read(space)
+                traces.append({"tool":name, "ok":True, "result":report})
+                return report
             if name.startswith("yuanqi_") and space == "warehouse":
+                if args.get("dataset")=="lending" and name in ("yuanqi_pg_sync","yuanqi_pg_model","yuanqi_build_api"):
+                    if any(t["tool"]==name or (t["tool"].startswith("yuanqi_") and not t["ok"]) for t in traces):
+                        return {"ok": False, "error": "本轮已调用该变更或上一步未成功，禁止重复写入。"}
                 event = yuanqi.trace(name, args)
+                if pipeline:
+                    if not event["ok"] or event["result"].get("issues"):
+                        failed = True
+                    elif steps and name == "yuanqi_" + steps[0]:
+                        steps.pop(0)
                 traces.append(event)
                 return event.get("result") if event["ok"] else {"ok": False, "error": event["error"]}
             trace = invoke_tool(name, args)
@@ -850,6 +882,8 @@ def chat(
             return trace["result"]
 
         answer = harness_runtime.run(cfg, q, active_persona, ctx, history, execute, redact_text)
+        if pipeline and (steps or failed):
+            answer = next((t["error"] for t in traces if not t["ok"]), "智能体未完成全部步骤，请查看执行回执。")
         plan.append({"step": "02", "title": "DeepSeek Harness", "status": "done",
                      "detail": f"调用 {len(traces)} 次工具，成功 {sum(1 for t in traces if t['ok'])} 次"})
         for trace in traces:

@@ -298,6 +298,9 @@
   } else {
     document.querySelectorAll('#ag-tabs [data-pane="mcp"],#ag-tabs [data-pane="skills"],#ag-engine-badge').forEach(el=>el.hidden=true);
   }
+  if(document.documentElement.dataset.brand==='yuanqi'){
+    document.querySelectorAll('#ag-tabs [data-pane="mcp"],#ag-tabs [data-pane="sandbox"],#ag-engine-badge').forEach(el=>el.hidden=true);
+  }
   let OVERVIEW = null, CURRENT_SESSION = '', ACTIVE_TOOL = null, ACTIVE_CAT = '', ACTIVE_PERSONA = 'auto';
 
   document.getElementById('persona-bar').addEventListener('click', e => {
