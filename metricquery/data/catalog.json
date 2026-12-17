@@ -8,8 +8,8 @@
       "layer": "dwd",
       "type": "TABLE",
       "domain": "演示",
-      "col_count": 8,
-      "cn_col_count": 8,
+      "col_count": 9,
+      "cn_col_count": 9,
       "queryable": true
     },
     {
@@ -20,8 +20,8 @@
       "layer": "dwd",
       "type": "TABLE",
       "domain": "演示",
-      "col_count": 7,
-      "cn_col_count": 7,
+      "col_count": 8,
+      "cn_col_count": 8,
       "queryable": true
     },
     {
@@ -68,8 +68,8 @@
       "layer": "dws",
       "type": "TABLE",
       "domain": "演示",
-      "col_count": 16,
-      "cn_col_count": 16,
+      "col_count": 18,
+      "cn_col_count": 18,
       "queryable": true
     },
     {
@@ -285,6 +285,13 @@
         "cn": "账户状态",
         "type": "varchar(250)",
         "nullable": "YES"
+      },
+      {
+        "pos": 9,
+        "name": "ETL_DATE",
+        "cn": "日期",
+        "type": "date",
+        "nullable": "YES"
       }
     ],
     "dwd.dwd_sts_crd_loan_prom_note": [
@@ -335,6 +342,13 @@
         "name": "LOAN_STS",
         "cn": "贷款状态",
         "type": "varchar(250)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 8,
+        "name": "ETL_DATE",
+        "cn": "日期",
+        "type": "date",
         "nullable": "YES"
       }
     ],
@@ -616,6 +630,20 @@
         "name": "end_dt",
         "cn": "结束日期",
         "type": "date",
+        "nullable": "YES"
+      },
+      {
+        "pos": 17,
+        "name": "source_metric",
+        "cn": "来源指标",
+        "type": "varchar(250)",
+        "nullable": "YES"
+      },
+      {
+        "pos": 18,
+        "name": "schd_lvl",
+        "cn": "调度层级",
+        "type": "varchar(8)",
         "nullable": "YES"
       }
     ],

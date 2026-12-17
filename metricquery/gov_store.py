@@ -43,7 +43,7 @@ _sync_lock = threading.Lock()
 _initialized_path: Optional[str] = None
 
 _SQL_TBL_RE = re.compile(
-    r"\b(?:from|join)\s+[`\"]?([a-zA-Z_][a-zA-Z0-9_]*)[`\"]?\.[`\"]?([a-zA-Z_][a-zA-Z0-9_]*)[`\"]?",
+    r"\b(?:from|join)\s+(?:[`\"]?vc(?:name)?[0-9]+[`\"]?\.)?[`\"]?([a-zA-Z_][a-zA-Z0-9_]*)[`\"]?\.[`\"]?([a-zA-Z_][a-zA-Z0-9_]*)[`\"]?",
     re.I,
 )
 _SQL_TGT_RE = re.compile(
@@ -104,17 +104,66 @@ LAYER_DEFS = [
     {"id": "ads", "name": "应用集市层 (ADS)", "short": "ADS", "rank": 4, "desc": "面向业务部门台账、预算执行、风险预警的集市表"},
     {"id": "rs_app", "name": "风险监管应用层 (RS_APP)", "short": "RS_APP", "rank": 4, "desc": "1104/风险穿透/对手方授信/资产减值等应用表"},
     {"id": "mig", "name": "司库迁移层 (MIG)", "short": "MIG", "rank": 4, "desc": "司库风控与财务分析模型迁移层"},
-    {"id": "jg_dm", "name": "监管报送集市 (DM_)", "short": "监管DM", "rank": 5, "desc": "示例监管集市报送目标层与历史分年表"},
+    {"id": "jg_dm", "name": "监管报送集市 (DM_)", "short": "监管DM", "rank": 5, "desc": "监管集市报送目标层与历史分年表"},
 ]
 LAYER_RANK_MAP = {x["id"]: x["rank"] for x in LAYER_DEFS}
 LAYER_SHORT_MAP = {x["id"]: x["short"] for x in LAYER_DEFS}
+
+# v4.0 血缘全链路分层排序（7 大核心层：ODS -> REC -> DIM -> DWD -> DWS[汇总/指标/指标表] -> ADS -> BI数据集）
+CORE_LINEAGE_TABLE_LAYERS = ("ods", "rec", "dim", "dwd", "dws", "ads", "bi")
+CORE_LINEAGE_ALL_LAYERS = ("ods", "rec", "dim", "dwd", "dws", "metric", "ads", "bi")
+DWS_METRIC_HUB_TABLES = frozenset({"dws.dws_metric_val", "dws.dws_metric_val_st"})
+DWS_SUMMARY_TABLES = frozenset({"dws.dws_bal_fetch", "dws.dws_pl_fetch"})
+DROPPED_LINEAGE_TABLES = frozenset({
+    "dws.dws_metric_val_cx",
+    "dws.dws_metric_val_zpx",
+    "dws.dws_zwfxjc_metric_val_st",
+    "dws.dws_metric_val_20260929",
+})
+LINEAGE_LAYER_RANK_MAP = {
+    "gbase_report": 0,
+    "stg": 0,
+    "bl": 0,
+    "ods": 1,
+    "rec": 2,
+    "dim": 3,
+    "dwd": 4,
+    "rs_dwd": 4,
+    "dws_summary": 5,
+    "metric": 6,
+    "dws": 7,
+    "ads": 8,
+    "rs_app": 8,
+    "mig": 8,
+    "recon": 8,
+    "jg_dm": 8,
+    "bi": 9,
+}
+LINEAGE_LAYER_LABEL_MAP = {
+    "gbase_report": "补录源",
+    "stg": "STG",
+    "bl": "补录源",
+    "ods": "ODS",
+    "rec": "REC",
+    "dim": "DIM",
+    "dwd": "DWD",
+    "rs_dwd": "RS_DWD",
+    "dws": "DWS",
+    "metric": "DWS指标",
+    "ads": "ADS",
+    "rs_app": "RS_APP",
+    "mig": "MIG",
+    "recon": "RECON",
+    "jg_dm": "监管DM",
+    "bi": "BI数据集",
+}
 
 ODS_SYS_LABELS = {
     "ftms": ("核心业务系统", "FTMS"),
     "tms": ("司库管理系统", "TMS"),
     "ykbl": ("票据管理系统", "YKBL"),
     "itr": ("外部工商司法风控", "ITR"),
-    "jds": ("示例/同业投资系统", "JDS"),
+    "jds": ("同业与投资交易系统", "JDS"),
     "qxb": ("启信宝企业征信", "QXB"),
     "gls7": ("核心总账系统", "GLS7"),
     "mkt": ("外部金融行情", "MKT"),
@@ -485,6 +534,7 @@ CREATE TABLE IF NOT EXISTS bi_views (
     folder_path TEXT NOT NULL DEFAULT '',
     source_tables_json TEXT NOT NULL DEFAULT '[]',
     source_metrics_json TEXT NOT NULL DEFAULT '[]',
+    dashboards_json TEXT NOT NULL DEFAULT '[]',
     metric_mode TEXT NOT NULL DEFAULT 'table_only',
     sql_preview TEXT NOT NULL DEFAULT '',
     updated_at TEXT NOT NULL DEFAULT ''
@@ -500,6 +550,8 @@ CREATE TABLE IF NOT EXISTS meta_metrics (
     metric_freq TEXT NOT NULL DEFAULT '',
     metric_type TEXT NOT NULL DEFAULT '',
     source_table TEXT NOT NULL DEFAULT '',
+    source_metric TEXT NOT NULL DEFAULT '',
+    schd_lvl TEXT NOT NULL DEFAULT '',
     metric_desc TEXT NOT NULL DEFAULT '',
     metric_exp TEXT NOT NULL DEFAULT '',
     valid_dim TEXT NOT NULL DEFAULT '',
@@ -543,7 +595,8 @@ CREATE TABLE IF NOT EXISTS lineage_nodes (
     cn TEXT NOT NULL DEFAULT '',
     layer_rank INTEGER NOT NULL DEFAULT 2,
     layer_label TEXT NOT NULL DEFAULT '',
-    node_type TEXT NOT NULL DEFAULT 'table'
+    node_type TEXT NOT NULL DEFAULT 'table',
+    meta_json TEXT NOT NULL DEFAULT '{}'
 );
 
 CREATE TABLE IF NOT EXISTS lineage_edges (
@@ -554,6 +607,7 @@ CREATE TABLE IF NOT EXISTS lineage_edges (
     col_count INTEGER NOT NULL DEFAULT 0,
     verify TEXT NOT NULL DEFAULT '',
     edge_level TEXT NOT NULL DEFAULT 'table',
+    detail_json TEXT NOT NULL DEFAULT '{}',
     PRIMARY KEY (src, tgt)
 );
 CREATE INDEX IF NOT EXISTS idx_le_src ON lineage_edges(src);
@@ -571,6 +625,8 @@ CREATE TABLE IF NOT EXISTS lineage_col_edges (
 );
 CREATE INDEX IF NOT EXISTS idx_lce_src ON lineage_col_edges(src_table);
 CREATE INDEX IF NOT EXISTS idx_lce_tgt ON lineage_col_edges(tgt_table);
+CREATE INDEX IF NOT EXISTS idx_lce_src_col ON lineage_col_edges(src_table, src_col);
+CREATE INDEX IF NOT EXISTS idx_lce_tgt_col ON lineage_col_edges(tgt_table, tgt_col);
 
 CREATE TABLE IF NOT EXISTS lineage_bi_metrics (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -634,6 +690,95 @@ CREATE TABLE IF NOT EXISTS recon_runs (
     summary_json TEXT NOT NULL DEFAULT '{}'
 );
 CREATE INDEX IF NOT EXISTS idx_rrun_dt ON recon_runs(executed_at DESC);
+
+CREATE TABLE IF NOT EXISTS dim_registry (
+    dim_key TEXT PRIMARY KEY,
+    dim_name TEXT NOT NULL,
+    domain TEXT NOT NULL DEFAULT '业务与产品分类',
+    data_type TEXT NOT NULL DEFAULT 'VARCHAR',
+    standard_no TEXT NOT NULL DEFAULT '',
+    allowed_values TEXT NOT NULL DEFAULT '',
+    aliases_json TEXT NOT NULL DEFAULT '[]',
+    source_hint TEXT NOT NULL DEFAULT '',
+    is_core INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'active',
+    replace_key TEXT NOT NULL DEFAULT '',
+    description TEXT NOT NULL DEFAULT '',
+    owner TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_dr_dom ON dim_registry(domain);
+CREATE INDEX IF NOT EXISTS idx_dr_st ON dim_registry(status);
+
+CREATE TABLE IF NOT EXISTS metric_logic_scripts (
+    proc_name TEXT PRIMARY KEY,
+    proc_code TEXT NOT NULL DEFAULT '',
+    task_code TEXT NOT NULL DEFAULT '',
+    project_code TEXT NOT NULL DEFAULT '',
+    release_state INTEGER NOT NULL DEFAULT 1,
+    worker_group TEXT NOT NULL DEFAULT '',
+    worker_group_id INTEGER NOT NULL DEFAULT 0,
+    task_group_id INTEGER,
+    schedules_json TEXT NOT NULL DEFAULT '[]',
+    last_run_json TEXT NOT NULL DEFAULT '{}',
+    sql_text TEXT NOT NULL DEFAULT '',
+    parsed_json TEXT NOT NULL DEFAULT '{}',
+    lint_json TEXT NOT NULL DEFAULT '[]',
+    lint_score INTEGER NOT NULL DEFAULT 100,
+    sync_source TEXT NOT NULL DEFAULT 'snapshot',
+    updated_at TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS metric_sync_audit (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL,
+    metric_code TEXT NOT NULL,
+    direction TEXT NOT NULL,
+    target_system TEXT NOT NULL,
+    operator TEXT NOT NULL DEFAULT 'platform',
+    parity_passed INTEGER NOT NULL DEFAULT 0,
+    before_json TEXT NOT NULL DEFAULT '{}',
+    after_json TEXT NOT NULL DEFAULT '{}',
+    diff_summary TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'success'
+);
+CREATE INDEX IF NOT EXISTS idx_msa_code ON metric_sync_audit(metric_code, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS enum_audit_fields (
+    schema_name TEXT NOT NULL,
+    table_name TEXT NOT NULL,
+    table_cn TEXT NOT NULL DEFAULT '',
+    source_sys TEXT NOT NULL DEFAULT '',
+    column_name TEXT NOT NULL,
+    column_cn TEXT NOT NULL DEFAULT '',
+    enum_source TEXT NOT NULL DEFAULT '',
+    direct_std TEXT NOT NULL DEFAULT '',
+    total_rows INTEGER NOT NULL DEFAULT 0,
+    non_empty_cnt INTEGER NOT NULL DEFAULT 0,
+    labeled_cnt INTEGER NOT NULL DEFAULT 0,
+    missing_cnt INTEGER NOT NULL DEFAULT 0,
+    scanned_at TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (schema_name, table_name, column_name)
+);
+CREATE INDEX IF NOT EXISTS idx_eaf_missing ON enum_audit_fields(schema_name, missing_cnt DESC);
+CREATE INDEX IF NOT EXISTS idx_eaf_tbl ON enum_audit_fields(schema_name, table_name);
+
+CREATE TABLE IF NOT EXISTS enum_audit_missing (
+    schema_name TEXT NOT NULL,
+    table_name TEXT NOT NULL,
+    table_cn TEXT NOT NULL DEFAULT '',
+    source_sys TEXT NOT NULL DEFAULT '',
+    column_name TEXT NOT NULL,
+    column_cn TEXT NOT NULL DEFAULT '',
+    raw_code TEXT NOT NULL,
+    row_cnt INTEGER NOT NULL DEFAULT 0,
+    total_rows INTEGER NOT NULL DEFAULT 0,
+    pct REAL NOT NULL DEFAULT 0.0,
+    scanned_at TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (schema_name, table_name, column_name, raw_code)
+);
+CREATE INDEX IF NOT EXISTS idx_eam_schema ON enum_audit_missing(schema_name, row_cnt DESC);
+CREATE INDEX IF NOT EXISTS idx_eam_tbl ON enum_audit_missing(schema_name, table_name, column_name);
 """
 
 
@@ -644,9 +789,22 @@ def _read_seed(name: str) -> Any:
     return json.loads(p.read_text(encoding="utf-8"))
 
 
+_TEMP_TOKEN_RE = re.compile(
+    r"(?:^|_)(?:bak\d*|bk\d*|tmp\d*|temp\d*|backup\d*|prev\d+[a-z]?)(?:_|$)",
+    re.I,
+)
+
+
 def _is_temp_name(name: str) -> int:
-    tl = name.lower()
-    return 1 if any(tok in tl for tok in ("_bak", "_bk", "_tmp", "_temp", "_backup", "__csv_", "2024", "2025", "2026")) else 0
+    """精准识别临时/备份表名（按分段边界匹配，避免误伤 ods_tms_tmpayment* 等正常业务表）。"""
+    tl = (name or "").strip().lower()
+    if not tl:
+        return 0
+    if "__csv_" in tl:
+        return 1
+    if _TEMP_TOKEN_RE.search(tl):
+        return 1
+    return 1 if re.search(r"_20\d{6}(?:bk|bak|_|$)", tl) else 0
 
 
 def _ensure_schema_columns(conn: sqlite3.Connection) -> None:
@@ -656,16 +814,26 @@ def _ensure_schema_columns(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE bi_views ADD COLUMN folder_path TEXT NOT NULL DEFAULT ''")
     if "source_metrics_json" not in bv_cols:
         conn.execute("ALTER TABLE bi_views ADD COLUMN source_metrics_json TEXT NOT NULL DEFAULT '[]'")
+    if "dashboards_json" not in bv_cols:
+        conn.execute("ALTER TABLE bi_views ADD COLUMN dashboards_json TEXT NOT NULL DEFAULT '[]'")
     if "metric_mode" not in bv_cols:
         conn.execute("ALTER TABLE bi_views ADD COLUMN metric_mode TEXT NOT NULL DEFAULT 'table_only'")
+
+    ln_cols = {r["name"] for r in conn.execute("PRAGMA table_info(lineage_nodes)").fetchall()}
+    if "meta_json" not in ln_cols:
+        conn.execute("ALTER TABLE lineage_nodes ADD COLUMN meta_json TEXT NOT NULL DEFAULT '{}'")
 
     le_cols = {r["name"] for r in conn.execute("PRAGMA table_info(lineage_edges)").fetchall()}
     if "edge_level" not in le_cols:
         conn.execute("ALTER TABLE lineage_edges ADD COLUMN edge_level TEXT NOT NULL DEFAULT 'table'")
+    if "detail_json" not in le_cols:
+        conn.execute("ALTER TABLE lineage_edges ADD COLUMN detail_json TEXT NOT NULL DEFAULT '{}'")
     conn.execute("UPDATE lineage_edges SET edge_level='metric' WHERE src LIKE 'metric.%' AND tgt LIKE 'bi.%' AND edge_level != 'metric'")
 
     mm_cols = {r["name"] for r in conn.execute("PRAGMA table_info(meta_metrics)").fetchall()}
     for col_name, col_def in (
+        ("source_metric", "TEXT NOT NULL DEFAULT ''"),
+        ("schd_lvl", "TEXT NOT NULL DEFAULT ''"),
         ("metric_exp", "TEXT NOT NULL DEFAULT ''"),
         ("valid_dim", "TEXT NOT NULL DEFAULT ''"),
         ("is_del", "TEXT NOT NULL DEFAULT '0'"),
@@ -1042,6 +1210,29 @@ def _migrate_consolidation_v24(conn: sqlite3.Connection) -> None:
     logger.info("治理库 v2.4 指标整合无损迁移完成: %d 条指标元信息、%d 条 BI 指标血缘", len(metrics_cat), len(bm_rows))
 
 
+def _refresh_regulatory_review(conn: sqlite3.Connection, ont: dict[str, Any]) -> None:
+    """刷新审查派生列，保留原始业务说明和其他目录属性。兼容没有审查数据的旧包。"""
+    status = ont.get("regulatory_status")
+    if not status:
+        return
+    groups = ont.get("field_summary") or []
+    if not groups or len({x["group"] for x in groups}) != len(groups):
+        raise ValueError("监管字段审查缺失或表名重复")
+    rows = []
+    for x in groups:
+        counts = tuple(int(x[k]) for k in ("total", "verified", "partial", "todo"))
+        if x["group"] not in status or min(counts) < 0 or counts[0] != sum(counts[1:]):
+            raise ValueError("监管审查表名、字段数或分项不一致")
+        rows.append((x["group"], x.get("file", ""), *counts))
+    updates = [(v["final_mapping"], v["grade"], table) for table, v in status.items()]
+    conn.execute("DELETE FROM ont_field_summary")
+    conn.executemany(
+        "INSERT INTO ont_field_summary(grp_name,file_name,total,verified,partial,todo) VALUES (?,?,?,?,?,?)",
+        rows,
+    )
+    conn.executemany("UPDATE reg_mappings SET final_mapping=?,grade=? WHERE jg_table=?", updates)
+
+
 def _migrate_ontology_v30(conn: sqlite3.Connection) -> None:
     """v3.0 无损融合迁移: 同步监管集市 v1.1 实证实体与新表、全量指标定义及资产目录 DWD 码值分析。"""
     p = DATA_DIR / "ontology_enriched.json"
@@ -1051,7 +1242,9 @@ def _migrate_ontology_v30(conn: sqlite3.Connection) -> None:
     now = _now()
     ont = data.get("ontology") or {}
 
-    # 1. 刷新基础本体实证表（系统、编号、关系、术语与物理拓扑）
+    _refresh_regulatory_review(conn, ont)
+
+    # 1. 刷新基础本体实证表（监管集市 v1.1: 16 系统 / 50 编号 / 75 关系 / 52 术语 / 44 物理拓扑）
     if ont.get("systems"):
         conn.execute("DELETE FROM ont_systems")
         conn.executemany(
@@ -1170,7 +1363,8 @@ def _migrate_ontology_v30(conn: sqlite3.Connection) -> None:
                     (int(cnt_row["tc"] or 0), int(cnt_row["cc"] or 0), tid),
                 )
 
-    # 3. 补齐监管集市独有解析的指标定义与 DWD->指标/ADS 血缘边
+    # 3. 补齐监管集市独有解析的指标定义与 DWD->指标/ADS 血缘边（若已升级至 v4.0 生产高精度血缘则不再覆盖血缘表）
+    has_v40_lin = bool(conn.execute("SELECT 1 FROM kv_meta WHERE k='migrated_lineage_v40'").fetchone())
     m_items = (data.get("metrics") or {}).get("items") or []
     for m in m_items:
         mc = str(m.get("metric_code") or "").strip().upper()
@@ -1190,6 +1384,8 @@ def _migrate_ontology_v30(conn: sqlite3.Connection) -> None:
                 m.get("valid_dim", ""), m.get("is_del", "0") or "0", m.get("start_dt", ""), m.get("end_dt", ""), now,
             ),
         )
+        if has_v40_lin:
+            continue
         # 补 DWD->metric 血缘边（若 dwd_sources 或 source_table 有明确 dwd 表）
         src_raw = f"{m.get('source_table', '')} {m.get('dwd_sources', '')}"
         for tbl_m in re.findall(r"\b((?:dwd|dim|ods|rec)_[a-z0-9_]+)\b", src_raw, re.I):
@@ -1200,14 +1396,18 @@ def _migrate_ontology_v30(conn: sqlite3.Connection) -> None:
                 tgt_node = f"metric.{mc}"
                 conn.execute(
                     "INSERT OR IGNORE INTO lineage_nodes(id,schema_name,name,cn,layer_rank,layer_label,node_type) VALUES (?,?,?,?,?,?,?)",
-                    (tgt_node, "metric", mc, m.get("metric_name", mc), 3, "指标", "metric"),
+                    (tgt_node, "metric", mc, m.get("metric_name", mc), 6, "DWS指标", "metric"),
                 )
                 conn.execute(
                     "INSERT OR IGNORE INTO lineage_edges(src,tgt,origin,job,col_count,verify,edge_level) VALUES (?,?,?,?,?,?,?)",
-                    (src_node, tgt_node, "ontology_v3", m.get("script", ""), 0, "实测", "metric"),
+                    (src_node, tgt_node, "ontology_v3", m.get("script", ""), 0, "实测", "table"),
                 )
+    if not has_v40_lin:
+        conn.execute(
+            "UPDATE lineage_edges SET edge_level='table' WHERE origin='ontology_v3' AND src NOT LIKE 'metric.%' AND edge_level='metric'"
+        )
 
-    # 4. 导入资产目录 DWD 码值分析（字段统计、枚举分布与冲突汇总）
+    # 4. 导入资产目录 DWD 码值分析（754 字段统计 + 4,597 生产枚举分布 + 冲突汇总）
     ea = data.get("enum_analysis") or {}
     efields = ea.get("fields") or []
     evalues = ea.get("values") or []
@@ -1281,6 +1481,433 @@ def _migrate_ontology_v30(conn: sqlite3.Connection) -> None:
     )
 
 
+def _migrate_align_bi_view_ids(conn: sqlite3.Connection) -> None:
+    """无损对齐 lineage_bi_metrics.bi_view_id 到 bi_views.id（修复 32 位 GienBI UUID 失配）。"""
+    hex_re = re.compile(r"^[0-9a-f]{32}$", re.I)
+    bv_rows = conn.execute("SELECT id, name, source_metrics_json FROM bi_views").fetchall()
+    bv_ids = {r["id"] for r in bv_rows}
+    bv_by_name: dict[str, list[dict[str, Any]]] = {}
+    for r in bv_rows:
+        try:
+            sm = set(json.loads(r["source_metrics_json"] or "[]"))
+        except Exception:
+            sm = set()
+        bv_by_name.setdefault(r["name"], []).append({"id": r["id"], "metrics": sm})
+
+    bm_rows = conn.execute(
+        "SELECT id, bi_view_id, bi_view_name, metric_code FROM lineage_bi_metrics"
+    ).fetchall()
+    by_vid: dict[str, list[sqlite3.Row]] = {}
+    for r in bm_rows:
+        by_vid.setdefault(r["bi_view_id"], []).append(r)
+
+    updated = 0
+    for vid, rows in by_vid.items():
+        if vid in bv_ids or not hex_re.match(vid or ""):
+            continue
+        vname = rows[0]["bi_view_name"] or vid
+        cands = bv_by_name.get(vname) or []
+        if len(cands) == 1:
+            target_id = cands[0]["id"]
+        elif len(cands) > 1:
+            mcodes = {r["metric_code"] for r in rows}
+            target_id = max(cands, key=lambda c: len(mcodes & c["metrics"]))["id"]
+        else:
+            target_id = vname
+        if target_id == vid:
+            continue
+        for r in rows:
+            exists = conn.execute(
+                "SELECT 1 FROM lineage_bi_metrics WHERE bi_view_id=? AND metric_code=?",
+                (target_id, r["metric_code"]),
+            ).fetchone()
+            if exists:
+                conn.execute("DELETE FROM lineage_bi_metrics WHERE id=?", (r["id"],))
+            else:
+                conn.execute(
+                    "UPDATE lineage_bi_metrics SET bi_view_id=? WHERE id=?",
+                    (target_id, r["id"]),
+                )
+            updated += 1
+    if updated:
+        logger.info("BI 指标血缘 bi_view_id 无损对齐完成: 修正 %d 条记录", updated)
+    conn.execute(
+        "UPDATE lineage_edges SET edge_level='table' WHERE origin='ontology_v3' AND src NOT LIKE 'metric.%' AND edge_level='metric'"
+    )
+
+
+def _migrate_lineage_v40(conn: sqlite3.Connection) -> None:
+    """v4.0 高精度生产血缘无损升级: 刷新 ODS/REC/DIM/DWD/DWS/ADS/BI 全链路表级 + DWS 指标级血缘。
+
+    完整保留用户手工登记边 (origin IN ('manual','manual_sql'))、手工指标映射与 custom_* BI 视图。
+    """
+    lin = _read_seed("lineage")
+    meta = lin.get("meta") or {}
+    if not str(meta.get("version") or "").startswith("4."):
+        return
+    cat = _read_seed("catalog")
+    now = _now()
+
+    # 1. 快照保留全部用户手工数据
+    manual_edges = [
+        dict(r)
+        for r in conn.execute(
+            "SELECT src, tgt, origin, job, col_count, verify, edge_level, detail_json "
+            "FROM lineage_edges WHERE origin IN ('manual', 'manual_sql')"
+        ).fetchall()
+    ]
+    manual_nids: set[str] = set()
+    for me in manual_edges:
+        manual_nids.add(me["src"])
+        manual_nids.add(me["tgt"])
+    manual_nodes: list[dict[str, Any]] = []
+    if manual_nids:
+        ph = ", ".join("?" * len(manual_nids))
+        manual_nodes = [
+            dict(r)
+            for r in conn.execute(
+                f"SELECT id, schema_name, name, cn, layer_rank, layer_label, node_type, meta_json "
+                f"FROM lineage_nodes WHERE id IN ({ph})",
+                list(manual_nids),
+            ).fetchall()
+        ]
+    manual_bm = [
+        dict(r)
+        for r in conn.execute(
+            "SELECT bi_view_id, bi_view_name, bi_category, bi_folder, metric_code, metric_name, "
+            "metric_domain, via_table, usage_type, usage_alias, origin, updated_at "
+            "FROM lineage_bi_metrics WHERE origin IN ('manual', 'manual_sql')"
+        ).fetchall()
+    ]
+    custom_views = [
+        dict(r)
+        for r in conn.execute(
+            "SELECT id, name, category, folder_path, sql_preview FROM bi_views WHERE id LIKE 'custom_%'"
+        ).fetchall()
+    ]
+
+    # 2. 刷新指标目录元数据 (含 live hub/is_del/metric_exp/valid_dim)
+    metrics_cat = lin.get("metrics_catalog") or []
+    if metrics_cat:
+        conn.executemany(
+            """
+            INSERT INTO meta_metrics(metric_code,metric_name,lvl1_type,lvl2_type,lvl3_type,
+                metric_unit,metric_freq,metric_type,source_table,metric_desc,
+                metric_exp,valid_dim,is_achieve,is_del,start_dt,end_dt,updated_at)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(metric_code) DO UPDATE SET
+                metric_name=CASE WHEN excluded.metric_name!='' THEN excluded.metric_name ELSE meta_metrics.metric_name END,
+                lvl1_type=CASE WHEN excluded.lvl1_type!='' THEN excluded.lvl1_type ELSE meta_metrics.lvl1_type END,
+                lvl2_type=CASE WHEN excluded.lvl2_type!='' THEN excluded.lvl2_type ELSE meta_metrics.lvl2_type END,
+                lvl3_type=CASE WHEN excluded.lvl3_type!='' THEN excluded.lvl3_type ELSE meta_metrics.lvl3_type END,
+                metric_unit=CASE WHEN excluded.metric_unit!='' THEN excluded.metric_unit ELSE meta_metrics.metric_unit END,
+                metric_freq=CASE WHEN excluded.metric_freq!='' THEN excluded.metric_freq ELSE meta_metrics.metric_freq END,
+                metric_type=CASE WHEN excluded.metric_type!='' THEN excluded.metric_type ELSE meta_metrics.metric_type END,
+                source_table=CASE WHEN excluded.source_table!='' THEN excluded.source_table ELSE meta_metrics.source_table END,
+                metric_desc=CASE WHEN excluded.metric_desc!='' THEN excluded.metric_desc ELSE meta_metrics.metric_desc END,
+                metric_exp=CASE WHEN excluded.metric_exp!='' THEN excluded.metric_exp ELSE meta_metrics.metric_exp END,
+                valid_dim=CASE WHEN excluded.valid_dim!='' THEN excluded.valid_dim ELSE meta_metrics.valid_dim END,
+                is_achieve=excluded.is_achieve,
+                is_del=excluded.is_del,
+                start_dt=excluded.start_dt,
+                end_dt=excluded.end_dt,
+                updated_at=excluded.updated_at
+            """,
+            [
+                (
+                    m["metric_code"], m.get("metric_name", ""), m.get("lvl1_type", ""),
+                    m.get("lvl2_type", ""), m.get("lvl3_type", ""), m.get("metric_unit", ""),
+                    m.get("metric_freq", ""), m.get("metric_type", ""), m.get("source_table", ""),
+                    m.get("metric_desc", ""), m.get("metric_exp", ""), m.get("valid_dim", ""),
+                    m.get("is_achieve", ""), m.get("is_del", "0") or "0",
+                    m.get("start_dt", ""), m.get("end_dt", ""), now,
+                )
+                for m in metrics_cat
+                if m.get("metric_code")
+            ],
+        )
+
+    # 3. 刷新非自定义 BI 数据集（全量对齐线上 GienBI 364 个有效数据集，含 dashboards_json）
+    bi_seed = cat.get("bi_views") or []
+    if bi_seed:
+        conn.execute("DELETE FROM bi_views WHERE id NOT LIKE 'custom_%'")
+        conn.executemany(
+            """
+            INSERT OR REPLACE INTO bi_views(
+                id,name,category,folder_path,source_tables_json,source_metrics_json,
+                dashboards_json,metric_mode,sql_preview,updated_at
+            ) VALUES (?,?,?,?,?,?,?,?,?,?)
+            """,
+            [
+                (
+                    v["id"], v["name"], v.get("category", "综合分析"), v.get("folder_path", ""),
+                    json.dumps(v.get("source_tables") or [], ensure_ascii=False),
+                    json.dumps(v.get("source_metrics") or [], ensure_ascii=False),
+                    json.dumps(v.get("dashboards") or [], ensure_ascii=False),
+                    v.get("metric_mode", "table_only"),
+                    v.get("sql_preview", ""), now,
+                )
+                for v in bi_seed
+            ],
+        )
+
+    # 4. 清理已 DROP 的冗余 DWS 拆分表并增补新发现的生产在库核心表
+    for dt in DROPPED_LINEAGE_TABLES:
+        conn.execute("DELETE FROM meta_tables WHERE id=?", (dt,))
+    for t in cat.get("tables") or []:
+        tid = str(t.get("id") or "").lower()
+        if not tid or tid in DROPPED_LINEAGE_TABLES:
+            continue
+        conn.execute(
+            """
+            INSERT INTO meta_tables(
+                id,schema_name,table_name,table_type,layer,db_comment,custom_cn,domain,source_sys,
+                pk_cols,load_strategy,owner_dept,biz_desc,col_count,cn_col_count,std_col_count,
+                row_count_ref,verify_status,is_temp,in_live,updated_at
+            ) VALUES (?,?,?,?,?,?,'',?,?,?,?,'','',?,?,?,?,?,?,1,?)
+            ON CONFLICT(id) DO UPDATE SET
+                db_comment=CASE WHEN meta_tables.db_comment='' AND excluded.db_comment!='' THEN excluded.db_comment ELSE meta_tables.db_comment END,
+                table_type=excluded.table_type
+            """,
+            (
+                tid, t["schema"].lower(), t["table"], t.get("type", "TABLE"),
+                t.get("layer", t["schema"]).lower(), t.get("cn", ""),
+                t.get("domain", ""), t.get("source_sys", ""), t.get("pk", ""),
+                t.get("load_strategy", ""),
+                int(t.get("col_count") or 0), int(t.get("cn_col_count") or 0),
+                int(t.get("std_col_count") or 0), int(t.get("row_count_ref") or 0),
+                t.get("verify_status", ""), 1 if t.get("is_temp") else 0, now,
+            ),
+        )
+
+    # 5. 全量重建高精度 v4.0 血缘节点、边、字段血缘与 BI 指标血缘
+    conn.execute("DELETE FROM lineage_nodes")
+    conn.execute("DELETE FROM lineage_edges")
+    conn.execute("DELETE FROM lineage_bi_metrics")
+    conn.execute("DELETE FROM lineage_col_edges")
+
+    conn.executemany(
+        """
+        INSERT OR IGNORE INTO lineage_nodes(
+            id,schema_name,name,cn,layer_rank,layer_label,node_type,meta_json
+        ) VALUES (?,?,?,?,?,?,?,?)
+        """,
+        [
+            (
+                n["id"], n.get("schema", ""), n["name"], n.get("cn", ""),
+                int(n["layer_rank"]) if n.get("layer_rank") is not None else 4,
+                n.get("layer_label", ""), n.get("node_type", "table"),
+                json.dumps(n.get("meta") or {}, ensure_ascii=False),
+            )
+            for n in lin.get("nodes") or []
+        ],
+    )
+    conn.executemany(
+        """
+        INSERT OR IGNORE INTO lineage_edges(
+            src,tgt,origin,job,col_count,verify,edge_level,detail_json
+        ) VALUES (?,?,?,?,?,?,?,?)
+        """,
+        [
+            (
+                e["src"], e["tgt"], e.get("origin", "dsmp_online"), e.get("job", ""),
+                int(e.get("col_count") or 0), e.get("verify", ""),
+                e.get("edge_level") or ("metric" if str(e["src"]).startswith("metric.") and str(e["tgt"]).startswith("bi.") else "table"),
+                json.dumps(e.get("detail") or {}, ensure_ascii=False),
+            )
+            for e in lin.get("edges") or []
+        ],
+    )
+    conn.executemany(
+        """
+        INSERT OR IGNORE INTO lineage_col_edges(
+            src_table,src_col,tgt_table,tgt_col,expr,origin
+        ) VALUES (?,?,?,?,?,?)
+        """,
+        [
+            (
+                c["src_table"], c.get("src_col", ""), c["tgt_table"], c["tgt_col"],
+                c.get("expr", ""), c.get("origin", "生产DDP血缘"),
+            )
+            for c in lin.get("column_lineage") or []
+        ],
+    )
+    conn.executemany(
+        """
+        INSERT OR IGNORE INTO lineage_bi_metrics(
+            bi_view_id,bi_view_name,bi_category,bi_folder,metric_code,metric_name,
+            metric_domain,via_table,usage_type,usage_alias,origin,updated_at
+        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+        """,
+        [
+            (
+                r["bi_view_id"], r["bi_view_name"], r.get("bi_category", ""), r.get("bi_folder", ""),
+                r["metric_code"], r.get("metric_name", ""), r.get("metric_domain", ""),
+                r.get("via_table", ""), r.get("usage_type", "sql_ref"), r.get("usage_alias", ""),
+                r.get("origin", "gienbi_metric"), now,
+            )
+            for r in lin.get("bi_metric_lineage") or []
+        ],
+    )
+
+    # 6. 恢复用户自定义 BI 视图与手工登记的血缘节点/边/BI指标映射
+    for cv in custom_views:
+        sync_single_bi_view_lineage(
+            conn, cv["id"], cv["name"], cv["category"], cv["sql_preview"], folder_path=cv.get("folder_path", "")
+        )
+    for mn in manual_nodes:
+        conn.execute(
+            "INSERT OR IGNORE INTO lineage_nodes(id,schema_name,name,cn,layer_rank,layer_label,node_type,meta_json) VALUES (?,?,?,?,?,?,?,?)",
+            (
+                mn["id"], mn["schema_name"], mn["name"], mn["cn"],
+                int(mn["layer_rank"]), mn["layer_label"], mn["node_type"], mn.get("meta_json") or "{}",
+            ),
+        )
+    for me in manual_edges:
+        conn.execute(
+            "INSERT OR REPLACE INTO lineage_edges(src,tgt,origin,job,col_count,verify,edge_level,detail_json) VALUES (?,?,?,?,?,?,?,?)",
+            (
+                me["src"], me["tgt"], me["origin"], me["job"],
+                int(me.get("col_count") or 0), me["verify"], me["edge_level"], me.get("detail_json") or "{}",
+            ),
+        )
+    for mb in manual_bm:
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO lineage_bi_metrics(
+                bi_view_id,bi_view_name,bi_category,bi_folder,metric_code,metric_name,
+                metric_domain,via_table,usage_type,usage_alias,origin,updated_at
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+            """,
+            (
+                mb["bi_view_id"], mb["bi_view_name"], mb["bi_category"], mb["bi_folder"],
+                mb["metric_code"], mb["metric_name"], mb["metric_domain"], mb["via_table"],
+                mb["usage_type"], mb["usage_alias"], mb["origin"], mb["updated_at"],
+            ),
+        )
+
+    # 7. 持久化 v4.0 血缘元数据摘要（含采集时间、分层矩阵与统计）
+    conn.execute(
+        "INSERT OR REPLACE INTO kv_meta(k, v) VALUES('lineage_v40_meta', ?)",
+        (json.dumps(meta, ensure_ascii=False),),
+    )
+    flow_sum = meta.get("dm_flow_summary") or []
+    if flow_sum:
+        conn.execute(
+            "INSERT OR REPLACE INTO kv_meta(k, v) VALUES('flow_summary', ?)",
+            (json.dumps(flow_sum, ensure_ascii=False),),
+        )
+    logger.info(
+        "高精度血缘 v4.0 无损迁移完成: %d 节点 / %d 边 / %d 字段血缘 / %d BI指标链 (保留 %d 人工边, %d 自定义BI视图)",
+        len(lin.get("nodes") or []),
+        len(lin.get("edges") or []),
+        len(lin.get("column_lineage") or []),
+        len(lin.get("bi_metric_lineage") or []),
+        len(manual_edges),
+        len(custom_views),
+    )
+
+
+def _migrate_field_row_lineage_v41(conn: sqlite3.Connection) -> None:
+    """无损升级至 v4.1 全链路字段级 + DWS 指标行级血缘（保留人工字段边）。"""
+    lin = _read_seed("lineage")
+    col_edges = lin.get("column_lineage") or []
+    if not col_edges:
+        return
+    # 确保新增的 metric.* / bi.* 节点入库（不覆盖已有节点）
+    conn.executemany(
+        """
+        INSERT OR IGNORE INTO lineage_nodes(
+            id,schema_name,name,cn,layer_rank,layer_label,node_type,meta_json
+        ) VALUES (?,?,?,?,?,?,?,?)
+        """,
+        [
+            (
+                n["id"], n.get("schema", ""), n["name"], n.get("cn", ""),
+                int(n["layer_rank"]) if n.get("layer_rank") is not None else 4,
+                n.get("layer_label", ""), n.get("node_type", "table"),
+                json.dumps(n.get("meta") or {}, ensure_ascii=False),
+            )
+            for n in lin.get("nodes") or []
+        ],
+    )
+    # 无损替换非人工字段/行级血缘边
+    conn.execute("DELETE FROM lineage_col_edges WHERE origin NOT IN ('manual', '手工登记')")
+    conn.executemany(
+        """
+        INSERT OR IGNORE INTO lineage_col_edges(
+            src_table,src_col,tgt_table,tgt_col,expr,origin
+        ) VALUES (?,?,?,?,?,?)
+        """,
+        [
+            (
+                c["src_table"], c.get("src_col", ""), c["tgt_table"], c["tgt_col"],
+                c.get("expr", ""), c.get("origin", "ADMS开发血缘"),
+            )
+            for c in col_edges
+        ],
+    )
+    meta = dict(lin.get("meta") or {})
+    row = conn.execute("SELECT v FROM kv_meta WHERE k='lineage_v40_meta'").fetchone()
+    if row:
+        try:
+            old_meta = json.loads(row[0])
+            old_meta.update({
+                "version": meta.get("version") or "4.1.0",
+                "col_lineage_count": conn.execute("SELECT COUNT(*) FROM lineage_col_edges").fetchone()[0],
+                "col_lineage_summary": meta.get("col_lineage_summary") or {},
+                "updated_at": meta.get("updated_at") or _now(),
+            })
+            conn.execute("UPDATE kv_meta SET v=? WHERE k='lineage_v40_meta'", (json.dumps(old_meta, ensure_ascii=False),))
+        except Exception:
+            pass
+    logger.info("全链路字段+指标行级血缘 v4.1 无损升级完成: %d 条字段/行级血缘边", len(col_edges))
+
+
+def verified_generated_fields(table: str) -> dict[str, str]:
+    """返回无物理源字段的已核验生成规则，保留脚本版本。"""
+    record = _read_seed("verified_field_lineage")["tables"].get(table.strip().lower())
+    if not record:
+        return {}
+    return {name: f"{rule} 依据：{record['evidence']}。" for name, rule in record["generated"].items()}
+
+
+def _sync_verified_fields(conn: sqlite3.Connection, *, rebuilt: bool = False) -> None:
+    package = _read_seed("verified_field_lineage")
+    revision = package["revision"]
+    previous = conn.execute("SELECT v FROM kv_meta WHERE k='verified_field_lineage'").fetchone()
+    if not rebuilt and previous and previous[0] == revision:
+        return
+    origin = "生产调度脚本核验"
+    conn.execute("DELETE FROM lineage_col_edges WHERE origin=?", (origin,))
+    for table, record in package["tables"].items():
+        conn.executemany(
+            "INSERT OR IGNORE INTO lineage_col_edges(src_table,src_col,tgt_table,tgt_col,expr,origin) VALUES(?,?,?,?,?,?)",
+            [(record["source"], src, table, dest, f"{rule} · {record['evidence']}", origin)
+             for src, dest, rule in record["mappings"]],
+        )
+    row = conn.execute("SELECT v FROM kv_meta WHERE k='lineage_v40_meta'").fetchone()
+    if row:
+        meta = json.loads(row[0])
+        meta["col_lineage_count"] = conn.execute("SELECT COUNT(*) FROM lineage_col_edges").fetchone()[0]
+        conn.execute("UPDATE kv_meta SET v=? WHERE k='lineage_v40_meta'", (json.dumps(meta, ensure_ascii=False),))
+    conn.execute("INSERT OR REPLACE INTO kv_meta(k,v) VALUES('verified_field_lineage',?)", (revision,))
+
+
+def force_refresh_lineage_v40() -> None:
+    """显式重刷本地治理库的 v4.0 生产高精度血缘数据（供 build_prod_lineage.py 调用）。"""
+    conn = _connect()
+    try:
+        conn.executescript(SCHEMA_SQL)
+        _ensure_schema_columns(conn)
+        _migrate_lineage_v40(conn)
+        _sync_verified_fields(conn, rebuilt=True)
+        conn.execute("INSERT OR REPLACE INTO kv_meta(k, v) VALUES('migrated_lineage_v40', ?)", (_now(),))
+        conn.commit()
+    finally:
+        conn.close()
+
+
 def force_refresh_ontology_v30() -> None:
     """显式重刷本地治理库的 v3.0 本体融合数据（供 sync_enterprise_ontology.py 调用）。"""
     conn = _connect()
@@ -1311,6 +1938,8 @@ def ensure_initialized() -> None:
             if not row:
                 _bootstrap_from_seeds(conn)
                 _migrate_ontology_v30(conn)
+                _migrate_align_bi_view_ids(conn)
+                _migrate_lineage_v40(conn)
                 now = _now()
                 conn.execute("INSERT OR REPLACE INTO kv_meta(k, v) VALUES('seeded_v2', ?)", (now,))
                 conn.execute("INSERT OR REPLACE INTO kv_meta(k, v) VALUES('migrated_bi_metrics_v1', ?)", (now,))
@@ -1318,6 +1947,8 @@ def ensure_initialized() -> None:
                 conn.execute("INSERT OR REPLACE INTO kv_meta(k, v) VALUES('migrated_consolidation_v24', ?)", (now,))
                 conn.execute("INSERT OR REPLACE INTO kv_meta(k, v) VALUES('migrated_consolidation_v241', ?)", (now,))
                 conn.execute("INSERT OR REPLACE INTO kv_meta(k, v) VALUES('migrated_ontology_v30', ?)", (now,))
+                conn.execute("INSERT OR REPLACE INTO kv_meta(k, v) VALUES('migrated_bi_view_id_align_v1', ?)", (now,))
+                conn.execute("INSERT OR REPLACE INTO kv_meta(k, v) VALUES('migrated_lineage_v40', ?)", (now,))
                 conn.commit()
             else:
                 mig = conn.execute("SELECT v FROM kv_meta WHERE k = 'migrated_bi_metrics_v1'").fetchone()
@@ -1343,6 +1974,46 @@ def ensure_initialized() -> None:
                     _migrate_ontology_v30(conn)
                     conn.execute("INSERT OR REPLACE INTO kv_meta(k, v) VALUES('migrated_ontology_v30', ?)", (_now(),))
                     conn.commit()
+                mig_bi_align = conn.execute("SELECT v FROM kv_meta WHERE k = 'migrated_bi_view_id_align_v1'").fetchone()
+                if not mig_bi_align:
+                    _migrate_align_bi_view_ids(conn)
+                    conn.execute("INSERT OR REPLACE INTO kv_meta(k, v) VALUES('migrated_bi_view_id_align_v1', ?)", (_now(),))
+                    conn.commit()
+                mig_v3_edge = conn.execute("SELECT v FROM kv_meta WHERE k = 'migrated_ontology_v3_edge_level_v1'").fetchone()
+                if not mig_v3_edge:
+                    conn.execute(
+                        "UPDATE lineage_edges SET edge_level='table' WHERE origin='ontology_v3' AND src NOT LIKE 'metric.%' AND edge_level='metric'"
+                    )
+                    conn.execute("INSERT OR REPLACE INTO kv_meta(k, v) VALUES('migrated_ontology_v3_edge_level_v1', ?)", (_now(),))
+                    conn.commit()
+                mig_v40 = conn.execute("SELECT v FROM kv_meta WHERE k = 'migrated_lineage_v40'").fetchone()
+                if not mig_v40:
+                    _migrate_lineage_v40(conn)
+                    conn.execute("INSERT OR REPLACE INTO kv_meta(k, v) VALUES('migrated_lineage_v40', ?)", (_now(),))
+                    conn.commit()
+                mig_v41 = conn.execute("SELECT v FROM kv_meta WHERE k = 'migrated_field_row_lineage_v41'").fetchone()
+                if not mig_v41:
+                    _migrate_field_row_lineage_v41(conn)
+                    conn.execute("INSERT OR REPLACE INTO kv_meta(k, v) VALUES('migrated_field_row_lineage_v41', ?)", (_now(),))
+                    conn.commit()
+            if not conn.execute("SELECT 1 FROM kv_meta WHERE k='demo_field_sources_v1'").fetchone():
+                seed = _read_seed("lineage")
+                fields = [r for r in seed["column_lineage"] if r["origin"] == "demo"]
+                if not fields:
+                    raise ValueError("缺少合成演示字段映射")
+                with conn:
+                    conn.execute("DELETE FROM lineage_col_edges WHERE origin='demo'")
+                    conn.executemany(
+                        "INSERT OR IGNORE INTO lineage_col_edges(src_table,src_col,tgt_table,tgt_col,expr,origin) "
+                        "VALUES(:src_table,:src_col,:tgt_table,:tgt_col,:expr,:origin)", fields)
+                    row = conn.execute("SELECT v FROM kv_meta WHERE k='lineage_v40_meta'").fetchone()
+                    if row:
+                        meta = json.loads(row[0])
+                        meta["col_lineage_count"] = conn.execute("SELECT COUNT(*) FROM lineage_col_edges").fetchone()[0]
+                        conn.execute("UPDATE kv_meta SET v=? WHERE k='lineage_v40_meta'", (json.dumps(meta, ensure_ascii=False),))
+                    conn.execute("INSERT INTO kv_meta(k,v) VALUES('demo_field_sources_v1',?)", (_now(),))
+            with conn:
+                _sync_verified_fields(conn)
         finally:
             conn.close()
         _initialized_path = cur_path
@@ -1514,12 +2185,13 @@ def _bootstrap_from_seeds(conn: sqlite3.Connection) -> None:
     )
     _seed_ontology_extras(conn, ont)
     conn.executemany(
-        "INSERT OR IGNORE INTO bi_views(id,name,category,folder_path,source_tables_json,source_metrics_json,metric_mode,sql_preview,updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
+        "INSERT OR IGNORE INTO bi_views(id,name,category,folder_path,source_tables_json,source_metrics_json,dashboards_json,metric_mode,sql_preview,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
         [
             (
                 v["id"], v["name"], v.get("category", "综合分析"), v.get("folder_path", ""),
                 json.dumps(v.get("source_tables") or [], ensure_ascii=False),
                 json.dumps(v.get("source_metrics") or [], ensure_ascii=False),
+                json.dumps(v.get("dashboards") or [], ensure_ascii=False),
                 v.get("metric_mode", "table_only"),
                 v.get("sql_preview", ""), now,
             )
@@ -1553,21 +2225,23 @@ def _bootstrap_from_seeds(conn: sqlite3.Connection) -> None:
 
     # 5. lineage
     conn.executemany(
-        "INSERT OR IGNORE INTO lineage_nodes VALUES (?,?,?,?,?,?,?)",
+        "INSERT OR IGNORE INTO lineage_nodes(id,schema_name,name,cn,layer_rank,layer_label,node_type,meta_json) VALUES (?,?,?,?,?,?,?,?)",
         [
             (n["id"], n.get("schema",""), n["name"], n.get("cn",""),
-             int(n["layer_rank"]) if n.get("layer_rank") is not None else 2,
-             n.get("layer_label",""), n.get("node_type","table"))
+             int(n["layer_rank"]) if n.get("layer_rank") is not None else 4,
+             n.get("layer_label",""), n.get("node_type","table"),
+             json.dumps(n.get("meta") or {}, ensure_ascii=False))
             for n in lin.get("nodes") or []
         ],
     )
     conn.executemany(
-        "INSERT OR IGNORE INTO lineage_edges(src,tgt,origin,job,col_count,verify,edge_level) VALUES (?,?,?,?,?,?,?)",
+        "INSERT OR IGNORE INTO lineage_edges(src,tgt,origin,job,col_count,verify,edge_level,detail_json) VALUES (?,?,?,?,?,?,?,?)",
         [
             (
                 e["src"], e["tgt"], e.get("origin","seed"), e.get("job",""),
                 int(e.get("col_count") or 0), e.get("verify",""),
                 e.get("edge_level") or ("metric" if str(e["src"]).startswith("metric.") and str(e["tgt"]).startswith("bi.") else "table"),
+                json.dumps(e.get("detail") or {}, ensure_ascii=False),
             )
             for e in lin.get("edges") or []
         ],
@@ -1677,11 +2351,22 @@ def normalize_table_ref(schema: str, table: str) -> Optional[str]:
     if sl in _KNOWN_SCHEMAS:
         return f"{sl}.{tl}"
     if sl in _ALIAS_SCHEMAS:
+        # Preserve named views in their owner schema. Only physical copies map by prefix.
+        if tl.startswith("v_"):
+            return f"{sl}.{tl}"
         for pref, real_sch in _PREFIX_TO_SCHEMA:
             if tl.startswith(pref):
                 return f"{real_sch}.{tl}"
         return None
     return f"{sl}.{tl}"
+
+
+def infer_metric_val_table(metric_code: str) -> str:
+    """按生产双结果表真实路由判定指标归属结果表（仅 ST-ACS / ST-BIL / ST-RSK / ST-DPT-01-0002-B 归 dws_metric_val_st）。"""
+    cu = (metric_code or "").strip().upper()
+    if cu.startswith(("ST-ACS-", "ST-BIL-", "ST-RSK-")) or cu == "ST-DPT-01-0002-B":
+        return "dws.dws_metric_val_st"
+    return "dws.dws_metric_val"
 
 
 def parse_metric_source_refs(source_text: str) -> tuple[list[str], list[str]]:
@@ -2112,19 +2797,30 @@ def sync_metadata_from_db(include_ods_cols: bool = False) -> dict[str, Any]:
                 )
             else:
                 conn.execute(
-                    "UPDATE meta_tables SET table_type=?, db_comment=?, in_live=1, updated_at=? WHERE id=?",
-                    (t_type, cmt_s, now, tid),
+                    "UPDATE meta_tables SET table_type=?, db_comment=?, is_temp=?, in_live=1, updated_at=? WHERE id=?",
+                    (t_type, cmt_s, _is_temp_name(tstr), now, tid),
                 )
 
-        # 标记此前在线但本次消失的物理表(仅针对 ALLOWED_LIVE_SCHEMAS)
-        for tid, ex in prev_live.items():
-            if ex["schema_name"] in ALLOWED_LIVE_SCHEMAS and ex["in_live"] == 1 and tid not in seen_live:
-                removed_tables += 1
-                conn.execute("UPDATE meta_tables SET in_live=0, updated_at=? WHERE id=?", (now, tid))
-                conn.execute(
-                    "INSERT INTO meta_change_log(run_id,detected_at,schema_name,table_name,column_name,change_type,detail) VALUES (?,?,?,?,?,'TABLE_REMOVED',?)",
-                    (run_id, now, ex["schema_name"], ex["table_name"], "", "上次在线表在本次采集中未发现"),
-                )
+        # 清理此前存在但已在实库删除或迁入 BF 库的幽灵表（保留逻辑层 jg_dm，且要求本次实库采集非空以防异常误清）
+        pruned_ghosts = 0
+        if len(seen_live) >= 1:
+            for tid, ex in prev_live.items():
+                sc_low = str(ex["schema_name"] or "").lower()
+                if sc_low in ("bf", "tmp"):
+                    conn.execute("DELETE FROM meta_columns WHERE table_id=?", (tid,))
+                    conn.execute("DELETE FROM meta_tables WHERE id=?", (tid,))
+                    pruned_ghosts += 1
+                    continue
+                if sc_low in ALLOWED_LIVE_SCHEMAS and tid not in seen_live:
+                    if ex["in_live"] == 1:
+                        removed_tables += 1
+                        conn.execute(
+                            "INSERT INTO meta_change_log(run_id,detected_at,schema_name,table_name,column_name,change_type,detail) VALUES (?,?,?,?,?,'TABLE_REMOVED',?)",
+                            (run_id, now, ex["schema_name"], ex["table_name"], "", "表已从实库下线或迁入BF库，已从资产目录移除"),
+                        )
+                    conn.execute("DELETE FROM meta_columns WHERE table_id=?", (tid,))
+                    conn.execute("DELETE FROM meta_tables WHERE id=?", (tid,))
+                    pruned_ghosts += 1
 
         # 同步所选分层全部字段并记录字段级变更
         ph_prev = ", ".join("?" * len(col_schemas))
@@ -2315,13 +3011,38 @@ def sync_standards_from_db() -> dict[str, Any]:
         conn.close()
 
 
-def upsert_lineage_node(conn: sqlite3.Connection, nid: str, sch: str, name: str, cn: str = "", ntype: str = "table") -> None:
-    rank = 3 if ntype == "metric" else (5 if ntype in ("bi_view", "regulatory") else LAYER_RANK_MAP.get(sch, 2))
-    lbl = "DWS指标" if ntype == "metric" else ("BI数据集" if ntype == "bi_view" else ("监管报送" if ntype == "regulatory" else LAYER_SHORT_MAP.get(sch, sch.upper())))
+def upsert_lineage_node(
+    conn: sqlite3.Connection,
+    nid: str,
+    sch: str,
+    name: str,
+    cn: str = "",
+    ntype: str = "table",
+    meta: Optional[dict[str, Any]] = None,
+) -> None:
+    sl = (sch or "").lower()
+    if ntype == "metric":
+        rank = LINEAGE_LAYER_RANK_MAP["metric"]
+        lbl = "DWS指标"
+    elif ntype == "bi_view":
+        rank = LINEAGE_LAYER_RANK_MAP["bi"]
+        lbl = "BI数据集"
+    elif ntype == "regulatory":
+        rank = LINEAGE_LAYER_RANK_MAP["jg_dm"]
+        lbl = "监管报送"
+    elif nid.lower() in DWS_SUMMARY_TABLES:
+        rank = LINEAGE_LAYER_RANK_MAP["dws_summary"]
+        lbl = "DWS"
+    else:
+        rank = LINEAGE_LAYER_RANK_MAP.get(sl, 4)
+        lbl = LINEAGE_LAYER_LABEL_MAP.get(sl, LAYER_SHORT_MAP.get(sl, sl.upper()))
+    meta_s = json.dumps(meta, ensure_ascii=False) if meta is not None else "{}"
     conn.execute(
-        "INSERT INTO lineage_nodes(id,schema_name,name,cn,layer_rank,layer_label,node_type) VALUES (?,?,?,?,?,?,?) "
-        "ON CONFLICT(id) DO UPDATE SET cn=CASE WHEN excluded.cn!='' AND (lineage_nodes.cn='' OR lineage_nodes.cn=lineage_nodes.name) THEN excluded.cn ELSE lineage_nodes.cn END",
-        (nid, sch, name, cn, rank, lbl, ntype),
+        "INSERT INTO lineage_nodes(id,schema_name,name,cn,layer_rank,layer_label,node_type,meta_json) VALUES (?,?,?,?,?,?,?,?) "
+        "ON CONFLICT(id) DO UPDATE SET "
+        "cn=CASE WHEN excluded.cn!='' AND (lineage_nodes.cn='' OR lineage_nodes.cn=lineage_nodes.name) THEN excluded.cn ELSE lineage_nodes.cn END, "
+        "meta_json=CASE WHEN excluded.meta_json!='{}' THEN excluded.meta_json ELSE lineage_nodes.meta_json END",
+        (nid, sch, name, cn, rank, lbl, ntype, meta_s),
     )
 
 
@@ -2434,17 +3155,26 @@ def sync_lineage_from_db() -> dict[str, Any]:
         metric_rows = db.fetch_all(
             "SELECT metric_code, MAX(metric_name), MAX(source_table), MAX(lvl1_type), MAX(lvl2_type), "
             "MAX(lvl3_type), MAX(metric_unit), MAX(metric_freq), MAX(metric_type), MAX(metric_desc), "
-            "MAX(is_achieve), MAX(metric_exp), MAX(valid_dim), MAX(COALESCE(is_del,'0')), MAX(start_dt), MAX(end_dt) "
+            "MAX(is_achieve), MAX(metric_exp), MAX(valid_dim), MAX(COALESCE(is_del,'0')), MAX(start_dt), MAX(end_dt), "
+            "MAX(source_metric), MAX(schd_lvl) "
             "FROM dws.dws_metric_info GROUP BY metric_code"
         )
     except Exception:
         try:
             metric_rows = db.fetch_all(
-                "SELECT metric_code, MAX(metric_name), MAX(source_table) FROM dws.dws_metric_info "
-                "WHERE COALESCE(is_del,'') != '1' GROUP BY metric_code"
+                "SELECT metric_code, MAX(metric_name), MAX(source_table), MAX(lvl1_type), MAX(lvl2_type), "
+                "MAX(lvl3_type), MAX(metric_unit), MAX(metric_freq), MAX(metric_type), MAX(metric_desc), "
+                "MAX(is_achieve), MAX(metric_exp), MAX(valid_dim), MAX(COALESCE(is_del,'0')), MAX(start_dt), MAX(end_dt) "
+                "FROM dws.dws_metric_info GROUP BY metric_code"
             )
-        except Exception as e:
-            logger.debug("dws_metric_info 血缘重算跳过: %s", e)
+        except Exception:
+            try:
+                metric_rows = db.fetch_all(
+                    "SELECT metric_code, MAX(metric_name), MAX(source_table) FROM dws.dws_metric_info "
+                    "WHERE COALESCE(is_del,'') != '1' GROUP BY metric_code"
+                )
+            except Exception as e:
+                logger.debug("dws_metric_info 血缘重算跳过: %s", e)
 
     db_views: list[tuple] = []
     try:
@@ -2458,9 +3188,47 @@ def sync_lineage_from_db() -> dict[str, Any]:
     except Exception as e:
         logger.debug("information_schema.views 血缘扫描跳过: %s", e)
 
+    # 实时双结果表按指标统计：用于准确标记 DWS 指标节点 is_live / row_cnt / max_dt，避免沿用旧快照。
+    live_val_stats: dict[str, dict[str, Any]] = {}
+    for _val_tbl in ("dws.dws_metric_val", "dws.dws_metric_val_st"):
+        try:
+            for _mc, _cnt, _mdt in db.fetch_all(
+                f"SELECT UPPER(METRIC_CODE), COUNT(*), MAX(DATA_DT) FROM {_val_tbl} GROUP BY UPPER(METRIC_CODE)"
+            ):
+                _code = str(_mc or "").strip().upper()
+                if not _code:
+                    continue
+                ent = live_val_stats.setdefault(_code, {"row_cnt": 0, "max_dt": ""})
+                ent["row_cnt"] += int(_cnt or 0)
+                _mdt_s = str(db.norm_cell(_mdt) or "") if _mdt is not None else ""
+                if _mdt_s > ent["max_dt"]:
+                    ent["max_dt"] = _mdt_s
+        except Exception as exc:
+            logger.debug("指标结果表统计跳过 %s: %s", _val_tbl, exc)
+
     now = _now()
     conn = _connect()
     try:
+        # 当前在线指标脚本（按 written_metrics 归属），用于刷新指标节点 meta.tasks
+        script_tasks: dict[str, list[str]] = {}
+        try:
+            for _sr in conn.execute("SELECT proc_name, parsed_json FROM metric_logic_scripts ORDER BY proc_name"):
+                try:
+                    _pj = json.loads(_sr["parsed_json"] or "{}")
+                except Exception:
+                    continue
+                _pn = str(_sr["proc_name"] or "").strip()
+                if not _pn:
+                    continue
+                for _mc in (_pj.get("written_metrics") or []):
+                    _mcu = str(_mc or "").strip().upper()
+                    if _mcu:
+                        script_tasks.setdefault(_mcu, [])
+                        if _pn not in script_tasks[_mcu]:
+                            script_tasks[_mcu].append(_pn)
+        except Exception as exc:
+            logger.debug("读取指标脚本任务归属跳过: %s", exc)
+
         added_edges = 0
 
         def _upsert_edge(src: str, tgt: str, origin: str, job: str, verify: str, edge_level: str = "table") -> None:
@@ -2473,14 +3241,16 @@ def sync_lineage_from_db() -> dict[str, Any]:
                 )
                 added_edges += 1
 
-        # 1. 从实时 dws_metric_info.source_table 推导指标血缘并刷新 meta_metrics
-        upsert_lineage_node(conn, "dws.dws_metric_val", "dws", "dws_metric_val", "轻汇层_指标结果表")
+        # 1. 从实时 dws_metric_info.source_table/source_metric 推导指标血缘并刷新 meta_metrics
+        upsert_lineage_node(conn, "dws.dws_metric_val", "dws", "dws_metric_val", "轻汇指标结果主表 (财司/综合)")
+        live_metric_codes: list[str] = []
         for row in metric_rows:
             if not row or len(row) < 3:
                 continue
             code = str(row[0] or "").strip().upper()
             if not code:
                 continue
+            live_metric_codes.append(code)
             mname = str(row[1] or "").strip() or code
             src_tbls = str(row[2] or "").strip()
             l1 = str(row[3] or "").strip() if len(row) > 3 else ""
@@ -2496,12 +3266,14 @@ def sync_lineage_from_db() -> dict[str, Any]:
             mdel = str(row[13] or "0").strip() if len(row) > 13 else "0"
             msdt = str(row[14] or "").strip() if len(row) > 14 else ""
             medt = str(row[15] or "").strip() if len(row) > 15 else ""
+            src_metric = str(row[16] or "").strip() if len(row) > 16 else ""
+            schd_lvl = str(row[17] or "").strip() if len(row) > 17 else ""
             conn.execute(
                 """
                 INSERT INTO meta_metrics(metric_code,metric_name,lvl1_type,lvl2_type,lvl3_type,
-                    metric_unit,metric_freq,metric_type,source_table,metric_desc,
-                    metric_exp,valid_dim,is_achieve,is_del,start_dt,end_dt,updated_at)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    metric_unit,metric_freq,metric_type,source_table,source_metric,schd_lvl,
+                    metric_desc,metric_exp,valid_dim,is_achieve,is_del,start_dt,end_dt,updated_at)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 ON CONFLICT(metric_code) DO UPDATE SET
                     metric_name=CASE WHEN excluded.metric_name!='' THEN excluded.metric_name ELSE meta_metrics.metric_name END,
                     lvl1_type=CASE WHEN excluded.lvl1_type!='' THEN excluded.lvl1_type ELSE meta_metrics.lvl1_type END,
@@ -2510,7 +3282,9 @@ def sync_lineage_from_db() -> dict[str, Any]:
                     metric_unit=CASE WHEN excluded.metric_unit!='' THEN excluded.metric_unit ELSE meta_metrics.metric_unit END,
                     metric_freq=CASE WHEN excluded.metric_freq!='' THEN excluded.metric_freq ELSE meta_metrics.metric_freq END,
                     metric_type=CASE WHEN excluded.metric_type!='' THEN excluded.metric_type ELSE meta_metrics.metric_type END,
-                    source_table=CASE WHEN excluded.source_table!='' THEN excluded.source_table ELSE meta_metrics.source_table END,
+                    source_table=excluded.source_table,
+                    source_metric=excluded.source_metric,
+                    schd_lvl=excluded.schd_lvl,
                     metric_desc=excluded.metric_desc,
                     metric_exp=excluded.metric_exp,
                     valid_dim=excluded.valid_dim,
@@ -2520,17 +3294,49 @@ def sync_lineage_from_db() -> dict[str, Any]:
                     end_dt=excluded.end_dt,
                     updated_at=excluded.updated_at
                 """,
-                (code, mname, l1, l2, l3, munit, mfreq, mtype, src_tbls, mdesc, mexp, vdim, mach, mdel, msdt, medt, now),
+                (code, mname, l1, l2, l3, munit, mfreq, mtype, src_tbls, src_metric, schd_lvl, mdesc, mexp, vdim, mach, mdel, msdt, medt, now),
             )
-            if mdel == "1":
-                continue
             mnid = f"metric.{code}"
-            upsert_lineage_node(conn, mnid, "metric", code, mname, "metric")
-            hub_tbl = "dws.dws_metric_val_st" if code.startswith("ST-") else "dws.dws_metric_val"
+            hub_tbl = infer_metric_val_table(code)
+            src_t_list, src_m_list = parse_metric_source_refs(src_tbls)
+            if src_metric:
+                _, sm_from_col = parse_metric_source_refs(src_metric)
+                for smc in sm_from_col:
+                    if smc not in src_m_list:
+                        src_m_list.append(smc)
+            lv = live_val_stats.get(code) or {}
+            old_row = conn.execute("SELECT meta_json, cn FROM lineage_nodes WHERE id=?", (mnid,)).fetchone()
+            old_meta: dict[str, Any] = {}
+            if old_row is not None:
+                try:
+                    old_meta = json.loads(old_row["meta_json"] or "{}")
+                except Exception:
+                    old_meta = {}
+            node_meta = {
+                "is_core": True,
+                "is_del": mdel,
+                "is_live": code in live_val_stats,
+                "hub_table": hub_tbl,
+                "metric_kind": "派生指标" if src_m_list else ("原子指标" if src_t_list else (mtype or "指标")),
+                "domain": infer_metric_domain(code, l1, l2),
+                "freq": mfreq,
+                "unit": munit,
+                "row_cnt": int(lv.get("row_cnt") or 0),
+                "max_dt": str(lv.get("max_dt") or ""),
+                "tasks": sorted(script_tasks.get(code) or []) or (old_meta.get("tasks") or []),
+            }
+            if mdel == "1":
+                # 已下线指标若图谱中已存在节点则同步其元数据（is_del=1 等），不新增全量历史下线节点
+                if old_row is not None:
+                    conn.execute(
+                        "UPDATE lineage_nodes SET cn=?, meta_json=? WHERE id=?",
+                        (mname or (old_row["cn"] or code), json.dumps(node_meta, ensure_ascii=False), mnid),
+                    )
+                continue
+            upsert_lineage_node(conn, mnid, "metric", code, mname, "metric", meta=node_meta)
             if hub_tbl == "dws.dws_metric_val_st":
                 upsert_lineage_node(conn, "dws.dws_metric_val_st", "dws", "dws_metric_val_st", "轻汇层_司库指标结果表")
             _upsert_edge(mnid, hub_tbl, "auto_db", "dws_metric_info", "实时指标注册表", "table")
-            src_t_list, src_m_list = parse_metric_source_refs(src_tbls)
             for snid in src_t_list:
                 s, t = snid.split(".", 1)
                 upsert_lineage_node(conn, snid, s, t)
@@ -2541,6 +3347,20 @@ def sync_lineage_from_db() -> dict[str, Any]:
                 smnid = f"metric.{smc}"
                 upsert_lineage_node(conn, smnid, "metric", smc, smc, "metric")
                 _upsert_edge(smnid, mnid, "auto_db", "dws_metric_info", "派生指标依赖", "metric")
+
+        # 清理不再存在于实库 dws_metric_info 中的陈旧/非指标残留行（如历史脚本名 AVG_DAY / ST_ST-*）
+        if len(live_metric_codes) >= 50:
+            ph = ",".join("?" for _ in live_metric_codes)
+            conn.execute(f"DELETE FROM meta_metrics WHERE UPPER(metric_code) NOT IN ({ph})", tuple(live_metric_codes))
+            conn.execute(
+                f"DELETE FROM lineage_nodes WHERE node_type='metric' AND UPPER(name) NOT IN ({ph})",
+                tuple(live_metric_codes),
+            )
+            conn.execute(
+                "DELETE FROM lineage_edges WHERE "
+                "(src LIKE 'metric.%' AND src NOT IN (SELECT id FROM lineage_nodes)) OR "
+                "(tgt LIKE 'metric.%' AND tgt NOT IN (SELECT id FROM lineage_nodes))"
+            )
 
         # 2. 从实时物理视图 SQL (information_schema.views) 自动解析血缘
         for vsch, vname, vdef in db_views:
@@ -2609,7 +3429,7 @@ def sync_lineage_from_db() -> dict[str, Any]:
             )
 
         # 4. 修正已知分层排序并同步所有 meta_tables / meta_metrics 的中文名到 lineage_nodes 与 lineage_bi_metrics
-        conn.execute("UPDATE lineage_nodes SET layer_rank = 0 WHERE schema_name IN ('stg', 'bl') AND layer_rank != 0")
+        conn.execute("UPDATE lineage_nodes SET layer_rank = 0 WHERE schema_name IN ('stg', 'bl', 'gbase_report') AND layer_rank != 0")
         conn.execute("""
             UPDATE lineage_nodes SET cn = (
                 SELECT COALESCE(NULLIF(t.custom_cn,''), NULLIF(t.db_comment,''))
@@ -2640,9 +3460,44 @@ def sync_lineage_from_db() -> dict[str, Any]:
             )
         """)
 
+        # 清理指向已不存在节点的悬空边（例如下线指标节点被删除后）
+        conn.execute(
+            "DELETE FROM lineage_edges WHERE src NOT IN (SELECT id FROM lineage_nodes) "
+            "OR tgt NOT IN (SELECT id FROM lineage_nodes)"
+        )
         tot_nodes = conn.execute("SELECT COUNT(*) FROM lineage_nodes").fetchone()[0]
         tot_edges = conn.execute("SELECT COUNT(*) FROM lineage_edges").fetchone()[0]
         tot_bi_metrics = conn.execute("SELECT COUNT(*) FROM lineage_bi_metrics").fetchone()[0]
+        col_cnt = conn.execute("SELECT COUNT(*) FROM lineage_col_edges").fetchone()[0]
+        metric_node_cnt = conn.execute("SELECT COUNT(*) FROM lineage_nodes WHERE node_type='metric'").fetchone()[0]
+        active_metric_cnt = sum(1 for r in metric_rows if len(r) > 13 and str(r[13] or "0").strip() != "1")
+        live_metric_cnt = sum(
+            1 for r in metric_rows
+            if len(r) > 13 and str(r[13] or "0").strip() != "1"
+            and str((r[0] if r else "") or "").strip().upper() in live_val_stats
+        )
+        try:
+            _meta_row = conn.execute("SELECT v FROM kv_meta WHERE k='lineage_v40_meta'").fetchone()
+            lin_meta = json.loads(_meta_row["v"]) if _meta_row else {}
+        except Exception:
+            lin_meta = {}
+        lin_meta.update({
+            "version": lin_meta.get("version") or "4.1.0",
+            "collected_at": now,
+            "generated_at": now,
+            "updated_at": now,
+            "node_count": tot_nodes,
+            "edge_count": tot_edges,
+            "col_lineage_count": int(col_cnt or 0),
+            "bi_metric_count": tot_bi_metrics,
+            "metric_node_count": int(metric_node_cnt or 0),
+            "active_metrics_total": active_metric_cnt,
+            "live_metrics_total": live_metric_cnt,
+        })
+        conn.execute(
+            "INSERT OR REPLACE INTO kv_meta(k, v) VALUES('lineage_v40_meta', ?)",
+            (json.dumps(lin_meta, ensure_ascii=False),),
+        )
         dur = int((time.time() - t0) * 1000)
         summary = {
             "added_edges": added_edges,
@@ -2650,6 +3505,9 @@ def sync_lineage_from_db() -> dict[str, Any]:
             "total_edges": tot_edges,
             "bi_metric_links": tot_bi_metrics,
             "metrics_checked": len(metric_rows),
+            "active_metrics": active_metric_cnt,
+            "live_metrics": live_metric_cnt,
+            "metric_nodes": int(metric_node_cnt or 0),
             "db_views_checked": len(db_views),
         }
         conn.execute(

@@ -113,6 +113,7 @@ class ExploreQuery:
 def build_explore_sql(
     q: ExploreQuery,
     valid_cols: dict[str, dict[str, Any]],
+    finance_scope: Optional[dict] = None,
 ) -> tuple[str, list[Any], list[dict[str, Any]], str]:
     """纯函数构造明细或汇总查询 SQL(全白名单校验 + `?` 参数化,无标量子查询)。
 
@@ -138,7 +139,16 @@ def build_explore_sql(
     conds: list[str] = []
     params: list[Any] = []
 
-    if q.date_col and (q.start_dt or q.end_dt):
+    if finance_scope:
+        from .reconcile import finance_conditions
+        if sl != "dwd" or tl.lower() != finance_scope["table"]:
+            raise ValueError("对账规则的财务来源与当前表不一致")
+        condition, values = finance_conditions(finance_scope)
+        conds.append(condition)
+        params.extend(values)
+    elif q.date_col and (q.start_dt or q.end_dt):
+        if q.start_dt and q.end_dt and q.start_dt.replace("-", "") > q.end_dt.replace("-", ""):
+            raise ValueError("开始日期不能晚于结束日期")
         dc = _resolve(q.date_col)
         dc_sql = _q_ident(dc["name"])
         # 优先采用表实测格式(date_compact); 未提供时对 varchar 类型 ETL_DATE 默认 compact
@@ -325,7 +335,7 @@ def list_explorable_tables(layer: str = "all", kw: str = "", include_temp: bool 
         s = v["schema"]
         if s != "stg" and s in ALLOWED_SCHEMAS:
             tl = v["table"].lower()
-            if not include_temp and any(tok in tl for tok in ("_bak", "_bk", "_tmp", "_temp")):
+            if not include_temp and any(tok in tl for tok in ("_bak", "_bk", "_tmp", "_temp", "_prev")):
                 continue
             layer_cnt[s] = layer_cnt.get(s, 0) + 1
     return {
@@ -483,7 +493,11 @@ def run_explore(payload: dict[str, Any]) -> dict[str, Any]:
         order_dir=str(payload.get("order_dir") or "DESC"),
         limit=int(payload.get("limit") or (MAX_GROUP_LIMIT if (payload.get("group_by") or payload.get("metrics")) else DEFAULT_DETAIL_LIMIT)),
     )
-    sql, params, out_cols, mode = build_explore_sql(q, valid_cols)
+    scope = None
+    if payload.get("reconcile"):
+        from .reconcile import resolve_finance_context
+        scope = resolve_finance_context(payload["reconcile"])
+    sql, params, out_cols, mode = build_explore_sql(q, valid_cols, scope)
 
     t0 = time.time()
     raw = db.fetch_all(sql, params)

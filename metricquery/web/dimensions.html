@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-product="warehouse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>维度管理 · 企业数据资产与智能体平台</title>
+<link rel="icon" href="brand.svg" type="image/svg+xml">
+<link rel="stylesheet" href="platform.css?v=5.1.0">
+<script src="platform.js?v=5.1.0"></script>
+<style>
+.ws-side{width:clamp(370px,35%,540px)}
+.tbl-scroll{max-height:calc(100vh - 278px);overflow:auto;overscroll-behavior:contain}
+.dim-key-cell{font-family:var(--mono);font-weight:600;color:var(--txt);font-size:12.5px}
+.dim-cn-sub{font-size:12px;color:var(--sub);margin-top:2px}
+.alias-row{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px}
+.unreg-banner{padding:11px 16px;background:var(--amber-bg);border:1px solid var(--amber-bd);border-radius:var(--radius);color:var(--amber);display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:12.5px}
+.unreg-banner b{font-weight:600}
+.dom-pills{display:flex;flex-wrap:wrap;gap:6px;padding:10px 16px;border-bottom:1px solid var(--line2);background:var(--subtle)}
+.dom-pill{border:1px solid var(--line);background:var(--card);color:var(--sub);padding:4px 10px;border-radius:4px;font-size:12px;cursor:pointer;font-family:inherit;display:inline-flex;align-items:center;gap:5px;transition:all .12s}
+.dom-pill:hover{border-color:var(--faint);color:var(--txt)}
+.dom-pill.on{border-color:var(--accent);background:var(--accent);color:var(--on-accent)}
+.dom-pill .cnt{font-family:var(--mono);font-size:11px;opacity:.78}
+.rel-list{display:flex;flex-direction:column}
+.rel-row{display:flex;align-items:center;gap:8px;padding:7px 2px;border-bottom:1px solid var(--line2);font-size:12px}
+.rel-row:last-child{border-bottom:none}
+.rel-row a{color:var(--txt);text-decoration:none;font-weight:500}
+.rel-row a:hover{text-decoration:underline;text-underline-offset:3px}
+.std-bind-box{padding:11px 12px;border:1px solid var(--line);border-radius:6px;background:var(--subtle);display:flex;flex-direction:column;gap:8px}
+.std-bind-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.std-bind-row select{flex:1;min-width:180px;height:30px;padding:0 8px;border:1px solid var(--line);border-radius:4px;background:var(--card);color:var(--txt);font-size:12px}
+.cv-scroll{max-height:210px;overflow:auto;border:1px solid var(--line);border-radius:6px;background:var(--card)}
+.cv-scroll th,.cv-scroll td{padding:6px 9px;font-size:11.5px}
+.audit-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:12px}
+.audit-card{padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--subtle)}
+.audit-card .k{font-size:11.5px;color:var(--muted)}
+.audit-card .v{font:600 20px/1.3 var(--mono);color:var(--txt);margin-top:2px}
+.chk-lbl{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--sub);cursor:pointer;user-select:none}
+@media(max-width:760px){
+  #tblwrap td:nth-child(n+4),#tblwrap th:nth-child(n+4){display:none}
+}
+</style>
+</head>
+<body>
+<aside class="app-rail" id="app-rail" aria-label="平台导航">
+  <nav aria-label="主导航">
+    <div class="nav-group" role="group" aria-label="决策与协作">
+      <a class="navtab" href="portal.html" data-product="shared"><span class="nav-label">智能工作台</span></a>
+      <a class="navtab" href="cockpit.html" data-product="business"><span class="nav-label">经营驾驶舱</span></a>
+      <a class="navtab" href="reports.html" data-product="shared"><span class="nav-label">经营报告</span></a>
+      <a class="navtab" href="kb.html" data-product="shared"><span class="nav-label">团队知识库</span></a>
+      <a class="navtab" href="agent.html" data-product="shared"><span class="nav-label">源启智能体</span></a>
+    </div>
+    <div class="nav-group" role="group" aria-label="分析与业务">
+      <a class="navtab" href="index.html" data-product="business"><span class="nav-label">指标查询</span></a>
+      <div class="nav-branch active">
+        <a class="navtab" href="metrics.html" data-product="shared"><span class="nav-label">指标体系</span></a>
+        <button type="button" class="nav-expand" aria-label="指标体系子菜单" aria-expanded="true" aria-controls="sub-metrics"></button>
+        <div class="nav-children" id="sub-metrics">
+          <a href="metrics.html" data-product="shared">指标目录与口径</a>
+          <a href="mindmap.html" data-product="business">指标体系树</a>
+          <a href="dimensions.html" aria-current="page" data-product="warehouse">维度管理</a>
+        </div>
+      </div>
+      <a class="navtab" href="explore.html" data-product="business"><span class="nav-label">明细分析</span></a>
+      <a class="navtab" href="reconcile.html" data-product="business"><span class="nav-label">业财对账</span><span class="navbadge" id="recon-badge" style="display:none"></span></a>
+      <a class="navtab" href="bulu.html" data-product="business"><span class="nav-label">数据补录</span></a>
+    </div>
+    <div class="nav-group" role="group" aria-label="治理与运维">
+      <div class="nav-branch">
+        <a class="navtab" href="catalog.html" data-product="warehouse"><span class="nav-label">资产与标准</span></a>
+        <button type="button" class="nav-expand" aria-label="资产与标准子菜单" aria-expanded="false" aria-controls="sub-catalog"></button>
+        <div class="nav-children" id="sub-catalog" hidden>
+          <a href="catalog.html" data-product="warehouse">资产目录</a>
+          <a href="mdm.html" data-product="warehouse">主数据</a>
+          <a href="standards.html" data-product="warehouse">数据标准与码表</a>
+        </div>
+      </div>
+      <div class="nav-branch">
+        <a class="navtab" href="lineage.html" data-product="warehouse"><span class="nav-label">血缘与研发</span></a>
+        <button type="button" class="nav-expand" aria-label="血缘与研发子菜单" aria-expanded="false" aria-controls="sub-lineage"></button>
+        <div class="nav-children" id="sub-lineage" hidden>
+          <a href="lineage.html" data-product="warehouse">数据血缘</a>
+          <a href="ontology.html" data-product="warehouse">本体图谱</a>
+          <a href="devstudio.html" data-product="warehouse">数仓研发</a>
+        </div>
+      </div>
+      <div class="nav-branch">
+        <a class="navtab" href="alerts.html" data-product="warehouse"><span class="nav-label">数据质量</span><span class="navbadge" id="alert-badge" style="display:none"></span></a>
+        <button type="button" class="nav-expand" aria-label="数据质量子菜单" aria-expanded="false" aria-controls="sub-alerts"></button>
+        <div class="nav-children" id="sub-alerts" hidden>
+          <a href="alerts.html" data-product="warehouse">质量预警</a>
+          <a href="rules.html" data-product="warehouse">检核规则</a>
+          <a href="quality-report.html" data-product="warehouse">质量月报</a>
+        </div>
+      </div>
+      <a class="navtab" href="ops.html" data-product="warehouse"><span class="nav-label">自动运维</span><span class="navbadge" id="ops-badge" style="display:none"></span></a>
+    </div>
+  </nav>
+</aside>
+<div class="rail-scrim" hidden></div>
+
+<header class="work-heading">
+  <div class="work-title"><h1>维度管理</h1></div>
+  <div class="heading-actions">
+    <span class="sync-meta"><span class="sync-dot" id="live-dot"></span><span id="livetxt">检测中…</span></span>
+    <button type="button" class="btn ghost sm" id="btn-sync-dim-dws" title="扫描生产 dws_metric_val(_st).dim 中出现的全部维度键，一键补齐注册至 dim.dim_dws_standard_map">扫描并同步至 DIM 层</button>
+    <button type="button" class="btn ghost sm" id="btn-audit">维度规范体检</button>
+    <button type="button" class="btn sm" id="btn-new">+ 注册新维度</button>
+  </div>
+</header>
+
+<div class="page record-page">
+  <section class="stat-strip">
+    <div class="stat-items">
+      <button type="button" class="stat-item click active" data-quick="all">
+        <span class="sl">已注册维度</span>
+        <span class="sv" id="k-total">—</span>
+        <span class="ss" id="k-st-sub">现行 — · 兼容 —</span>
+      </button>
+      <button type="button" class="stat-item click" data-quick="dim_dws">
+        <span class="sl">DIM层 DWS 维度落表</span>
+        <span class="sv" id="k-dim-dws">—</span>
+        <span class="ss" id="k-dim-dws-sub">实库 dim 覆盖 —</span>
+      </button>
+      <button type="button" class="stat-item click" data-quick="core">
+        <span class="sl">核心标配维度</span>
+        <span class="sv" id="k-core">—</span>
+        <span class="ss">八大域自助分析标配</span>
+      </button>
+      <div class="stat-item">
+        <span class="sl">维度注册覆盖率</span>
+        <span class="sv" id="k-rate">—</span>
+        <span class="ss" id="k-unreg-sub">未注册键 —</span>
+      </div>
+      <button type="button" class="stat-item click" data-quick="bound">
+        <span class="sl">标准码表绑定</span>
+        <span class="sv" id="k-bound">—</span>
+        <span class="ss" id="k-gbase-sub">已关联标准码集 —</span>
+      </button>
+      <div class="stat-item">
+        <span class="sl">已纳管使用维度</span>
+        <span class="sv" id="k-used">—</span>
+        <span class="ss">实库 dim × valid_dim × SQL</span>
+      </div>
+    </div>
+  </section>
+
+  <div id="unreg-slot"></div>
+
+  <section class="ws-shell">
+    <div class="dom-pills" id="dom-pills"></div>
+    <div class="ws-toolbar">
+      <div class="subtabs" id="st-tabs">
+        <button type="button" data-st="all" class="on">全部状态</button>
+        <button type="button" data-st="active">现行标准</button>
+        <button type="button" data-st="compat">存量兼容</button>
+        <button type="button" data-st="deprecated">已废弃</button>
+      </div>
+      <div class="subtabs" id="dws-tabs">
+        <button type="button" data-dws="all" class="on">全部DIM层</button>
+        <button type="button" data-dws="registered">已落DIM层</button>
+        <button type="button" data-dws="missing">未落DIM层</button>
+      </div>
+      <label class="chk-lbl"><input type="checkbox" id="chk-core"> 仅看核心标配</label>
+      <label class="chk-lbl"><input type="checkbox" id="chk-unbound"> 仅看未绑码表</label>
+      <div class="fld" style="margin-left:auto">
+        <input id="f-kw" class="search-inp" placeholder="搜索维度键、中文名、标准号、别名、来源字段" autocomplete="off">
+      </div>
+      <span class="ws-cnt" id="list-cnt"></span>
+    </div>
+
+    <div class="ws-body record-body">
+      <button class="record-back btn ghost sm" type="button">‹ 返回列表</button>
+      <div class="ws-main">
+        <div class="tbl-scroll" id="tblwrap"></div>
+      </div>
+      <aside class="ws-side" id="detail">
+        <div class="empty">点击左侧维度查看标准定义、引用指标、加工脚本及标准码表绑定</div>
+      </aside>
+    </div>
+  </section>
+</div>
+
+<footer>
+  <span>统一维度注册中心：对齐《企业金融指标体系维度统一规划规范 v1.3》八大域，联动全平台指标查询、指标口径与可视化 SQL 编译器</span>
+  <span>标准码表绑定支持受控同步至生产 <code>dim.dim_dws_standard_map</code>（含审计流水）</span>
+</footer>
+
+<script>
+const { esc, toast, apiGet, apiPost, apiDelete, fmtInt, copyText, parseHash, openModal, loadAlertBadge } = Platform;
+const $ = s => document.querySelector(s);
+
+const DOMAINS = [
+  '客户与组织', '币种', '业务与产品分类', '优惠贷款与定价',
+  '期限与到期日', '金融机构与票据方', '风险状态与标志', '契约凭证与市场行情',
+];
+const DATA_TYPES = ['CODE', 'VARCHAR', 'DATE', 'NUMERIC', 'FLAG'];
+const STATUS_LABELS = {
+  active: ['现行标准', 'ok'],
+  compat: ['存量兼容', 'amber'],
+  deprecated: ['已废弃', 'red'],
+};
+
+const state = {
+  domain: 'all',
+  status: 'all',
+  dimDwsState: 'all',
+  onlyCore: false,
+  onlyUnbound: false,
+  kw: '',
+  items: [],
+  domains: [],
+  unregistered: [],
+  missingInDimDws: [],
+  liveGbase: false,
+  selectedKey: '',
+  detail: null,
+  dTab: 'info',
+  kwTimer: null,
+};
+
+async function loadDimensions(autoSelect = true, forceRefresh = false) {
+  const qs = new URLSearchParams({
+    domain: state.domain,
+    status: state.status,
+    dim_dws_state: state.dimDwsState,
+    kw: state.kw,
+    only_core: state.onlyCore ? '1' : '0',
+    only_unbound: state.onlyUnbound ? '1' : '0',
+    refresh: forceRefresh ? '1' : '0',
+  });
+  $('#tblwrap').innerHTML = '<div class="loading-box"><div class="spinner"></div>加载统一维度注册中心…</div>';
+  try {
+    const d = await apiGet('dimensions?' + qs.toString());
+    const s = d.summary || {};
+    state.items = d.items || [];
+    state.domains = d.domains || [];
+    state.unregistered = d.unregistered || [];
+    state.missingInDimDws = d.missing_in_dim_dws || [];
+    state.liveGbase = Boolean(s.live_gbase);
+
+    $('#k-total').textContent = fmtInt(s.total_registered);
+    $('#k-st-sub').textContent = `现行 ${fmtInt(s.active_count)} · 兼容 ${fmtInt(s.compat_count)} · 废弃 ${fmtInt(s.deprecated_count)}`;
+    $('#k-dim-dws').textContent = fmtInt(s.dim_dws_registered_count ?? s.gbase_synced_count);
+    $('#k-dim-dws-sub').textContent = s.live_gbase
+      ? `实库 dim ${fmtInt(s.live_dim_keys_count)} 键 · 覆盖 ${s.dim_dws_coverage_rate ?? 100}%`
+      : '生产库暂未连通';
+    $('#k-core').textContent = fmtInt(s.core_count);
+    $('#k-rate').textContent = (s.registration_rate ?? 100) + '%';
+    $('#k-unreg-sub').textContent = s.unregistered_count > 0 ? `检出未注册键 ${s.unregistered_count} 项` : '全量已注册 (0 漏网)';
+    $('#k-bound').textContent = fmtInt(s.bound_standard_count);
+    $('#k-gbase-sub').textContent = `含标准码值映射 · 缺落DIM ${fmtInt(s.missing_in_dim_dws_count || 0)}`;
+    $('#k-used').textContent = fmtInt(s.used_count);
+
+    const dot = $('#live-dot');
+    if (s.live_gbase) {
+      dot.classList.remove('off');
+      $('#livetxt').textContent = `dim.dim_dws_standard_map 实时连通 (${fmtInt(s.dim_dws_registered_count)} 项)`;
+    } else {
+      dot.classList.add('off');
+      $('#livetxt').textContent = '本地维度注册库模式';
+    }
+
+    renderDomainPills(s.total_registered || 0);
+    renderUnregBanner();
+    renderTable();
+
+    if (autoSelect && state.items.length && !state.items.some(x => x.dim_key === state.selectedKey)) {
+      selectDimension(state.items[0].dim_key);
+    } else if (!state.items.length) {
+      state.selectedKey = '';
+      $('#detail').innerHTML = '<div class="empty">当前筛选条件下无匹配维度</div>';
+    }
+  } catch (e) {
+    $('#tblwrap').innerHTML = `<div class="empty" style="color:var(--red)">${esc(e.message)}</div>`;
+  }
+}
+
+function renderDomainPills(total) {
+  const pills = [
+    `<button type="button" class="dom-pill ${state.domain === 'all' ? 'on' : ''}" data-dom="all">全部域 <span class="cnt">${fmtInt(total)}</span></button>`,
+    ...state.domains.map(dm =>
+      `<button type="button" class="dom-pill ${state.domain === dm.name ? 'on' : ''}" data-dom="${esc(dm.name)}">${esc(dm.name)} <span class="cnt">${fmtInt(dm.count)}</span></button>`
+    ),
+  ];
+  $('#dom-pills').innerHTML = pills.join('');
+  $('#dom-pills').onclick = e => {
+    const b = e.target.closest('button[data-dom]');
+    if (!b) return;
+    state.domain = b.dataset.dom;
+    loadDimensions(true);
+  };
+}
+
+function renderUnregBanner() {
+  const parts = [];
+  if (state.missingInDimDws.length) {
+    parts.push(`<div class="unreg-banner" style="margin-bottom:8px">
+      <b>发现 ${state.missingInDimDws.length} 个指标实库 dim 维度尚未注册至生产 <code>dim.dim_dws_standard_map</code>：</b>
+      ${state.missingInDimDws.slice(0, 12).map(u => `
+        <span style="display:inline-flex;align-items:center;gap:5px;background:var(--card);border:1px solid var(--amber-bd);padding:2px 8px;border-radius:4px">
+          <span class="mono" style="font-weight:600">${esc(u.dim_key)}</span>
+          <span style="font-size:11px;color:var(--muted)">(${esc(u.dim_name)})</span>
+          <button type="button" class="link-sm" data-quick-dws="${esc(u.dim_key)}" style="color:var(--accent)">注册至DIM层</button>
+        </span>`).join('')}
+      <button type="button" class="btn sm" id="btn-sync-missing-all" style="margin-left:auto">一键全部注册至 DIM 层</button>
+    </div>`);
+  }
+  if (state.unregistered.length) {
+    parts.push(`<div class="unreg-banner">
+      <b>发现 ${state.unregistered.length} 个未在统一维度注册中心登记的维度键：</b>
+      ${state.unregistered.map(u => `
+        <span style="display:inline-flex;align-items:center;gap:5px;background:var(--card);border:1px solid var(--amber-bd);padding:2px 8px;border-radius:4px">
+          <span class="mono" style="font-weight:600">${esc(u.dim_key)}</span>
+          <span style="font-size:11px;color:var(--muted)">(${u.metric_cnt}指标/${u.script_cnt}脚本)</span>
+          <button type="button" class="link-sm" data-quick-reg="${esc(u.dim_key)}" style="color:var(--accent)">立即注册</button>
+        </span>`).join('')}
+    </div>`);
+  }
+  $('#unreg-slot').innerHTML = parts.join('');
+  document.querySelectorAll('[data-quick-reg]').forEach(btn => {
+    btn.onclick = () => openDimensionModal({ dim_key: btn.dataset.quickReg });
+  });
+  document.querySelectorAll('[data-quick-dws]').forEach(btn => {
+    btn.onclick = () => syncDimDwsKeys([btn.dataset.quickDws]);
+  });
+  const syncAllBtn = $('#btn-sync-missing-all');
+  if (syncAllBtn) {
+    syncAllBtn.onclick = () => syncDimDwsKeys(state.missingInDimDws.map(x => x.dim_key));
+  }
+}
+
+async function syncDimDwsKeys(keys = null) {
+  const btn = $('#btn-sync-dim-dws');
+  if (btn) { btn.disabled = true; btn.textContent = '同步中…'; }
+  try {
+    const res = await apiPost('dimensions/sync-dim-dws', keys ? { keys } : {});
+    toast(res.message || `已同步 ${res.synced_count || 0} 项至 dim.dim_dws_standard_map`, true);
+    await loadDimensions(false, true);
+    if (state.selectedKey) await selectDimension(state.selectedKey);
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '扫描并同步至 DIM 层'; }
+  }
+}
+
+function renderTable() {
+  $('#list-cnt').textContent = `共 ${fmtInt(state.items.length)} 项`;
+  if (!state.items.length) {
+    $('#tblwrap').innerHTML = '<div class="empty">当前筛选条件下无匹配标准维度</div>';
+    return;
+  }
+  $('#tblwrap').innerHTML = `<table><thead><tr>
+    <th>维度键 / 中文业务名</th>
+    <th>所属维度域</th>
+    <th>类型 / 状态</th>
+    <th>DIM层 DWS 维度 / 码表</th>
+    <th class="num">引用指标</th>
+    <th class="num">加工脚本</th>
+    <th>历史非标别名</th>
+  </tr></thead><tbody>` + state.items.map(x => {
+    const sel = x.dim_key === state.selectedKey ? 'sel' : '';
+    const stInfo = STATUS_LABELS[x.status] || [x.status, 'muted'];
+    const dwsBadge = x.in_dim_dws
+      ? '<span class="tag ok">DIM层已注册</span>'
+      : (state.liveGbase ? '<span class="tag amber">未落DIM层</span>' : '');
+    const stdPart = x.standard_no
+      ? `<span class="tag pri mono">${esc(x.standard_no)}</span>`
+      : (x.data_type === 'CODE' ? '<span class="tag muted">待绑码表</span>' : '');
+    const stdCell = `<div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center">${dwsBadge}${stdPart}${(!dwsBadge && !stdPart) ? '<span class="void">—</span>' : ''}</div>`
+      + (x.standard_name ? `<div style="font-size:11px;color:var(--faint);margin-top:2px">${esc(x.standard_name)}</div>` : '');
+    const aliases = (x.aliases || []).length
+      ? `<div class="alias-row">${x.aliases.map(a => `<span class="tag muted mono">${esc(a)}</span>`).join('')}</div>`
+      : '<span class="void">—</span>';
+    return `<tr class="clickable ${sel}" data-key="${esc(x.dim_key)}">
+      <td>
+        <div class="dim-key-cell">
+          <button type="button" class="record-name mono">${esc(x.dim_key)}</button>
+          ${x.is_core ? '<span class="tag pri" style="margin-left:5px">核心</span>' : ''}
+        </div>
+        <div class="dim-cn-sub">${esc(x.dim_name)}</div>
+      </td>
+      <td>${esc(x.domain)}</td>
+      <td>
+        <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap">
+          <span class="tag muted mono">${esc(x.data_type)}</span>
+          <span class="tag ${stInfo[1]}">${esc(stInfo[0])}</span>
+        </div>
+      </td>
+      <td>${stdCell}</td>
+      <td class="num">${x.metric_cnt ? `<span class="tag pri">${fmtInt(x.metric_cnt)}</span>` : '<span class="void">0</span>'}</td>
+      <td class="num">${x.script_cnt ? `<span class="tag ok">${fmtInt(x.script_cnt)}</span>` : '<span class="void">0</span>'}</td>
+      <td>${aliases}</td>
+    </tr>`;
+  }).join('') + '</tbody></table>';
+
+  document.querySelectorAll('#tblwrap tbody tr').forEach(tr => {
+    tr.onclick = () => selectDimension(tr.dataset.key);
+  });
+}
+
+async function selectDimension(key) {
+  if (!key) return;
+  state.selectedKey = key.toUpperCase();
+  document.querySelectorAll('#tblwrap tbody tr').forEach(tr => {
+    tr.classList.toggle('sel', tr.dataset.key === state.selectedKey);
+  });
+  $('#detail').innerHTML = '<div class="loading-box"><div class="spinner"></div>加载维度标准详情…</div>';
+  try {
+    const d = await apiGet(`dimensions/${encodeURIComponent(state.selectedKey)}`);
+    if (state.selectedKey !== key.toUpperCase()) return;
+    state.detail = d;
+    renderDetail();
+  } catch (e) {
+    $('#detail').innerHTML = `<div class="empty" style="color:var(--red)">${esc(e.message)}</div>`;
+  }
+}
+
+function renderDetail() {
+  const d = state.detail;
+  if (!d) return;
+  const dm = d.dimension;
+  const metrics = d.metrics || [];
+  const scripts = d.scripts || [];
+  const codeVals = d.code_values || [];
+  const availStds = d.available_standards || [];
+  const stInfo = STATUS_LABELS[dm.status] || [dm.status, 'muted'];
+
+  let bodyHtml = '';
+  if (state.dTab === 'info') {
+    bodyHtml = `
+      <div class="kv-list">
+        <div class="kv-item"><div class="k">标准英文键</div><div class="v mono">${esc(dm.dim_key)}</div></div>
+        <div class="kv-item"><div class="k">中文业务名称</div><div class="v">${esc(dm.dim_name)}</div></div>
+        <div class="kv-item"><div class="k">所属维度域</div><div class="v">${esc(dm.domain)}</div></div>
+        <div class="kv-item"><div class="k">类型 / 状态</div><div class="v">${esc(dm.data_type)} · <span class="tag ${stInfo[1]}">${esc(stInfo[0])}</span>${dm.is_core ? ' · <span class="tag pri">核心标配</span>' : ''}</div></div>
+        <div class="kv-item full"><div class="k">推荐物理来源字段</div><div class="v mono" style="font-size:12px">${esc(dm.source_hint || '—')}</div></div>
+        <div class="kv-item full"><div class="k">允许取值 / 业务规范说明</div><div class="v" style="font-weight:400">${esc(dm.allowed_values || '—')}</div></div>
+        <div class="kv-item full"><div class="k">历史非标别名（拦截新增）</div><div class="v">${(dm.aliases || []).length ? dm.aliases.map(a => `<span class="tag amber mono" style="margin-right:4px">${esc(a)}</span>`).join('') : '<span class="void">无</span>'}</div></div>
+        ${dm.replace_key ? `<div class="kv-item full"><div class="k">建议替代标准维度</div><div class="v"><button type="button" class="link-sm mono" id="btn-jump-rep">${esc(dm.replace_key)} →</button></div></div>` : ''}
+        <div class="kv-item full"><div class="k">维度业务定义</div><div class="v" style="font-weight:400;line-height:1.6">${esc(dm.description || '—')}</div></div>
+      </div>
+      <div class="std-bind-box">
+        <div class="sec-hd" style="margin-bottom:0">
+          <span>DIM 层 DWS 维度注册与码表绑定 (dim.dim_dws_standard_map)</span>
+          ${dm.in_dim_dws
+            ? `<span class="tag ok">DIM层已注册${dm.standard_no ? ' · ' + esc(dm.standard_no) : ' (无码表)'}</span>`
+            : '<button type="button" class="btn sm" id="btn-reg-dim-dws">一键注册至 DIM 层</button>'}
+        </div>
+        <div class="std-bind-row">
+          <select id="sel-std-bind">
+            <option value="">— 不绑定码表（仍保留 DIM 层维度注册）—</option>
+            ${availStds.map(st => `<option value="${esc(st.no)}" ${st.no === dm.standard_no ? 'selected' : ''}>${esc(st.no)} · ${esc(st.name)}</option>`).join('')}
+          </select>
+          <label class="chk-lbl"><input type="checkbox" id="chk-sync-gb" checked> 同步生产库</label>
+          <button type="button" class="btn sm" id="btn-bind-std">保存绑定</button>
+        </div>
+        ${codeVals.length ? `
+          <div class="cv-scroll">
+            <table><thead><tr><th>标准码值</th><th>中文释义</th></tr></thead><tbody>
+              ${codeVals.map(cv => `<tr><td class="mono">${esc(cv.code)}</td><td>${esc(cv.label)}</td></tr>`).join('')}
+            </tbody></table>
+          </div>` : (dm.standard_no ? '<div style="font-size:11.5px;color:var(--faint)">暂无码值明细预览</div>' : '')}
+      </div>`;
+  } else if (state.dTab === 'metrics') {
+    bodyHtml = metrics.length
+      ? `<div class="rel-list">${metrics.map(m => `<div class="rel-row">
+          <div style="min-width:0;flex:1">
+            <a href="metrics.html?space=warehouse#code=${encodeURIComponent(m.metric_code)}">${esc(m.metric_name || m.metric_code)}</a>
+            <div class="mono" style="font-size:11px;color:var(--faint)">${esc(m.metric_code)}${m.domain ? ' · ' + esc(m.domain) : ''}</div>
+          </div>
+          <a class="link-sm" href="index.html#metric_code=${encodeURIComponent(m.metric_code)}&group=${encodeURIComponent(dm.dim_key.toLowerCase())}">按此维查询 →</a>
+        </div>`).join('')}</div>`
+      : '<div class="empty" style="padding:26px 12px">当前暂无现行指标在 valid_dim 中声明此维度</div>';
+  } else {
+    bodyHtml = scripts.length
+      ? `<div class="rel-list">${scripts.map(sc => `<div class="rel-row">
+          <div style="min-width:0;flex:1"><span class="mono" style="font-weight:500">${esc(sc)}</span></div>
+          <span class="tag ok">在线 SQL 已输出</span>
+        </div>`).join('')}</div>`
+      : '<div class="empty" style="padding:26px 12px">当前暂无在线调度加工脚本在 JSON DIM 中输出此维度键</div>';
+  }
+
+  $('#detail').innerHTML = `
+    <div class="d-top">
+      <div style="min-width:0">
+        <div class="d-title">${esc(dm.dim_name)}</div>
+        <div class="d-sub">
+          <button type="button" class="link-sm mono" id="btn-copy-dk" title="复制维度键">${esc(dm.dim_key)}</button>
+          <span>·</span><span>${esc(dm.domain)}</span>
+          <span class="tag ${stInfo[1]}">${esc(stInfo[0])}</span>
+        </div>
+      </div>
+      <div style="display:flex;gap:6px;flex-shrink:0">
+        <button type="button" class="btn ghost sm" id="btn-edit-dim">编辑</button>
+        ${metrics.length === 0 && scripts.length === 0 ? '<button type="button" class="btn danger sm" id="btn-del-dim">删除</button>' : ''}
+      </div>
+    </div>
+    <div class="dtabs" id="dtabs">
+      <button type="button" data-dt="info" class="${state.dTab === 'info' ? 'on' : ''}">注册定义与标准</button>
+      <button type="button" data-dt="metrics" class="${state.dTab === 'metrics' ? 'on' : ''}">引用指标 (${metrics.length})</button>
+      <button type="button" data-dt="scripts" class="${state.dTab === 'scripts' ? 'on' : ''}">加工脚本 (${scripts.length})</button>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:12px">${bodyHtml}</div>
+    <div class="sd-foot">
+      <a class="sd-link pri" href="metrics.html?space=warehouse#kw=${encodeURIComponent(dm.dim_key)}">查看关联指标口径 →</a>
+      <a class="sd-link" href="standards.html${dm.standard_no ? '#codeset=' + encodeURIComponent(dm.standard_no) : ''}">${dm.standard_no ? '查看标准 ' + esc(dm.standard_no) : '数据标准中心'}</a>
+      <span style="margin-left:auto;font-size:11px;color:var(--faint)">更新 ${esc(dm.updated_at || '—')}</span>
+    </div>`;
+
+  $('#btn-copy-dk').onclick = () => copyText(dm.dim_key, `已复制 ${dm.dim_key}`);
+  $('#btn-edit-dim').onclick = () => openDimensionModal(dm);
+  const delBtn = $('#btn-del-dim');
+  if (delBtn) {
+    delBtn.onclick = async () => {
+      if (!confirm(`确认从统一维度注册中心删除零引用维度 ${dm.dim_key}？`)) return;
+      try {
+        await apiDelete(`dimensions/${encodeURIComponent(dm.dim_key)}`);
+        toast(`已删除维度 ${dm.dim_key}`, true);
+        state.selectedKey = '';
+        await loadDimensions(true);
+      } catch (e) {
+        toast(e.message);
+      }
+    };
+  }
+  const repBtn = $('#btn-jump-rep');
+  if (repBtn) repBtn.onclick = () => selectDimension(dm.replace_key);
+  const regDwsBtn = $('#btn-reg-dim-dws');
+  if (regDwsBtn) regDwsBtn.onclick = () => syncDimDwsKeys([dm.dim_key]);
+  const bindBtn = $('#btn-bind-std');
+  if (bindBtn) {
+    bindBtn.onclick = async () => {
+      bindBtn.disabled = true;
+      try {
+        const res = await apiPost(`dimensions/${encodeURIComponent(dm.dim_key)}/bind-standard`, {
+          standard_no: $('#sel-std-bind').value,
+          sync_gbase: $('#chk-sync-gb').checked,
+        });
+        toast(res.message || '绑定已保存', true);
+        await loadDimensions(false);
+        await selectDimension(dm.dim_key);
+      } catch (e) {
+        toast(e.message);
+      } finally {
+        bindBtn.disabled = false;
+      }
+    };
+  }
+  $('#dtabs').onclick = e => {
+    const b = e.target.closest('button[data-dt]');
+    if (!b) return;
+    state.dTab = b.dataset.dt;
+    renderDetail();
+  };
+}
+
+function openDimensionModal(existing = null) {
+  const isEdit = Boolean(existing && existing.dim_name);
+  const d = existing || {};
+  openModal({
+    title: isEdit ? `编辑标准维度 · ${d.dim_key}` : '注册新标准维度',
+    okText: isEdit ? '保存并同步全平台' : '注册并生效',
+    bodyHtml: `
+      <div class="form-hint" style="background:var(--subtle);padding:8px 10px;border-radius:6px;border:1px solid var(--line)">
+        统一命名红线：维度键须全大写英文（如 <code>CUST_ID</code> / <code>INV_TYPE</code>），注册后自动同步至「指标查询」「指标信息」及「可视化口径逻辑编译器」。
+      </div>
+      <div class="form-grid">
+        <div class="form-fld">
+          <label>标准英文键 (全大写)</label>
+          <input id="f-dk" class="mono" value="${esc(d.dim_key || '')}" ${isEdit ? 'readonly' : ''} placeholder="如：BOND_TYPE">
+        </div>
+        <div class="form-fld">
+          <label>中文业务名称</label>
+          <input id="f-dn" value="${esc(d.dim_name || '')}" placeholder="如：债券种类">
+        </div>
+        <div class="form-fld">
+          <label>所属八大维度域</label>
+          <select id="f-dom">${DOMAINS.map(dom => `<option value="${esc(dom)}" ${dom === (d.domain || '业务与产品分类') ? 'selected' : ''}>${esc(dom)}</option>`).join('')}</select>
+        </div>
+        <div class="form-fld">
+          <label>数据类型</label>
+          <select id="f-dt">${DATA_TYPES.map(t => `<option value="${t}" ${t === (d.data_type || 'VARCHAR') ? 'selected' : ''}>${t}</option>`).join('')}</select>
+        </div>
+        <div class="form-fld">
+          <label>维度状态</label>
+          <select id="f-st">
+            <option value="active" ${(d.status || 'active') === 'active' ? 'selected' : ''}>现行标准 (active)</option>
+            <option value="compat" ${d.status === 'compat' ? 'selected' : ''}>存量兼容 (compat)</option>
+            <option value="deprecated" ${d.status === 'deprecated' ? 'selected' : ''}>已废弃 (deprecated)</option>
+          </select>
+        </div>
+        <div class="form-fld">
+          <label>替代标准键（废弃/兼容时填）</label>
+          <input id="f-rep" class="mono" value="${esc(d.replace_key || '')}" placeholder="如：CURR_CD">
+        </div>
+        <div class="form-fld">
+          <label>绑定标准码表编号（可选）</label>
+          <input id="f-std" class="mono" value="${esc(d.standard_no || '')}" placeholder="如：SD00001">
+        </div>
+        <div class="form-fld">
+          <label>推荐来源物理字段</label>
+          <input id="f-hint" class="mono" value="${esc(d.source_hint || '')}" placeholder="如：dwd.dwd_inv_pos.BOND_TYPE">
+        </div>
+        <div class="form-fld full">
+          <label>历史非标别名（逗号分隔，编译器将自动拦截）</label>
+          <input id="f-al" class="mono" value="${esc((d.aliases || []).join(', '))}" placeholder="如：CURRENCY, CRNCY_CODE">
+        </div>
+        <div class="form-fld full">
+          <label>允许取值 / 枚举范围说明</label>
+          <input id="f-av" value="${esc(d.allowed_values || '')}" placeholder="如：CNY/USD/EUR/HKD">
+        </div>
+        <div class="form-fld full">
+          <label>业务定义与使用规范</label>
+          <textarea id="f-desc" style="font-family:inherit">${esc(d.description || '')}</textarea>
+        </div>
+        <div class="form-fld full" style="display:flex;gap:18px;flex-wrap:wrap">
+          <label class="chk-lbl"><input type="checkbox" id="f-sync-dws" checked> 同步注册至生产 <code>dim.dim_dws_standard_map</code>（DIM 层 DWS 维度表）</label>
+          <label class="chk-lbl"><input type="checkbox" id="f-core" ${d.is_core ? 'checked' : ''}> 设为领域自助分析核心标配维度</label>
+        </div>
+      </div>`,
+    onSubmit: async (mask) => {
+      const payload = {
+        dim_key: mask.querySelector('#f-dk').value.trim().toUpperCase(),
+        dim_name: mask.querySelector('#f-dn').value.trim(),
+        domain: mask.querySelector('#f-dom').value,
+        data_type: mask.querySelector('#f-dt').value,
+        status: mask.querySelector('#f-st').value,
+        replace_key: mask.querySelector('#f-rep').value.trim().toUpperCase(),
+        standard_no: mask.querySelector('#f-std').value.trim().toUpperCase(),
+        source_hint: mask.querySelector('#f-hint').value.trim(),
+        aliases: mask.querySelector('#f-al').value.trim(),
+        allowed_values: mask.querySelector('#f-av').value.trim(),
+        description: mask.querySelector('#f-desc').value.trim(),
+        is_core: mask.querySelector('#f-core').checked,
+        sync_dim_dws: mask.querySelector('#f-sync-dws').checked,
+      };
+      const res = await apiPost('dimensions', payload);
+      const syncMsg = res && res.dim_dws_sync && res.dim_dws_sync.message ? `（${res.dim_dws_sync.message}）` : '';
+      toast(`维度 ${payload.dim_key} 已保存并生效${syncMsg}`, true);
+      state.selectedKey = payload.dim_key;
+      await loadDimensions(false, true);
+      if (res && res.dimension) {
+        state.detail = res;
+        renderDetail();
+      }
+    },
+  });
+}
+
+async function openAuditModal() {
+  try {
+    const a = await apiGet('dimensions/audit');
+    const s = a.summary || {};
+    const unreg = a.unregistered || [];
+    const missDws = a.missing_in_dim_dws || [];
+    const aliases = a.alias_violations || [];
+    const compat = a.compat_in_use || [];
+    const unbound = a.unbound_code_dims || [];
+    openModal({
+      title: '全平台维度规范体检报告',
+      wide: true,
+      bodyHtml: `
+        <div class="audit-grid">
+          <div class="audit-card"><div class="k">维度注册覆盖率</div><div class="v" style="color:var(--ok)">${s.registration_rate}%</div></div>
+          <div class="audit-card"><div class="k">DIM层 DWS 覆盖率</div><div class="v" style="color:${missDws.length ? 'var(--amber)' : 'var(--ok)'}">${s.dim_dws_coverage_rate ?? 100}%</div></div>
+          <div class="audit-card"><div class="k">未落DIM层键</div><div class="v" style="color:${missDws.length ? 'var(--red)' : 'var(--ok)'}">${missDws.length}</div></div>
+          <div class="audit-card"><div class="k">未注册维度键</div><div class="v" style="color:${unreg.length ? 'var(--red)' : 'var(--ok)'}">${unreg.length}</div></div>
+          <div class="audit-card"><div class="k">废弃别名违规</div><div class="v" style="color:${aliases.length ? 'var(--amber)' : 'var(--ok)'}">${aliases.length}</div></div>
+          <div class="audit-card"><div class="k">存量兼容保留</div><div class="v">${compat.length}</div></div>
+        </div>
+        ${missDws.length ? `
+          <div class="sec-hd">未注册至生产 dim.dim_dws_standard_map 的维度键 (${missDws.length})</div>
+          <table><thead><tr><th>键名</th><th>中文名</th><th>实库涉及指标</th></tr></thead><tbody>
+            ${missDws.map(u => `<tr><td class="mono">${esc(u.dim_key)}</td><td>${esc(u.dim_name)}</td><td class="mono">${esc((u.sample_metrics || []).join(', '))}</td></tr>`).join('')}
+          </tbody></table>` : '<div style="padding:8px 10px;border-radius:6px;background:var(--ok-bg);border:1px solid var(--ok-bd);color:var(--ok);font-size:12px;margin-bottom:8px">实库 dws_metric_val(_st).dim 出现的全部维度键均已 100% 注册至生产 dim.dim_dws_standard_map。</div>'}
+        ${unreg.length ? `
+          <div class="sec-hd">未注册维度键 (${unreg.length})</div>
+          <table><thead><tr><th>键名</th><th class="num">指标数</th><th class="num">脚本数</th><th>建议归口</th></tr></thead><tbody>
+            ${unreg.map(u => `<tr><td class="mono">${esc(u.dim_key)}</td><td class="num">${u.metric_cnt}</td><td class="num">${u.script_cnt}</td><td>${esc(u.suggested_canon || '新增注册')}</td></tr>`).join('')}
+          </tbody></table>` : '<div style="padding:8px 10px;border-radius:6px;background:var(--ok-bg);border:1px solid var(--ok-bd);color:var(--ok);font-size:12px">全平台所有在用指标维度键均已在统一维度注册中心登记（100% 合规）。</div>'}
+        ${aliases.length ? `
+          <div class="sec-hd" style="margin-top:12px">历史别名使用提示 (${aliases.length})</div>
+          <table><thead><tr><th>非标别名</th><th>标准键</th><th class="num">指标数</th><th class="num">脚本数</th></tr></thead><tbody>
+            ${aliases.map(v => `<tr><td class="mono">${esc(v.alias_key)}</td><td class="mono">${esc(v.canonical_key)} (${esc(v.canonical_name)})</td><td class="num">${v.metric_cnt}</td><td class="num">${v.script_cnt}</td></tr>`).join('')}
+          </tbody></table>` : ''}
+        ${unbound.length ? `
+          <div class="sec-hd" style="margin-top:12px">编码类 (CODE) 维度可补充标准码表绑定 (${unbound.length})</div>
+          <div style="display:flex;flex-wrap:wrap;gap:5px">${unbound.map(x => `<span class="tag">${esc(x.dim_key)} · ${esc(x.dim_name)}</span>`).join('')}</div>` : ''}
+      `,
+    });
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
+function applyHash() {
+  const h = parseHash();
+  const key = (h.get('key') || h.get('dim_key') || '').toUpperCase();
+  if (h.get('domain')) state.domain = h.get('domain');
+  if (h.get('kw')) { state.kw = h.get('kw'); $('#f-kw').value = state.kw; }
+  loadDimensions(!key).then(() => {
+    if (key) { selectDimension(key); Platform.openRecord($('#detail')); }
+  });
+}
+
+function init() {
+  $('#st-tabs').onclick = e => {
+    const b = e.target.closest('button[data-st]');
+    if (!b) return;
+    state.status = b.dataset.st;
+    document.querySelectorAll('#st-tabs button').forEach(x => x.classList.toggle('on', x.dataset.st === state.status));
+    loadDimensions(true);
+  };
+  $('#dws-tabs').onclick = e => {
+    const b = e.target.closest('button[data-dws]');
+    if (!b) return;
+    state.dimDwsState = b.dataset.dws;
+    document.querySelectorAll('#dws-tabs button').forEach(x => x.classList.toggle('on', x.dataset.dws === state.dimDwsState));
+    loadDimensions(true);
+  };
+  document.querySelectorAll('.stat-item.click').forEach(el => {
+    el.onclick = () => {
+      const q = el.dataset.quick;
+      document.querySelectorAll('.stat-item.click').forEach(x => x.classList.toggle('active', x === el));
+      state.domain = 'all';
+      state.status = 'all';
+      state.dimDwsState = (q === 'dim_dws') ? 'registered' : 'all';
+      state.onlyCore = (q === 'core');
+      state.onlyUnbound = false;
+      $('#chk-core').checked = state.onlyCore;
+      $('#chk-unbound').checked = false;
+      document.querySelectorAll('#dws-tabs button').forEach(x => x.classList.toggle('on', x.dataset.dws === state.dimDwsState));
+      loadDimensions(true);
+    };
+  });
+  $('#chk-core').onchange = () => { state.onlyCore = $('#chk-core').checked; loadDimensions(true); };
+  $('#chk-unbound').onchange = () => { state.onlyUnbound = $('#chk-unbound').checked; loadDimensions(true); };
+  $('#f-kw').oninput = () => {
+    clearTimeout(state.kwTimer);
+    state.kwTimer = setTimeout(() => { state.kw = $('#f-kw').value.trim(); loadDimensions(true); }, 200);
+  };
+  $('#btn-new').onclick = () => openDimensionModal(null);
+  $('#btn-audit').onclick = openAuditModal;
+  $('#btn-sync-dim-dws').onclick = () => syncDimDwsKeys(null);
+  window.addEventListener('hashchange', applyHash);
+  loadAlertBadge();
+  applyHash();
+}
+init();
+</script>
+</body>
+</html>

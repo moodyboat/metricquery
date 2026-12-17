@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import threading
 from pathlib import Path
 from typing import Any, Iterable, Iterator, Optional
@@ -227,17 +228,103 @@ def to_ph(sql: str) -> str:
     return sql.replace("?", "%s")
 
 
+_CAST_VARCHAR_RE = re.compile(r"\bAS\s+VARCHAR(\s*\(\s*\d+\s*\))?\b", re.IGNORECASE)
+
+
+def _adapt_mysql_sql(sql: str) -> str:
+    """将 GBase 8a 方言的 CAST(... AS VARCHAR) 适配为 MySQL 8 合法的 AS CHAR。"""
+    return _CAST_VARCHAR_RE.sub(lambda m: "AS CHAR" + (m.group(1) or ""), sql)
+
+
 def execute(cur, sql: str, params: Iterable[Any] = (), backend: str | None = None) -> None:
     b = backend or current_backend()
     plist = list(params)
     if b in ("gbase", "jdbc"):
         cur.execute(sql, plist)
         return
+    adapted = _adapt_mysql_sql(sql)
     if not plist:
-        cur.execute(sql)
+        cur.execute(adapted)
         return
-    esc = sql.replace("%", "%%")
+    esc = adapted.replace("%", "%%")
     cur.execute(esc.replace("?", "%s"), tuple(plist))
+
+
+class _RowDict(dict):
+    """兼容 MySQL 8 / GBase 8a 大小写差异的结果行字典（原生 dict 子类，完全 JSON 可序列化）。"""
+
+    def __getitem__(self, key: Any) -> Any:
+        if super().__contains__(key):
+            return super().__getitem__(key)
+        if isinstance(key, str):
+            lo = key.lower()
+            for k, v in self.items():
+                if isinstance(k, str) and k.lower() == lo:
+                    return v
+        raise KeyError(key)
+
+    def get(self, key: Any, default: Any = None) -> Any:
+        try:
+            return self[key]
+        except KeyError:
+            return default
+
+
+def fetchall(sql: str, params: Iterable[Any] = ()) -> list[dict[str, Any]]:
+    """执行只读查询并返回大小写容错字典行列表。"""
+    backend = current_backend()
+    for attempt in range(2):
+        conn = _pooled()
+        cur = None
+        try:
+            cur = conn.cursor()
+            execute(cur, sql, params, backend=backend)
+            cols = [d[0] for d in (cur.description or [])]
+            rows = cur.fetchall() or []
+            return [_RowDict((cols[i], norm_cell(r[i])) for i in range(len(cols))) for r in rows]
+        except Exception:
+            _discard(conn)
+            if attempt == 0:
+                continue
+            raise
+        finally:
+            if cur is not None:
+                try:
+                    cur.close()
+                except Exception:
+                    pass
+    return []
+
+
+def fetchone(sql: str, params: Iterable[Any] = ()) -> dict[str, Any] | None:
+    rows = fetchall(sql, params)
+    return rows[0] if rows else None
+
+
+def exec_dml(sql: str, params: Iterable[Any] = ()) -> int:
+    """执行受控 DDL/DML（用于自动运维 bf 无损归档与一键恢复等授权操作）并提交。"""
+    backend = current_backend()
+    conn = connect()
+    cur = None
+    try:
+        cur = conn.cursor()
+        execute(cur, sql, params, backend=backend)
+        rc = int(getattr(cur, "rowcount", 0) or 0)
+        try:
+            conn.commit()
+        except Exception:
+            pass
+        return rc
+    finally:
+        if cur is not None:
+            try:
+                cur.close()
+            except Exception:
+                pass
+        try:
+            conn.close()
+        except Exception:
+            pass
 
 
 def fetch_all(sql: str, params: Iterable[Any] = ()) -> list[tuple]:

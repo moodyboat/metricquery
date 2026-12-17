@@ -1,13 +1,13 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-product="business">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>业财对账 · 数据资产管理与应用平台</title>
+<title>业财对账 · 企业数据资产与智能体平台</title>
 <link rel="icon" href="brand.svg" type="image/svg+xml">
-<link rel="stylesheet" href="platform.css?v=2.7.1">
+<link rel="stylesheet" href="platform.css?v=5.1.0">
 <script src="echarts.min.js"></script>
-<script src="platform.js?v=2.7.1"></script>
+<script src="platform.js?v=5.1.0"></script>
 <style>
 /* 顶部错误提示：仅接口真正报错时出现，克制单线 */
 .scan-notice{margin:0;padding:10px 14px;color:var(--amber);border:1px solid var(--amber-bd);border-radius:var(--radius);background:var(--amber-bg);font-size:12px}
@@ -177,7 +177,7 @@
 }
 
 .row-select{display:block;text-align:left;padding:0;background:transparent;border:0;color:var(--txt);font:inherit;font-weight:600;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.row-select:is(:hover,:focus-visible){color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+.row-select:hover,.row-select:focus-visible{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
 .sort-key{padding:0;background:transparent;border:0;color:inherit;font:inherit;cursor:pointer}
 .back-to-list{display:none}
 @media(max-width:1080px){
@@ -185,31 +185,69 @@
   #detailcard{scroll-margin-top:12px}
 }
 </style>
+<link rel="stylesheet" href="inspections.css?v=5.1.0">
+<script defer src="inspections.js?v=5.1.0"></script>
 </head>
 <body>
 <aside class="app-rail" id="app-rail" aria-label="平台导航">
   <nav aria-label="主导航">
-    <div class="nav-group" role="group" aria-label="数据分析">
-      <a class="navtab" href="index.html"><span class="nav-label">指标查询</span></a>
-      <a class="navtab" href="metrics.html"><span class="nav-label">指标信息</span></a>
-      <a class="navtab" href="explore.html"><span class="nav-label">明细分析</span></a>
+    <div class="nav-group" role="group" aria-label="决策与协作">
+      <a class="navtab" href="portal.html" data-product="shared"><span class="nav-label">智能工作台</span></a>
+      <a class="navtab" href="cockpit.html" data-product="business"><span class="nav-label">经营驾驶舱</span></a>
+      <a class="navtab" href="reports.html" data-product="shared"><span class="nav-label">经营报告</span></a>
+      <a class="navtab" href="kb.html" data-product="shared"><span class="nav-label">团队知识库</span></a>
+      <a class="navtab" href="agent.html" data-product="shared"><span class="nav-label">源启智能体</span></a>
     </div>
-    <div class="nav-group" role="group" aria-label="资产治理">
-      <a class="navtab" href="catalog.html"><span class="nav-label">资产目录</span></a>
-      <a class="navtab" href="mdm.html"><span class="nav-label">主数据</span></a>
-      <a class="navtab" href="standards.html"><span class="nav-label">数据标准</span></a>
-      <a class="navtab" href="ontology.html"><span class="nav-label">本体图谱</span></a>
-      <a class="navtab" href="lineage.html"><span class="nav-label">元数据与血缘</span></a>
+    <div class="nav-group" role="group" aria-label="分析与业务">
+      <a class="navtab" href="index.html" data-product="business"><span class="nav-label">指标查询</span></a>
+      <div class="nav-branch">
+        <a class="navtab" href="metrics.html" data-product="shared"><span class="nav-label">指标体系</span></a>
+        <button type="button" class="nav-expand" aria-label="指标体系子菜单" aria-expanded="false" aria-controls="sub-metrics"></button>
+        <div class="nav-children" id="sub-metrics" hidden>
+          <a href="metrics.html" data-product="shared">指标目录与口径</a>
+          <a href="mindmap.html" data-product="business">指标体系树</a>
+          <a href="dimensions.html" data-product="warehouse">维度管理</a>
+        </div>
+      </div>
+      <a class="navtab" href="explore.html" data-product="business"><span class="nav-label">明细分析</span></a>
+      <a class="navtab" href="reconcile.html" aria-current="page" data-product="business"><span class="nav-label">业财对账</span><span class="navbadge" id="recon-badge" style="display:none"></span></a>
+      <a class="navtab" href="bulu.html" data-product="business"><span class="nav-label">数据补录</span></a>
     </div>
-    <div class="nav-group" role="group" aria-label="质量管控">
-      <a class="navtab" href="alerts.html"><span class="nav-label">质量预警</span><span class="navbadge" id="alert-badge" style="display:none"></span></a>
-      <a class="navtab" href="reconcile.html" aria-current="page"><span class="nav-label">业财对账</span></a>
+    <div class="nav-group" role="group" aria-label="治理与运维">
+      <div class="nav-branch">
+        <a class="navtab" href="catalog.html" data-product="warehouse"><span class="nav-label">资产与标准</span></a>
+        <button type="button" class="nav-expand" aria-label="资产与标准子菜单" aria-expanded="false" aria-controls="sub-catalog"></button>
+        <div class="nav-children" id="sub-catalog" hidden>
+          <a href="catalog.html" data-product="warehouse">资产目录</a>
+          <a href="mdm.html" data-product="warehouse">主数据</a>
+          <a href="standards.html" data-product="warehouse">数据标准与码表</a>
+        </div>
+      </div>
+      <div class="nav-branch">
+        <a class="navtab" href="lineage.html" data-product="warehouse"><span class="nav-label">血缘与研发</span></a>
+        <button type="button" class="nav-expand" aria-label="血缘与研发子菜单" aria-expanded="false" aria-controls="sub-lineage"></button>
+        <div class="nav-children" id="sub-lineage" hidden>
+          <a href="lineage.html" data-product="warehouse">数据血缘</a>
+          <a href="ontology.html" data-product="warehouse">本体图谱</a>
+          <a href="devstudio.html" data-product="warehouse">数仓研发</a>
+        </div>
+      </div>
+      <div class="nav-branch">
+        <a class="navtab" href="alerts.html" data-product="warehouse"><span class="nav-label">数据质量</span><span class="navbadge" id="alert-badge" style="display:none"></span></a>
+        <button type="button" class="nav-expand" aria-label="数据质量子菜单" aria-expanded="false" aria-controls="sub-alerts"></button>
+        <div class="nav-children" id="sub-alerts" hidden>
+          <a href="alerts.html" data-product="warehouse">质量预警</a>
+          <a href="rules.html" data-product="warehouse">检核规则</a>
+          <a href="quality-report.html" data-product="warehouse">质量月报</a>
+        </div>
+      </div>
+      <a class="navtab" href="ops.html" data-product="warehouse"><span class="nav-label">自动运维</span><span class="navbadge" id="ops-badge" style="display:none"></span></a>
     </div>
   </nav>
 </aside>
 <div class="rail-scrim" hidden></div>
 <header class="work-heading">
-  <div class="work-title"><div class="work-group">质量管控</div><h1>业财对账</h1></div>
+  <div class="work-title"><h1>业财对账</h1></div>
   <div class="heading-actions">
       <span class="rc-meta" id="scanmeta"></span>
       <button type="button" class="btn ghost sm" id="btn-rules">规则管理</button>
@@ -219,6 +257,7 @@
 </header>
 
 <div class="page">
+  <section class="iw" data-inspections="inline" data-role="auditor" aria-label="智能体巡检">正在读取巡检记录…</section>
   <section class="stat-strip" aria-label="对账概览">
     <div class="stat-items" id="kpis">
       <button type="button" class="stat-item click rc-kpi active" data-kpi="all">
@@ -259,13 +298,14 @@
         <button type="button" data-dom="贴现业务" role="tab" aria-selected="false">贴现</button>
         <button type="button" data-dom="中间业务" role="tab" aria-selected="false">中间业务</button>
         <button type="button" data-dom="风控合规" role="tab" aria-selected="false">风控</button>
+        <button type="button" data-dom="同业投资" role="tab" aria-selected="false">同业投资</button>
       </div>
 
     </div>
     <div class="rc-filters">
         <div class="rc-date-grp" title="支持选择 2025-01-01 至最新对账日">
           <button type="button" class="rc-step" id="btn-prev-dt" aria-label="前一日">‹</button>
-          <input type="date" id="f-date" class="rc-date-inp" min="2025-01-01" aria-label="对账日期">
+          <input type="text" data-stable-date id="f-date" class="rc-date-inp" min="2025-01-01" placeholder="YYYY-MM-DD" aria-label="对账日期">
           <button type="button" class="rc-step" id="btn-next-dt" aria-label="后一日">›</button>
         </div>
         <label class="rc-chk on" id="lbl-rmb-only" title="默认勾选：仅核对人民币(CNY)口径，剔除 USD/EUR/HKD 等外币原币尾差；取消勾选可切回全币种">
@@ -399,7 +439,9 @@ function sevRank(item) {
 function filteredItems() {
   const all = (state.data && state.data.items) || [];
   const kw = state.kw.trim().toLowerCase();
+  const exact = kw && all.find(x => x.id.toLowerCase() === kw);
   let list = all.filter(x => {
+    if (exact && x.id !== exact.id) return false;
     if (state.domain !== 'all' && x.domain !== state.domain) return false;
     if (state.status === 'p0' && x.severity !== 'P0') return false;
     if (state.status === 'p1' && x.severity !== 'P1') return false;
@@ -463,7 +505,8 @@ function renderSummary() {
   const pending = state.data.errors?.length && state.data.items.every(item => item.status === 'no_data');
   $('#kv-total').textContent = fmtInt(s.total_rules ?? 0);
   $('#kv-matched').textContent = pending ? '—' : fmtInt(s.matched ?? 0);
-  $('#ks-rate').textContent = state.data.items.some(item => item.status !== 'no_data') ? `${s.pass_rate ?? 0}%` : '';
+  $('#ks-rate').textContent = s.comparable ? `/ ${s.comparable} · ${s.agreement_rate}%` : '暂无可比项';
+  $('#ks-rate').title = '有效对账一致率 = 一致项数 ÷ (一致项数 + 差异项数)，不含无数据规则';
   $('#kv-p0').textContent = pending ? '—' : fmtInt(s.p0 ?? 0);
   $('#kv-p1').textContent = pending ? '—' : fmtInt(s.p1 ?? 0);
   $('#kv-shift').textContent = pending ? '—' : fmtInt((s.shift_suspected_cnt || 0) + (s.missing_cnt || 0));
@@ -633,18 +676,20 @@ function renderDetail(item) {
     tabBodyHtml = `
       <div class="cal-list">
         <div class="cal-row"><div class="ck">业务口径</div><div class="cv">${esc(item.caliber_note || '—')}</div></div>
-        <div class="cal-row"><div class="ck">指标来源</div><div class="cv mono">${esc(item.metric_code)}（${esc(item.metric_name)} · ${esc(item.metric_mode_label)}${hasDiv ? ' ÷ ' + item.metric_divisor : ''}）</div></div>
+        <div class="cal-row"><div class="ck">指标来源</div><div class="cv mono">${esc(item.metric_code)}（${esc(item.metric_name)} · ${esc(item.metric_mode_label)}${hasDiv ? (Math.abs(item.metric_divisor - 0.0001) < 1e-8 ? ' × 10000(万元→元)' : ' ÷ ' + item.metric_divisor) : ''}）</div></div>
         ${item.metric_dim_desc ? `<div class="cal-row"><div class="ck">维度切片</div><div class="cv mono">${esc(item.metric_dim_desc)}</div></div>` : ''}
         <div class="cal-row"><div class="ck">财务科目</div><div class="cv mono">${esc(item.fin_expr_label)} · ${esc(item.fin_field_label || item.fin_field)}</div></div>
         <div class="cal-row"><div class="ck">财务来源表</div><div class="cv mono">dwd.${esc(item.fin_source || 'dwd_fin_subj_bal')}${item.fin_source === 'dwd_fin_genr_ldgr_acont_asb' ? " (DATA_SRC='核心')" : ''}</div></div>
-        <div class="cal-row"><div class="ck">预警阈值</div><div class="cv mono">容差 ≤ ${esc(fmtVal(item.abs_tol, item.unit))} · P1 ≥ ${(item.p1_pct * 100).toFixed(2)}% · P0 ≥ ${(item.p0_pct * 100).toFixed(2)}% 或 ${esc(fmtVal(item.p0_abs, item.unit, true))}</div></div>
+        <div class="cal-row"><div class="ck">预警阈值</div><div class="cv mono">容差 ≤ ${esc(fmtVal(item.abs_tol, item.unit))} · 超出容差且未达 P0 判为 P1 · P0 ≥ ${(item.p0_pct * 100).toFixed(2)}% 或 ${esc(fmtVal(item.p0_abs, item.unit, true))}</div></div>
         <div class="cal-row"><div class="ck">规则编号</div><div class="cv mono">${esc(item.id)}</div></div>
       </div>`;
   }
 
   const finTbl = item.fin_source || 'dwd_fin_subj_bal';
   const jumpMetricHref = `index.html#metric_code=${encodeURIComponent(item.metric_code)}&start_dt=${encodeURIComponent(startDt)}&end_dt=${encodeURIComponent(endDt)}`;
-  const jumpExploreHref = `explore.html#schema=dwd&table=${encodeURIComponent(finTbl)}`;
+  const financeLink = new URLSearchParams({schema:'dwd', table:finTbl, rule:item.id, date:endDt,
+    days:String(state.days), rmb_only:state.rmbOnly ? '1' : '0'});
+  const jumpExploreHref = 'explore.html#' + financeLink.toString();
   const jumpLineageHref = `lineage.html#node=${encodeURIComponent('metric.' + item.metric_code)}`;
 
   box.innerHTML = `
@@ -664,7 +709,7 @@ function renderDetail(item) {
       <div class="sd-num">
         <div class="k">指标口径值</div>
         <div class="v" title="${item.metric_adj == null ? '缺失' : esc(fmtVal(item.metric_adj, item.unit, false))}">${item.metric_adj == null ? (item.status === 'no_data' ? `<span class="void">${pendingData(item) ? '待核实' : '无数据'}</span>` : '<span class="diff-err">缺失</span>') : esc(fmtVal(item.metric_adj, item.unit, false))}</div>
-        <div class="s">${hasDiv ? '原值 ' + esc(fmtVal(item.metric_raw, item.unit, true)) + ' ÷ ' + item.metric_divisor : esc(item.metric_mode_label + ' · ' + item.unit)}</div>
+        <div class="s">${hasDiv ? '原值 ' + esc(fmtVal(item.metric_raw, item.unit, true)) + (Math.abs(item.metric_divisor - 0.0001) < 1e-8 ? ' × 10000' : ' ÷ ' + item.metric_divisor) : esc(item.metric_mode_label + ' · ' + item.unit)}</div>
       </div>
       <div class="sd-num">
         <div class="k">财务科目值</div>
@@ -701,7 +746,8 @@ function renderDetail(item) {
     ${tabBodyHtml}
 
     <div class="sd-foot">
-      <a class="sd-link pri" href="${jumpMetricHref}" target="_blank" rel="noopener">查看指标趋势</a>
+      <button type="button" class="sd-link pri" id="btn-ai-diagnose-recon">✨ AI 根因诊断</button>
+      <a class="sd-link" href="${jumpMetricHref}" target="_blank" rel="noopener">查看指标趋势</a>
       <a class="sd-link" href="${jumpExploreHref}" target="_blank" rel="noopener">${finTbl === 'dwd_fin_genr_ldgr_acont_asb' ? '核查核心分户账' : '核查科目余额表'}</a>
       <a class="sd-link" href="${jumpLineageHref}" target="_blank" rel="noopener">血缘溯源</a>
       <button type="button" class="sd-link" id="btn-copy-recon">复制核对单</button>
@@ -729,6 +775,13 @@ function renderDetail(item) {
     };
   }
   $('#btn-edit-one').onclick = () => openRuleEditorModal(item);
+  const aiReconBtn = $('#btn-ai-diagnose-recon');
+  if (aiReconBtn) aiReconBtn.onclick = () => Platform.openCopilot({
+    prompt: `检查当前业财对账差异「${item.name}（${item.metric_code}，当日差额 ${fmtDiff(item.diff, item.unit, true)}）」的根因、调账线索与处置建议`,
+    context: { focus_label: `${item.name} (${item.metric_code})`, metric_code: item.metric_code },
+    persona: 'auditor',
+    autoSend: true,
+  });
   $('#btn-copy-recon').onclick = () => {
     const txt = [
       `业财对账核对单 · ${item.name} (${item.id})`,
@@ -940,7 +993,7 @@ async function openScopeAndRunsModal() {
       </div>
     </div>
     <div id="pane-scope" style="display:none">
-      <div class="form-hint" style="margin-bottom:8px">当前纳管 ${(state.data && state.data.summary && state.data.summary.total_rules) || 54} 项核心对账规则（覆盖总账科目余额表 dwd_fin_subj_bal 与核心分户账 dwd_fin_genr_ldgr_acont_asb）；其余活跃指标暂不纳入对标：</div>
+      <div class="form-hint" style="margin-bottom:8px">当前纳管 ${(state.data && state.data.summary && state.data.summary.total_rules) || 78} 项核心对账规则（覆盖总账科目余额表 dwd_fin_subj_bal 与核心分户账 dwd_fin_genr_ldgr_acont_asb，覆盖存款/贷款/表外/贴现/中间业务/风控/同业投资 7 大域）；其余活跃指标暂不纳入对标：</div>
       <div class="tblwrap">
         <table>
           <thead><tr><th>类别</th><th>约数量</th><th>示例</th><th>原因</th></tr></thead>
@@ -1040,7 +1093,7 @@ function openRuleEditorModal(rule) {
       <div class="form-fld">
         <label>业务域</label>
         <select id="rf-domain">
-          ${['存款业务', '贷款业务', '表外业务', '贴现业务', '中间业务', '风控合规'].map(d => `<option value="${d}"${r.domain === d ? ' selected' : ''}>${d}</option>`).join('')}
+          ${['存款业务', '贷款业务', '表外业务', '贴现业务', '中间业务', '风控合规', '同业投资'].map(d => `<option value="${d}"${r.domain === d ? ' selected' : ''}>${d}</option>`).join('')}
         </select>
       </div>
       <div class="form-fld">
@@ -1056,6 +1109,7 @@ function openRuleEditorModal(rule) {
         <select id="rf-mmode">
           <option value="daily"${r.metric_mode === 'daily' ? ' selected' : ''}>当日合计 (daily)</option>
           <option value="ytd"${r.metric_mode === 'ytd' ? ' selected' : ''}>本年累计 (ytd)</option>
+          <option value="month_end"${r.metric_mode === 'month_end' ? ' selected' : ''}>月末快照 (month_end)</option>
         </select>
       </div>
       <div class="form-fld">
@@ -1103,7 +1157,7 @@ function openRuleEditorModal(rule) {
         <input id="rf-p0abs" type="number" step="1" value="${esc(r.p0_abs ?? 1000000)}">
       </div>
       <div class="form-fld">
-        <label>P1 相对差异率</label>
+        <label>P1 比例参考值（超容差即进入预警）</label>
         <input id="rf-p1pct" type="number" step="0.0001" value="${esc(r.p1_pct ?? 0.0001)}">
       </div>
       <div class="form-fld">
@@ -1200,6 +1254,14 @@ function openRuleEditorModal(rule) {
 }
 
 function init() {
+  const params = new URLSearchParams(location.search);
+  const rule = params.get('rule'), date = params.get('date');
+  if (rule) {
+    state.selectedId = rule;
+    state.kw = rule;
+    $('#f-kw').value = rule;
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(date)) state.date = date;
   Platform.loadAlertBadge();
   $('#btn-rescan').onclick = () => loadReconcile(true);
   $('#btn-rules').onclick = openRulesManagerModal;

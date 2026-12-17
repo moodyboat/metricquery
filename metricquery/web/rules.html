@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-product="warehouse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>检核规则 · 企业数据资产与智能体平台</title>
+<link rel="icon" href="brand.svg" type="image/svg+xml">
+<link rel="stylesheet" href="platform.css?v=5.1.0">
+<script src="platform.js?v=5.1.0"></script>
+<style>
+.qr-bar{display:flex;gap:14px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:0 18px}
+.qr-bar h2{font-size:16px;line-height:1.5;letter-spacing:-.025em;font-weight:650}
+.qr-cnt{font:11px/1.5 var(--mono);color:var(--muted)}
+.qr-filters{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;padding:9px 18px;border-bottom:1px solid var(--line);background:var(--subtle)}
+.qr-filters .search-inp{width:220px}
+.qr-clear{color:var(--accent);font:inherit;font-size:12px;border:0;background:transparent;cursor:pointer}
+.qr-scroll{max-height:max(490px,calc(100vh - 305px));overflow:auto;overscroll-behavior:contain}
+.qr-scroll td,.qr-scroll th{padding:10px}
+.qr-scroll th{white-space:nowrap}
+.qr-target{font:12px/1.5 var(--mono);color:var(--sub);max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qr-name{font-weight:550;color:var(--txt);max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block;background:transparent;border:0;padding:0;text-align:left;font-family:inherit;font-size:inherit;cursor:pointer}
+.qr-name:hover{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+.qr-id{font:11px/1.5 var(--mono);color:var(--faint);margin-top:2px}
+.qr-detail{display:flex;flex-direction:column;gap:12px}
+.qr-detail h3{font-size:14px;font-weight:650;line-height:1.5;word-break:break-word}
+.qr-kv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:10px 0;border-top:1px solid var(--line2);border-bottom:1px solid var(--line2)}
+.qr-kv .k{font-size:11.5px;color:var(--muted)}
+.qr-kv .v{font-size:13px;font-weight:600;color:var(--txt);font-variant-numeric:tabular-nums;margin-top:2px;word-break:break-all}
+.qr-sql{background:var(--code-bg);color:var(--code-fg);border-radius:6px;padding:10px 12px;font:11.5px/1.6 var(--mono);white-space:pre-wrap;word-break:break-all;max-height:160px;overflow:auto}
+.qr-note{font-size:12px;line-height:1.65;color:var(--sub)}
+.qr-mini{width:100%;border-collapse:collapse;font-size:12px}
+.qr-mini th,.qr-mini td{padding:6px 4px;border-bottom:1px solid var(--line2);text-align:left}
+.qr-mini th{color:var(--muted);font-weight:500;white-space:nowrap}
+.qr-actions{display:flex;gap:8px;flex-wrap:wrap}
+.qr-runstate{font-size:12px;color:var(--amber)}
+.qr-runstate[hidden]{display:none}
+@media(max-width:1220px){.qr-kv{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:680px){
+  .qr-bar{display:block;padding:0 12px}
+  .qr-bar h2{padding-top:12px}
+  .qr-filters{padding:8px 12px}
+  .qr-filters .search-inp{width:100%}
+  .qr-scroll{max-height:360px}
+}
+</style>
+<link rel="stylesheet" href="inspections.css?v=5.1.0">
+<script defer src="inspections.js?v=5.1.0"></script>
+</head>
+<body>
+<aside class="app-rail" id="app-rail" aria-label="平台导航">
+  <nav aria-label="主导航">
+    <div class="nav-group" role="group" aria-label="决策与协作">
+      <a class="navtab" href="portal.html" data-product="shared"><span class="nav-label">智能工作台</span></a>
+      <a class="navtab" href="cockpit.html" data-product="business"><span class="nav-label">经营驾驶舱</span></a>
+      <a class="navtab" href="reports.html" data-product="shared"><span class="nav-label">经营报告</span></a>
+      <a class="navtab" href="kb.html" data-product="shared"><span class="nav-label">团队知识库</span></a>
+      <a class="navtab" href="agent.html" data-product="shared"><span class="nav-label">源启智能体</span></a>
+    </div>
+    <div class="nav-group" role="group" aria-label="分析与业务">
+      <a class="navtab" href="index.html" data-product="business"><span class="nav-label">指标查询</span></a>
+      <div class="nav-branch">
+        <a class="navtab" href="metrics.html" data-product="shared"><span class="nav-label">指标体系</span></a>
+        <button type="button" class="nav-expand" aria-label="指标体系子菜单" aria-expanded="false" aria-controls="sub-metrics"></button>
+        <div class="nav-children" id="sub-metrics" hidden>
+          <a href="metrics.html" data-product="shared">指标目录与口径</a>
+          <a href="mindmap.html" data-product="business">指标体系树</a>
+          <a href="dimensions.html" data-product="warehouse">维度管理</a>
+        </div>
+      </div>
+      <a class="navtab" href="explore.html" data-product="business"><span class="nav-label">明细分析</span></a>
+      <a class="navtab" href="reconcile.html" data-product="business"><span class="nav-label">业财对账</span><span class="navbadge" id="recon-badge" style="display:none"></span></a>
+      <a class="navtab" href="bulu.html" data-product="business"><span class="nav-label">数据补录</span></a>
+    </div>
+    <div class="nav-group" role="group" aria-label="治理与运维">
+      <div class="nav-branch">
+        <a class="navtab" href="catalog.html" data-product="warehouse"><span class="nav-label">资产与标准</span></a>
+        <button type="button" class="nav-expand" aria-label="资产与标准子菜单" aria-expanded="false" aria-controls="sub-catalog"></button>
+        <div class="nav-children" id="sub-catalog" hidden>
+          <a href="catalog.html" data-product="warehouse">资产目录</a>
+          <a href="mdm.html" data-product="warehouse">主数据</a>
+          <a href="standards.html" data-product="warehouse">数据标准与码表</a>
+        </div>
+      </div>
+      <div class="nav-branch">
+        <a class="navtab" href="lineage.html" data-product="warehouse"><span class="nav-label">血缘与研发</span></a>
+        <button type="button" class="nav-expand" aria-label="血缘与研发子菜单" aria-expanded="false" aria-controls="sub-lineage"></button>
+        <div class="nav-children" id="sub-lineage" hidden>
+          <a href="lineage.html" data-product="warehouse">数据血缘</a>
+          <a href="ontology.html" data-product="warehouse">本体图谱</a>
+          <a href="devstudio.html" data-product="warehouse">数仓研发</a>
+        </div>
+      </div>
+      <div class="nav-branch active">
+        <a class="navtab" href="alerts.html" data-product="warehouse"><span class="nav-label">数据质量</span><span class="navbadge" id="alert-badge" style="display:none"></span></a>
+        <button type="button" class="nav-expand" aria-label="数据质量子菜单" aria-expanded="true" aria-controls="sub-alerts"></button>
+        <div class="nav-children" id="sub-alerts">
+          <a href="alerts.html" data-product="warehouse">质量预警</a>
+          <a href="rules.html" aria-current="page" data-product="warehouse">检核规则</a>
+          <a href="quality-report.html" data-product="warehouse">质量月报</a>
+        </div>
+      </div>
+      <a class="navtab" href="ops.html" data-product="warehouse"><span class="nav-label">自动运维</span><span class="navbadge" id="ops-badge" style="display:none"></span></a>
+    </div>
+  </nav>
+</aside>
+<div class="rail-scrim" hidden></div>
+<header class="work-heading">
+  <div class="work-title"><h1>检核规则</h1></div>
+  <div class="heading-actions">
+    <span class="sync-meta" id="scanmeta"></span>
+    <span class="qr-runstate" id="runstate" hidden></span>
+    <button type="button" class="btn ghost sm" id="btn-generate" title="按生产标准码值、字段枚举与元数据幂等生成规则">生成 / 刷新规则</button>
+    <button type="button" class="btn sm" id="btn-run">立即检核</button>
+  </div>
+</header>
+
+<div class="page">
+  <section class="iw" data-inspections="inline" data-role="ops" aria-label="智能体巡检">正在读取巡检记录…</section>
+  <section class="stat-strip">
+    <div class="stat-items" id="kpis">
+      <button type="button" class="stat-item click" data-status="all"><span class="sl">规则总数</span><span class="sv" id="kv-total">—</span></button>
+      <button type="button" class="stat-item click" data-status="fail"><span class="sl"><span class="sl-dot" style="background:var(--red)"></span>未通过</span><span class="sv" id="kv-fail">—</span></button>
+      <button type="button" class="stat-item click" data-status="pass"><span class="sl"><span class="sl-dot" style="background:var(--ok)"></span>通过</span><span class="sv" id="kv-pass">—</span></button>
+      <button type="button" class="stat-item click" data-status="error"><span class="sl"><span class="sl-dot" style="background:var(--amber)"></span>异常</span><span class="sv" id="kv-error">—</span></button>
+      <button type="button" class="stat-item click" data-status="no_data"><span class="sl">无数据</span><span class="sv" id="kv-nodata">—</span></button>
+      <button type="button" class="stat-item click" data-status="never"><span class="sl">未运行</span><span class="sv" id="kv-never">—</span></button>
+    </div>
+  </section>
+
+  <section class="ws-shell">
+    <div class="qr-bar">
+      <h2>规则清单</h2>
+      <span class="qr-cnt" id="list-cnt"></span>
+      <span class="qr-note" id="last-run" style="margin-left:auto"></span>
+    </div>
+    <div class="qr-filters">
+      <div class="fld"><select id="f-layer" aria-label="数据层级"><option value="all">全部层级</option><option value="dwd">DWD 明细</option><option value="ods">ODS 贴源</option></select></div>
+      <div class="fld"><select id="f-type" aria-label="规则类型"><option value="all">全部规则类型</option></select></div>
+      <div class="fld"><select id="f-domain" aria-label="码值来源"><option value="all">全部码值来源</option></select></div>
+      <div class="fld"><select id="f-status" aria-label="最近状态">
+        <option value="all">全部状态</option><option value="fail">未通过</option><option value="pass">通过</option>
+        <option value="error">异常</option><option value="no_data">无数据</option><option value="never">未运行</option>
+      </select></div>
+      <div class="fld keyword-filter"><input id="f-kw" class="search-inp" placeholder="搜索规则、表、字段或标准编号" aria-label="搜索规则" autocomplete="off"></div>
+      <button type="button" class="qr-clear" id="btn-reset">清空筛选</button>
+    </div>
+    <div class="ws-body">
+      <div class="ws-main">
+        <div class="qr-scroll" id="listwrap"><div class="loading-box"><div class="spinner"></div>正在加载检核规则…</div></div>
+        <div class="pager" id="pager"></div>
+      </div>
+      <aside class="ws-side" id="detailcard" aria-label="规则详情" hidden>
+        <div class="empty">选择左侧规则查看详情</div>
+      </aside>
+    </div>
+  </section>
+</div>
+
+<div id="toast"></div>
+<script>
+const $ = s => document.querySelector(s);
+const { esc, toast, apiGet, apiPost, fmtInt, fmtNum, copyText } = Platform;
+
+const state = {
+  summary: null,
+  list: null,
+  page: 1,
+  pageSize: 50,
+  layer: 'all',
+  ruleType: 'all',
+  codeDomain: 'all',
+  status: 'all',
+  kw: '',
+  selectedId: null,
+  request: 0,
+  polling: null,
+  typeLabels: {}, domainLabels: {}, statusLabels: {},
+};
+
+function statusTag(st) {
+  const map = { fail: ['red', '未通过'], pass: ['ok', '通过'], error: ['amber', '异常'], no_data: ['muted', '无数据'], never: ['muted', '未运行'] };
+  const [cls, label] = map[st] || ['muted', st || '未运行'];
+  return `<span class="tag ${cls}">${esc(label)}</span>`;
+}
+
+function rateText(v) {
+  const n = Number(v || 0);
+  if (!isFinite(n) || !n) return '—';
+  return (n * 100).toFixed(n < 0.01 ? 3 : 2) + '%';
+}
+
+function buildQuery() {
+  const p = new URLSearchParams();
+  p.set('page', state.page); p.set('page_size', state.pageSize);
+  if (state.layer !== 'all') p.set('layer', state.layer);
+  if (state.ruleType !== 'all') p.set('rule_type', state.ruleType);
+  if (state.codeDomain !== 'all') p.set('code_domain', state.codeDomain);
+  if (state.status !== 'all') p.set('status', state.status);
+  if (state.kw.trim()) p.set('kw', state.kw.trim());
+  return p.toString();
+}
+
+function populateSelects(s) {
+  const typeSel = $('#f-type');
+  const curT = typeSel.value || 'all';
+  typeSel.innerHTML = '<option value="all">全部规则类型</option>' + Object.entries(s.rule_types || {}).map(([k, v]) => `<option value="${esc(k)}">${esc(v.label)}</option>`).join('');
+  typeSel.value = curT;
+  const domSel = $('#f-domain');
+  const curD = domSel.value || 'all';
+  domSel.innerHTML = '<option value="all">全部码值来源</option>' + Object.entries(s.code_domains || {}).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join('');
+  domSel.value = curD;
+  state.typeLabels = Object.fromEntries(Object.entries(s.rule_types || {}).map(([k, v]) => [k, v.label]));
+  state.domainLabels = s.code_domains || {};
+  state.statusLabels = s.status_labels || {};
+}
+
+function renderSummary(s) {
+  state.summary = s;
+  populateSelects(s);
+  $('#kv-total').textContent = fmtInt(s.active_rules || s.total_rules || 0);
+  const bs = s.by_status || {};
+  $('#kv-fail').textContent = fmtInt(bs.fail || 0);
+  $('#kv-pass').textContent = fmtInt(bs.pass || 0);
+  $('#kv-error').textContent = fmtInt(bs.error || 0);
+  $('#kv-nodata').textContent = fmtInt(bs.no_data || 0);
+  $('#kv-never').textContent = fmtInt(bs.never || 0);
+  document.querySelectorAll('#kpis .stat-item').forEach(el => {
+    el.classList.toggle('active', state.status === (el.dataset.status || 'all'));
+  });
+  const lr = s.last_run;
+  const gen = s.generated_at ? `规则生成 ${s.generated_at.slice(5, 16)}` : '';
+  if (lr) {
+    $('#scanmeta').textContent = `${gen} · 最近检核 ${lr.finished_at ? lr.finished_at.slice(5, 16) : lr.started_at.slice(5, 16)}`;
+    $('#last-run').textContent = `上次检核 ${lr.rule_count} 条规则 · 通过 ${lr.pass_cnt} / 未通过 ${lr.fail_cnt} / 异常 ${lr.error_cnt} · 命中 ${fmtInt(lr.total_violation_rows || 0)} 行 · ${fmtInt(lr.elapsed_ms || 0)} ms`;
+  } else {
+    $('#scanmeta').textContent = gen || '尚未生成规则';
+    $('#last-run').textContent = '尚未执行检核';
+  }
+  const running = s.running && s.running.running;
+  $('#runstate').hidden = !running;
+  if (running) $('#runstate').textContent = `正在检核… 开始于 ${(s.running.started_at || '').slice(11)}`;
+  $('#btn-run').disabled = !!running;
+  $('#btn-run').textContent = running ? '检核中…' : '立即检核';
+}
+
+function renderList(d) {
+  state.list = d;
+  const items = d.items || [];
+  const pinId = state.targetRule;
+  if (pinId) {
+    state.selectedId = pinId;
+    state.targetRule = null;
+  } else if (!items.some(item => item.id === state.selectedId)) {
+    state.selectedId = null;
+    $('#detailcard').hidden = true;
+  }
+  $('#list-cnt').textContent = `共 ${fmtInt(d.total || 0)} 条`;
+  if (!items.length) {
+    $('#listwrap').innerHTML = '<div class="empty">没有符合条件的规则。清空筛选可查看全部规则。</div>';
+    renderPager(d);
+    if (pinId) loadDetail(pinId);
+    return;
+  }
+  const rows = items.map(r => {
+    const st = r.last_status || 'never';
+    const typeLabel = r.rule_type_label || state.typeLabels[r.rule_type] || r.rule_type;
+    const dom = r.code_domain ? `<span class="tag pri" title="${esc(r.code_ref || '')}">${esc(r.code_domain_label || state.domainLabels[r.code_domain] || r.code_domain)}</span>` : '<span style="color:var(--faint)">—</span>';
+    const rate = r.last_checked_rows || r.last_total_rows ? rateText(r.last_violation_rate) : '—';
+    return `<tr class="clickable${state.selectedId === r.id ? ' checked' : ''}" data-id="${esc(r.id)}">
+      <td><button type="button" class="qr-name" data-open="${esc(r.id)}" title="${esc(r.name)}">${esc(r.name)}</button><div class="qr-id">${esc(r.id)}</div></td>
+      <td><span class="tag">${esc(typeLabel)}</span></td>
+      <td>${esc((r.layer || '').toUpperCase() || '—')}</td>
+      <td><div class="qr-target" title="${esc(r.schema_name)}.${esc(r.table_name)}${r.column_name ? '.' + esc(r.column_name) : ''}">${esc(r.schema_name)}.${esc(r.table_name)}${r.column_name ? '.' + esc(r.column_name) : ''}</div></td>
+      <td>${dom}</td>
+      <td>${statusTag(st)}</td>
+      <td class="num">${st === 'never' ? '—' : fmtInt(r.last_checked_rows ?? r.last_total_rows)}</td>
+      <td class="num">${st === 'never' ? '—' : fmtInt(r.last_violation_rows)}</td>
+      <td class="num">${rate}</td>
+      <td class="mono" style="font-size:11.5px;color:var(--faint)">${esc(r.last_run_at ? r.last_run_at.slice(5, 16) : '—')}</td>
+    </tr>`;
+  }).join('');
+  $('#listwrap').innerHTML = `<table><thead><tr>
+    <th>规则名称 / 编码</th><th>规则类型</th><th>层级</th><th>检核对象</th><th>码值联动</th><th>最近结果</th>
+    <th class="num">受检行</th><th class="num">问题行</th><th class="num">问题率</th><th>检核时间</th>
+  </tr></thead><tbody>${rows}</tbody></table>`;
+  $('#listwrap').querySelectorAll('tr[data-id]').forEach(el => {
+    const open = () => {
+      const id = el.dataset.id || el.dataset.open;
+      state.selectedId = id;
+      document.querySelectorAll('#listwrap tr').forEach(tr => tr.classList.toggle('checked', tr.dataset.id === id));
+      loadDetail(id);
+    };
+    el.addEventListener('click', open);
+  });
+  renderPager(d);
+  if (!state.selectedId && items.length) {
+    state.selectedId = items[0].id;
+    const firstTr = $('#listwrap tr[data-id]');
+    if (firstTr) firstTr.classList.add('checked');
+    loadDetail(state.selectedId);
+  } else if (state.selectedId && (pinId || $('#detailcard').hidden)) {
+    const activeTr = $('#listwrap tr.checked');
+    if (activeTr) activeTr.scrollIntoView({ block: 'nearest' });
+    loadDetail(state.selectedId);
+  }
+}
+
+function renderPager(d) {
+  const pages = Math.max(1, Math.ceil((d.total || 0) / state.pageSize));
+  if (pages <= 1) { $('#pager').innerHTML = ''; return; }
+  $('#pager').innerHTML = `<span>第 ${state.page} / ${pages} 页</span>
+    <button type="button" class="btn ghost sm" id="pg-prev" ${state.page <= 1 ? 'disabled' : ''}>上一页</button>
+    <button type="button" class="btn ghost sm" id="pg-next" ${state.page >= pages ? 'disabled' : ''}>下一页</button>`;
+  const prev = $('#pg-prev'), next = $('#pg-next');
+  if (prev) prev.onclick = () => { if (state.page > 1) { state.page--; loadList(); } };
+  if (next) next.onclick = () => { if (state.page < pages) { state.page++; loadList(); } };
+}
+
+async function loadSummary() {
+  const s = await apiGet('quality-rules/summary');
+  renderSummary(s);
+}
+
+async function loadList() {
+  const request = ++state.request;
+  $('#listwrap').innerHTML = '<div class="loading-box"><div class="spinner"></div>正在加载检核规则…</div>';
+  try {
+    const d = await apiGet('quality-rules?' + buildQuery());
+    if (request === state.request) renderList(d);
+  } catch (e) {
+    if (request !== state.request) return;
+    state.selectedId = null;
+    $('#detailcard').hidden = true;
+    $('#listwrap').innerHTML = `<div class="empty">加载失败：${esc(e.message)}</div>`;
+  }
+}
+
+function sampleTable(detail) {
+  const samples = (detail && detail.samples) || [];
+  if (!samples.length) return '';
+  const rows = samples.map(s => {
+    if (s.keys) {
+      return `<tr><td class="mono">${esc(Object.entries(s.keys).map(([k, v]) => `${k}=${v}`).join(', '))}</td><td class="num">${fmtInt(s.count)}</td><td>${esc(s.reason || '重复键')}</td></tr>`;
+    }
+    return `<tr><td class="mono">${esc(s.value ?? '')}</td><td class="num">${fmtInt(s.count)}</td><td>${esc(s.reason || '')}</td></tr>`;
+  }).join('');
+  return `<div><div class="qr-note" style="font-weight:600;margin-bottom:4px">违规样例（按出现次数）</div>
+    <table class="qr-mini"><thead><tr><th>取值 / 键</th><th>行数</th><th>说明</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+function renderDetail(data) {
+  const rule = data.rule || {};
+  const latest = data.latest;
+  const detail = (latest && latest.detail) || {};
+  const history = data.history || [];
+  const typeLabel = rule.rule_type_label || state.typeLabels[rule.rule_type] || rule.rule_type;
+  const scope = rule.scope || {};
+  const codeInfo = rule.code_domain
+    ? `<div class="qr-note"><b>码值联动：</b>${esc(rule.code_domain_label || state.domainLabels[rule.code_domain] || rule.code_domain)} · <span class="mono">${esc(rule.code_ref || '—')}</span>${detail.expected_count !== undefined ? ` · 本次解析允许码值 ${fmtInt(detail.expected_count)} 个` : ''}${detail.code_source ? `<br>来源：${esc(detail.code_source)}` : ''}</div>` : '';
+  const samples = sampleTable(detail);
+  const historyHtml = history.length ? `<table class="qr-mini"><thead><tr><th>时间</th><th>状态</th><th class="num">问题行</th><th class="num">问题率</th></tr></thead><tbody>
+    ${history.map(h => `<tr><td>${esc((h.checked_at || '').slice(5, 16))}</td><td>${statusTag(h.status)}</td><td class="num">${fmtInt(h.violation_rows)}</td><td class="num">${rateText(h.violation_rate)}</td></tr>`).join('')}
+  </tbody></table>` : '<div class="qr-note">暂无检核历史</div>';
+  const latestHtml = latest ? `
+    <div class="qr-kv">
+      <div><div class="k">最近结果</div><div class="v">${statusTag(latest.status)}</div></div>
+      <div><div class="k">总行数</div><div class="v">${fmtInt(latest.total_rows)}</div></div>
+      <div><div class="k">受检行</div><div class="v">${fmtInt(latest.checked_rows)}</div></div>
+      <div><div class="k">问题行</div><div class="v">${fmtInt(latest.violation_rows)}</div></div>
+      <div><div class="k">问题率</div><div class="v">${rateText(latest.violation_rate)}</div></div>
+      <div><div class="k">数据日期</div><div class="v mono">${esc(latest.data_date || '—')}</div></div>
+    </div>` : '<div class="qr-note">该规则尚未检核。</div>';
+  const card = $('#detailcard');
+  card.hidden = false;
+  card.innerHTML = `<div class="qr-detail">
+    <div><div class="qr-id">${esc(rule.id || '')}</div><h3>${esc(rule.name || '')}</h3>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+        <span class="tag">${esc(typeLabel)}</span><span class="tag">${esc((rule.layer || '').toUpperCase())}</span>
+        ${rule.source === 'manual' ? '<span class="tag pri">人工</span>' : '<span class="tag">自动生成</span>'}
+        <span class="tag ${rule.status === 'active' ? 'ok' : 'muted'}">${rule.status === 'active' ? '启用中' : '已停用'}</span>
+      </div>
+    </div>
+    <div class="qr-note"><b>检核对象：</b><span class="qr-target">${esc(rule.schema_name)}.${esc(rule.table_name)}${rule.column_name ? '.' + esc(rule.column_name) : ''}</span>
+      ${scope.mode === 'latest' ? `<br>检核范围：最新分区（按 <span class="mono">${esc(scope.date_col)}</span> 最大值）` : '<br>检核范围：全表'}</div>
+    <div class="qr-note">${esc(rule.description || '')}</div>
+    ${codeInfo}
+    ${latestHtml}
+    ${latest && latest.error_msg ? `<div class="qr-note" style="color:var(--amber)">异常原因：${esc(latest.error_msg)}</div>` : ''}
+    ${samples}
+    ${latest && latest.sql_text ? `<div><div class="qr-note" style="font-weight:600;margin-bottom:4px">最近执行的检核 SQL <button type="button" class="qr-clear" id="btn-copy-sql" style="margin-left:6px">复制</button></div><div class="qr-sql">${esc(latest.sql_text)}</div></div>` : ''}
+    <div class="qr-actions" style="flex-wrap:wrap">
+      <button type="button" class="btn sm" id="btn-ai-rule">✨ AI 诊断此规则</button>
+      <button type="button" class="btn ghost sm" id="btn-run-one">立即检核此规则</button>
+      <a class="btn ghost sm" href="lineage.html#node=${encodeURIComponent(rule.schema_name + '.' + rule.table_name)}" style="text-decoration:none">表血缘 ↗</a>
+      <a class="btn ghost sm" href="explore.html#schema=${encodeURIComponent(rule.schema_name)}&table=${encodeURIComponent(rule.table_name)}" style="text-decoration:none">明细探查 ↗</a>
+      <button type="button" class="btn ghost sm" id="btn-toggle">${rule.status === 'active' ? '停用规则' : '启用规则'}</button>
+    </div>
+    <div><div class="qr-note" style="font-weight:600;margin-bottom:4px">最近检核历史</div>${historyHtml}</div>
+  </div>`;
+  const copyBtn = $('#btn-copy-sql');
+  if (copyBtn) copyBtn.onclick = () => copyText(latest.sql_text || '', 'SQL 已复制');
+  const aiRuleBtn = $('#btn-ai-rule');
+  if (aiRuleBtn) aiRuleBtn.onclick = () => Platform.openCopilot({
+    prompt: `诊断数据质量检核规则「${rule.name}」（对象 ${rule.schema_name}.${rule.table_name}${rule.column_name ? '.' + rule.column_name : ''}，最近问题行 ${latest ? latest.violation_rows : 0}）的根因与整改建议`,
+    context: { focus_label: rule.name, table: `${rule.schema_name}.${rule.table_name}` },
+    persona: 'auditor',
+    autoSend: true,
+  });
+  $('#btn-run-one').onclick = async () => {
+    const btn = $('#btn-run-one'); btn.disabled = true; btn.textContent = '检核中…';
+    try {
+      const res = await apiPost(`quality-rules/${encodeURIComponent(rule.id)}/run`, {});
+      toast(`检核完成：${state.statusLabels[res.result?.status] || res.result?.status || ''}，问题行 ${fmtInt(res.result?.violation_rows || 0)}`, res.result?.status === 'pass');
+      await Promise.all([loadSummary(), loadList(), loadDetail(rule.id)]);
+    } catch (e) { toast(e.message); }
+    finally { btn.disabled = false; btn.textContent = '立即检核此规则'; }
+  };
+  $('#btn-toggle').onclick = async () => {
+    try {
+      const next = rule.status === 'active' ? 'disabled' : 'active';
+      await apiPost(`quality-rules/${encodeURIComponent(rule.id)}/status`, { status: next });
+      toast(next === 'active' ? '已启用规则' : '已停用规则', true);
+      await Promise.all([loadSummary(), loadList()]);
+      state.selectedId = null;
+      $('#detailcard').hidden = true;
+    } catch (e) { toast(e.message); }
+  };
+}
+
+async function loadDetail(id) {
+  try {
+    const data = await apiGet('quality-rules/' + encodeURIComponent(id));
+    if (id === state.selectedId) renderDetail(data);
+  } catch (e) {
+    if (id !== state.selectedId) return;
+    $('#detailcard').hidden = true;
+    toast(e.message);
+  }
+}
+
+function pollRun() {
+  if (state.polling) clearInterval(state.polling);
+  const tick = async () => {
+    try {
+      const res = await apiGet('quality-rules/run-status');
+      const st = res.state || {};
+      if (st.running) {
+        $('#runstate').hidden = false;
+        $('#runstate').textContent = `正在检核… 开始于 ${(st.started_at || '').slice(11)}`;
+        $('#btn-run').disabled = true; $('#btn-run').textContent = '检核中…';
+        return;
+      }
+      clearInterval(state.polling); state.polling = null;
+      $('#runstate').hidden = true;
+      const lr = res.summary?.last_run;
+      if (st.error) toast('检核失败：' + st.error);
+      else if (lr) toast(`检核完成：通过 ${lr.pass_cnt}，未通过 ${lr.fail_cnt}，异常 ${lr.error_cnt}`, lr.fail_cnt === 0 && lr.error_cnt === 0);
+      await loadSummary();
+      await loadList();
+      if (state.selectedId) loadDetail(state.selectedId);
+    } catch { /* 继续轮询 */ }
+  };
+  tick();
+  state.polling = setInterval(tick, 1500);
+}
+
+async function init() {
+  const params = new URLSearchParams(location.search);
+  state.kw = $('#f-kw').value = params.get('kw') || '';
+  state.targetRule = params.get('rule') || null;
+  const status = params.get('status');
+  if ([...$('#f-status').options].some(o => o.value === status)) {
+    state.status = $('#f-status').value = status;
+  }
+  $('#f-layer').onchange = e => { state.layer = e.target.value; state.page = 1; loadList(); };
+  $('#f-type').onchange = e => { state.ruleType = e.target.value; state.page = 1; loadList(); };
+  $('#f-domain').onchange = e => { state.codeDomain = e.target.value; state.page = 1; loadList(); };
+  $('#f-status').onchange = e => { state.status = e.target.value; state.page = 1; loadSummary(); loadList(); };
+  let kwTimer = null;
+  $('#f-kw').addEventListener('input', e => { clearTimeout(kwTimer); kwTimer = setTimeout(() => { state.kw = e.target.value; state.page = 1; loadList(); }, 260); });
+  $('#btn-reset').onclick = () => {
+    state.layer = 'all'; state.ruleType = 'all'; state.codeDomain = 'all'; state.status = 'all'; state.kw = ''; state.page = 1;
+    $('#f-layer').value = 'all'; $('#f-type').value = 'all'; $('#f-domain').value = 'all'; $('#f-status').value = 'all'; $('#f-kw').value = '';
+    loadSummary(); loadList();
+  };
+  $('#kpis').onclick = e => {
+    const card = e.target.closest('.stat-item'); if (!card) return;
+    state.status = card.dataset.status || 'all'; state.page = 1;
+    $('#f-status').value = state.status;
+    loadSummary(); loadList();
+  };
+  $('#btn-generate').onclick = async () => {
+    const btn = $('#btn-generate'); btn.disabled = true; btn.textContent = '生成中…';
+    try {
+      const r = await apiPost('quality-rules/generate', {});
+      toast(`规则已刷新：新增 ${r.inserted} 条，更新 ${r.updated} 条，当前定义 ${r.total_generated} 条`, true);
+      state.page = 1;
+      await loadSummary(); await loadList();
+    } catch (e) { toast(e.message); }
+    finally { btn.disabled = false; btn.textContent = '生成 / 刷新规则'; }
+  };
+  $('#btn-run').onclick = async () => {
+    try {
+      const r = await apiPost('quality-rules/run', {});
+      if (r.started) {
+        toast('已启动后台检核，完成后自动刷新', true);
+        pollRun();
+      } else if (r.completed) {
+        toast('检核完成', true); await loadSummary(); await loadList();
+      } else if (r.running) {
+        toast('已有检核任务在运行，正在同步进度');
+        pollRun();
+      }
+    } catch (e) { toast(e.message); }
+  };
+  Platform.loadAlertBadge();
+  try {
+    await loadSummary();
+    await loadList();
+    if (state.summary?.running?.running) pollRun();
+  } catch (e) {
+    $('#listwrap').innerHTML = `<div class="empty">加载失败：${esc(e.message)}</div>`;
+  }
+}
+init();
+</script>
+</body>
+</html>

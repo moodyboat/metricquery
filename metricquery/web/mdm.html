@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-product="warehouse">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>主数据中心 · 数据资产管理与应用平台</title>
+<title>主数据 · 企业数据资产与智能体平台</title>
 <link rel="icon" href="brand.svg" type="image/svg+xml">
-<link rel="stylesheet" href="platform.css?v=2.7.1">
-<script src="platform.js?v=2.7.1"></script>
+<link rel="stylesheet" href="platform.css?v=5.1.0">
+<script src="platform.js?v=5.1.0"></script>
 <style>
 .mdm-body{display:flex;align-items:stretch;min-height:calc(100vh - 196px)}
 .mdm-nav{width:clamp(214px,19vw,274px);min-width:0;flex-shrink:0;border-right:1px solid var(--line);background:var(--subtle);display:flex;flex-direction:column}
@@ -122,27 +122,63 @@
 <body>
 <aside class="app-rail" id="app-rail" aria-label="平台导航">
   <nav aria-label="主导航">
-    <div class="nav-group" role="group" aria-label="数据分析">
-      <a class="navtab" href="index.html"><span class="nav-label">指标查询</span></a>
-      <a class="navtab" href="metrics.html"><span class="nav-label">指标信息</span></a>
-      <a class="navtab" href="explore.html"><span class="nav-label">明细分析</span></a>
+    <div class="nav-group" role="group" aria-label="决策与协作">
+      <a class="navtab" href="portal.html" data-product="shared"><span class="nav-label">智能工作台</span></a>
+      <a class="navtab" href="cockpit.html" data-product="business"><span class="nav-label">经营驾驶舱</span></a>
+      <a class="navtab" href="reports.html" data-product="shared"><span class="nav-label">经营报告</span></a>
+      <a class="navtab" href="kb.html" data-product="shared"><span class="nav-label">团队知识库</span></a>
+      <a class="navtab" href="agent.html" data-product="shared"><span class="nav-label">源启智能体</span></a>
     </div>
-    <div class="nav-group" role="group" aria-label="资产治理">
-      <a class="navtab" href="catalog.html"><span class="nav-label">资产目录</span></a>
-      <a class="navtab" href="mdm.html" aria-current="page"><span class="nav-label">主数据</span></a>
-      <a class="navtab" href="standards.html"><span class="nav-label">数据标准</span></a>
-      <a class="navtab" href="ontology.html"><span class="nav-label">本体图谱</span></a>
-      <a class="navtab" href="lineage.html"><span class="nav-label">元数据与血缘</span></a>
+    <div class="nav-group" role="group" aria-label="分析与业务">
+      <a class="navtab" href="index.html" data-product="business"><span class="nav-label">指标查询</span></a>
+      <div class="nav-branch">
+        <a class="navtab" href="metrics.html" data-product="shared"><span class="nav-label">指标体系</span></a>
+        <button type="button" class="nav-expand" aria-label="指标体系子菜单" aria-expanded="false" aria-controls="sub-metrics"></button>
+        <div class="nav-children" id="sub-metrics" hidden>
+          <a href="metrics.html" data-product="shared">指标目录与口径</a>
+          <a href="mindmap.html" data-product="business">指标体系树</a>
+          <a href="dimensions.html" data-product="warehouse">维度管理</a>
+        </div>
+      </div>
+      <a class="navtab" href="explore.html" data-product="business"><span class="nav-label">明细分析</span></a>
+      <a class="navtab" href="reconcile.html" data-product="business"><span class="nav-label">业财对账</span><span class="navbadge" id="recon-badge" style="display:none"></span></a>
+      <a class="navtab" href="bulu.html" data-product="business"><span class="nav-label">数据补录</span></a>
     </div>
-    <div class="nav-group" role="group" aria-label="质量管控">
-      <a class="navtab" href="alerts.html"><span class="nav-label">质量预警</span><span class="navbadge" id="alert-badge" style="display:none"></span></a>
-      <a class="navtab" href="reconcile.html"><span class="nav-label">业财对账</span><span class="navbadge" id="recon-badge" style="display:none"></span></a>
+    <div class="nav-group" role="group" aria-label="治理与运维">
+      <div class="nav-branch active">
+        <a class="navtab" href="catalog.html" data-product="warehouse"><span class="nav-label">资产与标准</span></a>
+        <button type="button" class="nav-expand" aria-label="资产与标准子菜单" aria-expanded="true" aria-controls="sub-catalog"></button>
+        <div class="nav-children" id="sub-catalog">
+          <a href="catalog.html" data-product="warehouse">资产目录</a>
+          <a href="mdm.html" aria-current="page" data-product="warehouse">主数据</a>
+          <a href="standards.html" data-product="warehouse">数据标准与码表</a>
+        </div>
+      </div>
+      <div class="nav-branch">
+        <a class="navtab" href="lineage.html" data-product="warehouse"><span class="nav-label">血缘与研发</span></a>
+        <button type="button" class="nav-expand" aria-label="血缘与研发子菜单" aria-expanded="false" aria-controls="sub-lineage"></button>
+        <div class="nav-children" id="sub-lineage" hidden>
+          <a href="lineage.html" data-product="warehouse">数据血缘</a>
+          <a href="ontology.html" data-product="warehouse">本体图谱</a>
+          <a href="devstudio.html" data-product="warehouse">数仓研发</a>
+        </div>
+      </div>
+      <div class="nav-branch">
+        <a class="navtab" href="alerts.html" data-product="warehouse"><span class="nav-label">数据质量</span><span class="navbadge" id="alert-badge" style="display:none"></span></a>
+        <button type="button" class="nav-expand" aria-label="数据质量子菜单" aria-expanded="false" aria-controls="sub-alerts"></button>
+        <div class="nav-children" id="sub-alerts" hidden>
+          <a href="alerts.html" data-product="warehouse">质量预警</a>
+          <a href="rules.html" data-product="warehouse">检核规则</a>
+          <a href="quality-report.html" data-product="warehouse">质量月报</a>
+        </div>
+      </div>
+      <a class="navtab" href="ops.html" data-product="warehouse"><span class="nav-label">自动运维</span><span class="navbadge" id="ops-badge" style="display:none"></span></a>
     </div>
   </nav>
 </aside>
 <div class="rail-scrim" hidden></div>
 <header class="work-heading">
-  <div class="work-title"><div class="work-group">资产治理</div><h1>主数据中心</h1></div>
+  <div class="work-title"><h1>主数据</h1></div>
   <div class="heading-actions">
       <span class="sync-meta"><span class="sync-dot" id="live-dot"></span><span id="live-txt">检测中…</span></span>
       <button type="button" class="btn ghost sm" id="btn-refresh">刷新数据</button>
@@ -164,9 +200,9 @@
         <div class="ss" id="k-etl-sub">批次 —</div>
       </div>
       <div class="stat-item">
-        <div class="sl">主数据查询接口</div>
+        <div class="sl">DAS 转发服务接口</div>
         <div class="sv" id="k-apis">—</div>
-        <div class="ss">JSON 分页查询</div>
+        <div class="ss">数据服务网关 DAS 已发布</div>
       </div>
       <div class="stat-item">
         <div class="sl">覆盖主数据域</div>
@@ -231,6 +267,8 @@
     treeFilter: '',
     treeSelected: null,
     treeCollapsed: new Set(),
+    // DAS 在线调测结果
+    dasTestRes: null,
   };
 
   let searchTimer = null;
@@ -275,10 +313,10 @@
     document.getElementById('k-rows').textContent = ov.live ? fmtInt(s.total_rows) : '离线';
     document.getElementById('k-etl-sub').textContent = s.latest_etl_date
       ? `最新批次 ${s.latest_etl_date}` : '暂无实库批次';
-    document.getElementById('k-apis').textContent = `${s.api_count} 个`;
+    document.getElementById('k-apis').textContent = `${s.das_api_count} 个`;
     document.getElementById('k-domains').textContent = `${s.domain_count} 域`;
     document.getElementById('k-sched-sub').textContent = ov.schedule_job
-      ? `${ov.schedule_job}` : '演示数据';
+      ? `${ov.schedule_job} (05:26)` : '每日定时同步';
 
     const dot = document.getElementById('live-dot');
     const txt = document.getElementById('live-txt');
@@ -390,6 +428,7 @@
     state.treeFilter = '';
     state.treeSelected = null;
     state.treeCollapsed = new Set();
+    state.dasTestRes = null;
     if (!keepTab) state.tab = state.overview.live ? 'rows' : 'schema';
 
     renderNavList();
@@ -426,7 +465,7 @@
       return;
     }
     const bannerCls = p.status === 'recovered' ? 'ok' : (p.status === 'error' ? 'err' : '');
-    const stText = p.status === 'recovered' ? '已自动探测进入 ODS' : (p.status === 'error' ? '调度同步失败 (state=6)' : 'STG 空表未入 ODS');
+    const stText = p.status === 'recovered' ? '已探测到 ODS 表' : (p.status === 'error' ? '调度同步失败 (state=6)' : 'STG 空表未入 ODS');
     main.innerHTML = `
       <div class="mdm-hd">
         <div class="mdm-hd-row">
@@ -438,12 +477,12 @@
       </div>
       <div class="diag-wrap">
         <div class="diag-banner ${bannerCls}">
-          <strong>现状诊断：</strong>${esc(p.issue)}
+          <strong>接入记录：</strong>${esc(p.issue)}
         </div>
         <div class="kv-list">
           <div class="kv-item"><div class="k">STG 贴源表</div><div class="v mono">stg.${esc(p.stg_table)} ${p.in_stg_now ? '<span class="tag muted">已建壳</span>' : ''}</div></div>
           <div class="kv-item"><div class="k">目标 ODS 表</div><div class="v mono">ods.${esc(p.ods_table)} ${p.in_ods_now ? '<span class="tag ok">已存在</span>' : '<span class="tag muted">尚未建表</span>'}</div></div>
-          <div class="kv-item full"><div class="k">排查与修复建议</div><div class="v">${esc(p.suggestion)}</div></div>
+          <div class="kv-item full"><div class="k">排查与修复建议</div><div class="v">${p.in_ods_now ? '核对最新批次及有效行数后，确认是否开放实体查询。' : esc(p.suggestion)}</div></div>
         </div>
       </div>`;
   }
@@ -477,7 +516,7 @@
           <button type="button" data-tab="rows" class="${state.tab === 'rows' ? 'on' : ''}">数据明细<span class="bcnt">${st.live ? fmtInt(st.latest_rows) : '—'}</span></button>
           ${m.has_tree ? `<button type="button" data-tab="tree" class="${state.tab === 'tree' ? 'on' : ''}">层级树</button>` : ''}
           <button type="button" data-tab="schema" class="${state.tab === 'schema' ? 'on' : ''}">字段结构<span class="bcnt">${m.columns.length}</span></button>
-          <button type="button" data-tab="api" class="${state.tab === 'api' ? 'on' : ''}">查询接口</button>
+          <button type="button" data-tab="api" class="${state.tab === 'api' ? 'on' : ''}">转发接口<span class="bcnt">DAS V4.2</span></button>
         </div>
         <div class="tab-tools" style="padding-bottom:0;font-size:12px;color:var(--faint)">
           ${st.last_changed_max ? `最近变更 <span class="mono">${esc(st.last_changed_max.slice(0, 19))}</span>` : ''}
@@ -506,7 +545,7 @@
     const m = state.meta;
     const pane = document.getElementById('mdm-pane');
     if (!state.overview.live) {
-      pane.innerHTML = '<div class="empty">当前处于离线模式，无法直连 GBase 8a 检索实时明细；可切换至「字段结构」或「查询接口」查看规格。</div>';
+      pane.innerHTML = '<div class="empty">当前处于离线模式，无法直连 GBase 8a 检索实时明细；可切换至「字段结构」或「转发接口」查看规格。</div>';
       return;
     }
 
@@ -882,14 +921,121 @@
   }
 
   function renderApiTab() {
-    const path = '../api/mdm/entities/' + encodeURIComponent(state.selectedCode) + '/rows?page_size=5';
-    const link = document.createElement('a');
-    link.href = path;
-    link.textContent = '查看前 5 条记录（JSON）';
-    link.className = 'btn ghost sm';
-    link.target = '_blank';
-    link.rel = 'noopener';
-    document.getElementById('mdm-pane').replaceChildren(link);
+    const m = state.meta;
+    const das = m.das_api;
+    const pane = document.getElementById('mdm-pane');
+
+    const paramRows = (das.params || []).map(p => `
+      <tr>
+        <td class="mono" style="font-weight:600">${esc(p.name)}</td>
+        <td class="mono">${esc(p.col)} ${esc(p.op)}</td>
+        <td>${p.required ? '<span class="tag red">必填</span>' : '<span class="tag muted">可选</span>'}</td>
+        <td class="mono">${esc(p.sample || '—')}</td>
+        <td>${esc(p.desc)}</td>
+      </tr>`).join('');
+
+    const testFields = (das.params || []).map(p => `
+      <div class="tf-item">
+        <label>${esc(p.name)}${p.required ? '<span class="req-star">*</span>' : ''}</label>
+        <input type="text" data-pname="${esc(p.name)}" value="${esc(p.name === 'etl_date' ? ((m.stats && m.stats.latest_etl_date) || p.sample || '') : (p.sample || ''))}" placeholder="${esc(p.desc)}">
+      </div>`).join('');
+
+    pane.innerHTML = `
+      <div class="api-wrap">
+        <div>
+          <div class="sec-hd">
+            <span>数据服务网关 DAS 转发接口凭证与路由</span>
+            <div style="display:flex;gap:8px">
+              <button type="button" class="btn ghost sm" id="btn-copy-id">复制 API_ID</button>
+              <a class="btn ghost sm" href="${esc(state.overview.das_portal || '#')}" target="_blank" rel="noopener">打开数据服务平台 ↗</a>
+            </div>
+          </div>
+          <div class="kv-list">
+            <div class="kv-item"><div class="k">接口名称</div><div class="v">${esc(das.api_name)}</div></div>
+            <div class="kv-item"><div class="k">所属目录</div><div class="v">${esc(das.catalogue_name)}</div></div>
+            <div class="kv-item"><div class="k">API_ID</div><div class="v mono">${esc(das.api_id)}</div></div>
+            <div class="kv-item"><div class="k">授权应用 / 版本</div><div class="v mono">${esc(das.system_code)} · ${esc(das.api_version)}</div></div>
+            <div class="kv-item full"><div class="k">调用凭据状态</div><div class="v mono">${das.token_configured ? '已配置' : '待配置'}</div></div>
+            <div class="kv-item full"><div class="k">执行端点（双活）</div><div class="v mono">${esc(das.endpoint)} &nbsp;/&nbsp; ${esc(das.endpoint_standby)}</div></div>
+            <div class="kv-item full"><div class="k">接口说明</div><div class="v" style="font-weight:400;color:var(--sub)">${esc(das.api_desc)}</div></div>
+          </div>
+        </div>
+
+        <div>
+          <div class="sec-hd"><span>入参规范（动态可选参数不传自动裁剪 WHERE 子句）</span></div>
+          <div class="tblwrap">
+            <table>
+              <thead><tr><th>入参名</th><th>过滤条件</th><th>约束</th><th>示例值</th><th>参数说明</th></tr></thead>
+              <tbody>${paramRows}</tbody>
+            </table>
+          </div>
+        </div>
+
+        <div>
+          <div class="sec-hd">
+            <span>在线调测转发接口（服务端只读代理，返回前 5 条样例）</span>
+            <button type="button" class="btn sm" id="btn-run-das">发起在线调测</button>
+          </div>
+          <div class="test-form" id="das-test-form">${testFields}</div>
+          <div id="das-test-out" style="margin-top:10px"></div>
+        </div>
+
+        <div>
+          <div class="sec-hd">
+            <span>标准调用示例（curl）</span>
+            <div style="display:flex;gap:8px">
+              <button type="button" class="btn ghost sm" id="btn-copy-curl">复制 curl</button>
+              <button type="button" class="btn ghost sm" id="btn-copy-api-sql">复制底层 SQL</button>
+            </div>
+          </div>
+          <div class="code-box">${esc(das.curl_example)}</div>
+        </div>
+      </div>`;
+
+    document.getElementById('btn-copy-id').onclick = () => copyText(das.api_id, '已复制 API_ID');
+    document.getElementById('btn-copy-curl').onclick = () => copyText(das.curl_example, '已复制 curl 调用示例');
+    document.getElementById('btn-copy-api-sql').onclick = () => copyText(das.sql, '已复制转发接口 SQL');
+
+    document.getElementById('btn-run-das').onclick = async () => {
+      const btn = document.getElementById('btn-run-das');
+      const out = document.getElementById('das-test-out');
+      const params = {};
+      document.querySelectorAll('#das-test-form input[data-pname]').forEach(inp => {
+        if (inp.value.trim()) params[inp.dataset.pname] = inp.value.trim();
+      });
+      btn.disabled = true;
+      btn.textContent = '调测中…';
+      out.innerHTML = '<div style="font-size:12px;color:var(--muted)">正在请求数据服务执行引擎…</div>';
+      try {
+        const res = await apiPost(`mdm/entities/${encodeURIComponent(state.selectedCode)}/das-test`, { params, page_size: 5 });
+        state.dasTestRes = res;
+        paintDasTestResult(res);
+      } catch (e) {
+        out.innerHTML = `<div class="diag-banner err"><strong>调测失败：</strong>${esc(e.message)}</div>`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '发起在线调测';
+      }
+    };
+
+    if (state.dasTestRes) paintDasTestResult(state.dasTestRes);
+  }
+
+  function paintDasTestResult(res) {
+    const out = document.getElementById('das-test-out');
+    if (!out) return;
+    const tag = res.ok
+      ? `<span class="tag ok">retCode ${esc(res.ret_code)} · 成功</span>`
+      : `<span class="tag red">retCode ${esc(res.ret_code)} · ${esc(res.ret_msg)}</span>`;
+    out.innerHTML = `
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;font-size:12px;color:var(--sub)">
+        ${tag}
+        <span>命中总计 <b>${fmtInt(res.total)}</b> 行</span>
+        <span>返回样例 <b>${fmtInt(res.sample_count)}</b> 行</span>
+        <span>耗时 <b>${res.elapsed_ms}ms</b></span>
+        <span class="mono void" style="margin-left:auto">${esc(res.endpoint)}</span>
+      </div>
+      <div class="code-box">${esc(JSON.stringify(res.sample_rows, null, 2))}</div>`;
   }
 
   async function loadOverview(refresh = false) {

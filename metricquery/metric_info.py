@@ -115,6 +115,25 @@ _CN_DIM_ALIASES: dict[str, str] = {
     "账户类型": "acct_type",
     "交易状态": "trad_sts",
     "交易类型": "trad_type",
+    "现金业务类型": "cash_biz_type",
+    "银行机构类别": "bank_type",
+    "风险域": "risk_domain",
+    "监测规则": "risk_rule",
+    "确认标志": "confirm_flag",
+    "往来单位名称": "unit_name",
+    "投资类型": "inv_type",
+    "债券种类": "bond_type",
+    "发行/交易机构": "inst_name",
+    "业务板块": "biz_module",
+    "汇总层级": "biz_type",
+    "明细分类": "detail_cat",
+    "期别": "period_flag",
+    "买卖方向": "buy_sell_flag",
+    "有效状态": "active_flag",
+    "名录来源": "data_src",
+    "名单类别": "list_type",
+    "信用评级": "crdt_ratn",
+    "险种名称": "sub_ins_type_name",
 }
 
 # 等价键同义组（例如 crncy_code 与 curr_cd、prfrnce_loan_flag 与 prfrnc_loan_flag）
@@ -242,12 +261,21 @@ def _dim_keys_match(declared_key: str, real_key: str) -> bool:
 def _fetch_live_metric_info_rows() -> tuple[list[dict[str, Any]], bool]:
     """实时查询生产 GBase 8a dws.dws_metric_info；不可达时降级本地 governance.db meta_metrics。"""
     try:
-        rows = db.fetch_all(
-            "SELECT metric_code, metric_name, lvl1_type, lvl2_type, lvl3_type, "
-            "metric_unit, metric_freq, metric_type, source_table, metric_desc, "
-            "metric_exp, valid_dim, is_achieve, is_del, start_dt, end_dt "
-            "FROM dws.dws_metric_info ORDER BY metric_code"
-        )
+        try:
+            rows = db.fetch_all(
+                "SELECT metric_code, metric_name, lvl1_type, lvl2_type, lvl3_type, "
+                "metric_unit, metric_freq, metric_type, source_table, metric_desc, "
+                "metric_exp, valid_dim, is_achieve, is_del, start_dt, end_dt, "
+                "source_metric, schd_lvl "
+                "FROM dws.dws_metric_info ORDER BY metric_code"
+            )
+        except Exception:
+            rows = db.fetch_all(
+                "SELECT metric_code, metric_name, lvl1_type, lvl2_type, lvl3_type, "
+                "metric_unit, metric_freq, metric_type, source_table, metric_desc, "
+                "metric_exp, valid_dim, is_achieve, is_del, start_dt, end_dt "
+                "FROM dws.dws_metric_info ORDER BY metric_code"
+            )
         items: list[dict[str, Any]] = []
         seen: set[str] = set()
         for r in rows:
@@ -255,6 +283,8 @@ def _fetch_live_metric_info_rows() -> tuple[list[dict[str, Any]], bool]:
             if not code or code in seen:
                 continue
             seen.add(code)
+            src_metric = str(db.norm_cell(r[16]) or "").strip() if len(r) > 16 else ""
+            schd_lvl = str(db.norm_cell(r[17]) or "").strip() if len(r) > 17 else ""
             items.append({
                 "metric_code": code,
                 "metric_name": str(db.norm_cell(r[1]) or "").strip(),
@@ -265,6 +295,8 @@ def _fetch_live_metric_info_rows() -> tuple[list[dict[str, Any]], bool]:
                 "metric_freq": str(db.norm_cell(r[6]) or "").strip(),
                 "metric_type": str(db.norm_cell(r[7]) or "").strip(),
                 "source_table": str(db.norm_cell(r[8]) or "").strip(),
+                "source_metric": src_metric,
+                "schd_lvl": schd_lvl,
                 "metric_desc": str(db.norm_cell(r[9]) or "").strip(),
                 "metric_exp": str(db.norm_cell(r[10]) or "").strip(),
                 "valid_dim": str(db.norm_cell(r[11]) or "").strip(),
@@ -281,8 +313,8 @@ def _fetch_live_metric_info_rows() -> tuple[list[dict[str, Any]], bool]:
     gov_store.ensure_initialized()
     local_rows = gov_store.query_all(
         "SELECT metric_code, metric_name, lvl1_type, lvl2_type, lvl3_type, "
-        "metric_unit, metric_freq, metric_type, source_table, metric_desc, "
-        "metric_exp, valid_dim, is_achieve, is_del, start_dt, end_dt "
+        "metric_unit, metric_freq, metric_type, source_table, source_metric, schd_lvl, "
+        "metric_desc, metric_exp, valid_dim, is_achieve, is_del, start_dt, end_dt "
         "FROM meta_metrics ORDER BY metric_code"
     )
     items = [
@@ -296,6 +328,8 @@ def _fetch_live_metric_info_rows() -> tuple[list[dict[str, Any]], bool]:
             "metric_freq": str(r.get("metric_freq") or ""),
             "metric_type": str(r.get("metric_type") or ""),
             "source_table": str(r.get("source_table") or ""),
+            "source_metric": str(r.get("source_metric") or ""),
+            "schd_lvl": str(r.get("schd_lvl") or ""),
             "metric_desc": str(r.get("metric_desc") or ""),
             "metric_exp": str(r.get("metric_exp") or ""),
             "valid_dim": str(r.get("valid_dim") or ""),
@@ -377,7 +411,38 @@ def _load_local_enrichment() -> tuple[dict[str, dict[str, Any]], dict[str, int]]
         "FROM lineage_bi_metrics GROUP BY UPPER(metric_code)"
     ):
         bi_cnt[str(r["mc"])] = int(r["cnt"] or 0)
-    return mgmt_map, bi_cnt
+
+    script_map: dict[str, dict[str, Any]] = {}
+    try:
+        from . import metric_logic as _ml
+        _ml.ensure_scripts_loaded()
+        for r in gov_store.query_all(
+            "SELECT proc_name, release_state, parsed_json FROM metric_logic_scripts "
+            "ORDER BY release_state DESC, proc_name ASC"
+        ):
+            try:
+                parsed = json.loads(r.get("parsed_json") or "{}")
+            except Exception:
+                continue
+            written = [str(x).upper() for x in (parsed.get("written_metrics") or [])]
+            mode = str(parsed.get("mode") or "")
+            rel = int(r.get("release_state") or 0)
+            pn = str(r.get("proc_name") or "")
+            for mc in written:
+                rank = (0 if rel == 1 else 100) + (1 if len(written) <= 1 else (2 if mode == "generic_engine" else 3))
+                prev = script_map.get(mc)
+                if prev is None or rank < prev["_rank"]:
+                    script_map[mc] = {
+                        "_rank": rank,
+                        "proc_name": pn,
+                        "mode": mode,
+                        "batch_size": len(written),
+                        "target_table": str(parsed.get("target_table") or ""),
+                        "release_state": rel,
+                    }
+    except Exception as exc:
+        logger.debug("加载指标脚本映射跳过: %s", exc)
+    return mgmt_map, bi_cnt, script_map
 
 
 def _get_snapshot(refresh: bool = False) -> dict[str, Any]:
@@ -390,7 +455,7 @@ def _get_snapshot(refresh: bool = False) -> dict[str, Any]:
 
     reg_items, live_info = _fetch_live_metric_info_rows()
     val_stats, live_val = _fetch_live_val_stats()
-    mgmt_map, bi_cnt = _load_local_enrichment()
+    mgmt_map, bi_cnt, script_map = _load_local_enrichment()
 
     by_code: dict[str, dict[str, Any]] = {}
     all_items: list[dict[str, Any]] = []
@@ -403,6 +468,7 @@ def _get_snapshot(refresh: bool = False) -> dict[str, Any]:
             "owner_dept": "", "owner_person": "", "gov_status": "",
             "biz_note": "", "tags": [], "replace_code": "", "updated_at": "",
         }
+        sc = script_map.get(cu) or {}
         row_cnt = int(vs.get("row_cnt") or 0)
         has_data = row_cnt > 0
         is_del = m["is_del"] == "1"
@@ -410,6 +476,11 @@ def _get_snapshot(refresh: bool = False) -> dict[str, Any]:
         bi_n = bi_cnt.get(cu, 0)
         consol_to = parse_consolidation_targets(m["metric_desc"], mg.get("replace_code", ""))
         declared_dims = parse_declared_dims(m["valid_dim"])
+        src_m_codes: list[str] = []
+        for tok in _FULL_CODE_RE.findall(m.get("source_metric") or ""):
+            tu = tok.upper()
+            if tu != cu and tu not in src_m_codes:
+                src_m_codes.append(tu)
 
         drift = ""
         if is_del and bi_n > 0:
@@ -423,6 +494,13 @@ def _get_snapshot(refresh: bool = False) -> dict[str, Any]:
 
         item = {
             **m,
+            "source_metric": m.get("source_metric") or "",
+            "source_metric_codes": src_m_codes,
+            "schd_lvl": m.get("schd_lvl") or "",
+            "script_proc_name": sc.get("proc_name") or "",
+            "script_mode": sc.get("mode") or "",
+            "script_batch_size": int(sc.get("batch_size") or 0),
+            "has_script": bool(sc.get("proc_name")),
             "is_del_bool": is_del,
             "is_achieve_bool": is_achieve,
             "val_table": vs.get("val_table") or "",
@@ -458,6 +536,7 @@ def _get_snapshot(refresh: bool = False) -> dict[str, Any]:
             "owner_dept": "", "owner_person": "", "gov_status": "",
             "biz_note": "", "tags": [], "replace_code": "", "updated_at": "",
         }
+        sc = script_map.get(cu) or {}
         item = {
             "metric_code": code,
             "metric_name": vs.get("val_name") or code,
@@ -468,6 +547,13 @@ def _get_snapshot(refresh: bool = False) -> dict[str, Any]:
             "metric_freq": "",
             "metric_type": "",
             "source_table": "",
+            "source_metric": "",
+            "source_metric_codes": [],
+            "schd_lvl": "",
+            "script_proc_name": sc.get("proc_name") or "",
+            "script_mode": sc.get("mode") or "",
+            "script_batch_size": int(sc.get("batch_size") or 0),
+            "has_script": bool(sc.get("proc_name")),
             "metric_desc": "实库有数但未在 dws_metric_info 注册",
             "metric_exp": "",
             "valid_dim": "",
@@ -553,6 +639,8 @@ def _get_snapshot(refresh: bool = False) -> dict[str, Any]:
             "unregistered_live_count": len(unreg_live),
             "drift_count": drift_cnt,
             "with_bi_ref_count": sum(1 for x in active_reg if x["bi_view_cnt"] > 0),
+            "with_script_count": sum(1 for x in active_reg if x["has_script"]),
+            "batch_script_count": sum(1 for x in active_reg if x["script_mode"] in ("generic_engine", "multi_metric_batch")),
         },
         "facets": {
             "lvl1": sorted(lvl1_set),
@@ -576,11 +664,12 @@ def search_metric_info(
     data_state: str = "all",
     val_table: str = "all",
     gov_status: str = "all",
+    script_mode: str = "all",
     page: int = 1,
     page_size: int = 40,
     refresh: bool = False,
 ) -> dict[str, Any]:
-    """在线分页检索 dws_metric_info 指标基本信息（支持多维筛选、口径异常定位与分类级联）。"""
+    """在线分页检索 dws_metric_info 指标基本信息（支持多维筛选、加工脚本形态筛选与分类级联）。"""
     snap = _get_snapshot(refresh=refresh)
     q = (kw or "").strip().lower()
     st = (status or "active").strip().lower()
@@ -588,6 +677,7 @@ def search_metric_info(
     ds = (data_state or "all").strip().lower()
     vt = (val_table or "all").strip().lower()
     gs = (gov_status or "all").strip()
+    sm = (script_mode or "all").strip().lower()
 
     filtered: list[dict[str, Any]] = []
     for x in snap["items"]:
@@ -638,10 +728,22 @@ def search_metric_info(
             elif gs != "未标注" and x["gov_status"] != gs:
                 continue
 
+        if sm and sm != "all":
+            xm = x.get("script_mode") or ""
+            if sm == "batch" and xm not in ("generic_engine", "multi_metric_batch"):
+                continue
+            elif sm == "single" and xm not in ("direct_atomic", "direct_derived"):
+                continue
+            elif sm == "unmapped" and x.get("has_script"):
+                continue
+            elif sm in ("generic_engine", "multi_metric_batch", "direct_atomic", "direct_derived") and xm != sm:
+                continue
+
         if q:
             hay = " ".join((
                 x["metric_code"], x["metric_name"], x["lvl1_type"], x["lvl2_type"], x["lvl3_type"],
-                x["source_table"], x["metric_desc"], x["metric_exp"], x["valid_dim"],
+                x["source_table"], x.get("source_metric", ""), x.get("script_proc_name", ""),
+                x["metric_desc"], x["metric_exp"], x["valid_dim"],
                 x["owner_dept"], x["owner_person"], x["biz_note"], " ".join(x["tags"]),
                 " ".join(x["consolidated_to"]),
             )).lower()
@@ -738,6 +840,7 @@ def inspect_real_dimensions(metric_code: str, refresh: bool = False) -> dict[str
             logger.warning("实时抽样真实维度失败 %s (%s): %s", code, val_table, exc)
 
     key_counts: Counter[str] = Counter()
+    raw_key_counts: Counter[str] = Counter()
     raw_key_case: dict[str, str] = {}
     val_counters: dict[str, Counter[str]] = {}
     empty_dim_rows = 0
@@ -756,8 +859,10 @@ def inspect_real_dimensions(metric_code: str, refresh: bool = False) -> dict[str
                     if isinstance(raw_obj, dict):
                         for rk in raw_obj:
                             kl = str(rk).strip().lower()
-                            if kl and kl not in raw_key_case:
-                                raw_key_case[kl] = str(rk).strip()
+                            if kl and query.is_valid_dim_key(kl):
+                                raw_key_counts[kl] += 1
+                                if kl not in raw_key_case:
+                                    raw_key_case[kl] = str(rk).strip()
                 except Exception:
                     malformed_json_rows += 1
             parsed = query.parse_dim(s)
@@ -774,16 +879,21 @@ def inspect_real_dimensions(metric_code: str, refresh: bool = False) -> dict[str
             if not query.is_valid_dim_key(k):
                 continue
             key_counts[k] += 1
+            if k not in raw_key_counts:
+                raw_key_counts[k] += 1
             vc = val_counters.setdefault(k, Counter())
             if len(vc) < 500 or str(v) in vc:
                 vc[str(v)] += 1
 
-    # 将声明维度映射到实库维度做逐项比对
+    # 将声明维度映射到实库维度做逐项比对（包含 JSON 中存在但当期取空串 "" 的维度键）
     matched_declared_idx: set[int] = set()
     real_dims: list[dict[str, Any]] = []
     n_sample = len(sample_rows)
+    all_seen_keys = set(key_counts.keys()) | set(raw_key_counts.keys())
 
-    for k, cnt in sorted(key_counts.items(), key=lambda kv: query.dim_sort_key(kv[0], kv[1])):
+    for k in sorted(all_seen_keys, key=lambda kk: query.dim_sort_key(kk, key_counts.get(kk, 0) or raw_key_counts.get(kk, 0))):
+        cnt = int(key_counts.get(k, 0))
+        raw_cnt = int(raw_key_counts.get(k, cnt))
         vc = val_counters.get(k, Counter())
         dict_labels = query._lookup_dict_labels(k)
         top_vals = [
@@ -811,7 +921,10 @@ def inspect_real_dimensions(metric_code: str, refresh: bool = False) -> dict[str
             "raw_key": raw_key_case.get(k, k.upper()),
             "label": query.dim_label(k),
             "sample_count": cnt,
+            "present_count": raw_cnt,
+            "empty_only": cnt == 0 and raw_cnt > 0,
             "fill_rate": round(cnt / n_sample * 100, 1) if n_sample else 0.0,
+            "present_rate": round(raw_cnt / n_sample * 100, 1) if n_sample else 0.0,
             "sample_distinct": dlen,
             "mode": "like" if (query.is_like_col(k) or dlen > 150) else "eq",
             "match_status": "matched" if matched else ("undocumented" if declared_dims else "live_only"),
@@ -884,8 +997,7 @@ def get_real_dim_values(metric_code: str, dim_key: str, limit: int = 100) -> dic
         conds.append("data_dt >= ?")
         params.append(recent_dt)
     if cl != "raw_dim":
-        conds.append("dim LIKE ?")
-        params.append(f'%"{cl.upper()}":"%')
+        conds.append(f"{query.json_dim_value(cl)} IS NOT NULL")
     where = " AND ".join(conds)
 
     sql = (
@@ -942,16 +1054,28 @@ def get_metric_detail(metric_code: str, refresh_dims: bool = False) -> dict[str,
         (cu,),
     )
 
-    # 3. 解析来源物理表与派生上游指标
+    # 3. 解析来源物理表与派生上游指标（优先直读 dws_metric_info.source_metric）
     src_tables, src_metrics = gov_store.parse_metric_source_refs(item.get("source_table") or "")
-    mnid = f"metric.{cu}"
+    for smc in item.get("source_metric_codes") or []:
+        if smc not in src_metrics and smc != cu:
+            src_metrics.append(smc)
+    source_metrics_detail = []
+    for smc in src_metrics:
+        si = snap["by_code"].get(smc.upper())
+        source_metrics_detail.append({
+            "metric_code": smc,
+            "metric_name": si["metric_name"] if si else smc,
+            "val_table": si["val_table"] if si else "",
+            "has_data": si["has_data"] if si else False,
+        })
+    mnid = f"METRIC.{cu}"
     up_edges = gov_store.query_all(
-        "SELECT e.src, COALESCE(n.cn, n.name, e.src) AS label, COALESCE(n.node_type, 'table') AS node_type, e.verify "
+        "SELECT e.src, COALESCE(n.cn, n.name, e.src) AS label, COALESCE(n.node_type, 'table') AS node_type, e.verify, e.origin "
         "FROM lineage_edges e LEFT JOIN lineage_nodes n ON n.id = e.src WHERE UPPER(e.tgt) = ?",
         (mnid,),
     )
     dn_edges = gov_store.query_all(
-        "SELECT e.tgt, COALESCE(n.cn, n.name, e.tgt) AS label, COALESCE(n.node_type, 'table') AS node_type, e.verify "
+        "SELECT e.tgt, COALESCE(n.cn, n.name, e.tgt) AS label, COALESCE(n.node_type, 'table') AS node_type, e.verify, e.origin "
         "FROM lineage_edges e LEFT JOIN lineage_nodes n ON n.id = e.tgt WHERE UPPER(e.src) = ?",
         (mnid,),
     )
@@ -973,6 +1097,7 @@ def get_metric_detail(metric_code: str, refresh_dims: bool = False) -> dict[str,
         "bi_views": bi_refs,
         "source_tables": src_tables,
         "source_metrics": src_metrics,
+        "source_metrics_detail": source_metrics_detail,
         "upstream_nodes": up_edges,
         "downstream_nodes": dn_edges,
         "consolidated_to_detail": consol_to_rich,
@@ -1038,6 +1163,7 @@ def refresh_all() -> dict[str, Any]:
     clear_caches()
     query.clear_caches()
     snap = _get_snapshot(refresh=True)
+    pruned_meta = 0
     if snap["live_info"]:
         now = _now()
         gov_store.ensure_initialized()
@@ -1047,9 +1173,9 @@ def refresh_all() -> dict[str, Any]:
             conn.executemany(
                 """
                 INSERT INTO meta_metrics(metric_code,metric_name,lvl1_type,lvl2_type,lvl3_type,
-                    metric_unit,metric_freq,metric_type,source_table,metric_desc,
-                    metric_exp,valid_dim,is_achieve,is_del,start_dt,end_dt,updated_at)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    metric_unit,metric_freq,metric_type,source_table,source_metric,schd_lvl,
+                    metric_desc,metric_exp,valid_dim,is_achieve,is_del,start_dt,end_dt,updated_at)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 ON CONFLICT(metric_code) DO UPDATE SET
                     metric_name=excluded.metric_name,
                     lvl1_type=excluded.lvl1_type,
@@ -1059,6 +1185,8 @@ def refresh_all() -> dict[str, Any]:
                     metric_freq=excluded.metric_freq,
                     metric_type=excluded.metric_type,
                     source_table=excluded.source_table,
+                    source_metric=excluded.source_metric,
+                    schd_lvl=excluded.schd_lvl,
                     metric_desc=excluded.metric_desc,
                     metric_exp=excluded.metric_exp,
                     valid_dim=excluded.valid_dim,
@@ -1072,12 +1200,19 @@ def refresh_all() -> dict[str, Any]:
                     (
                         x["metric_code"], x["metric_name"], x["lvl1_type"], x["lvl2_type"], x["lvl3_type"],
                         x["metric_unit"], x["metric_freq"], x["metric_type"], x["source_table"],
+                        x.get("source_metric", ""), x.get("schd_lvl", ""),
                         x["metric_desc"], x["metric_exp"], x["valid_dim"], x["is_achieve"],
                         x["is_del"], x["start_dt"], x["end_dt"], now,
                     )
                     for x in reg
                 ],
             )
+            # 清理不再存在于生产 dws_metric_info 的陈旧/非指标残留行（防止部分空快照误删，要求 >=50）
+            if len(reg) >= 50:
+                live_codes = [x["metric_code"].upper() for x in reg]
+                ph = ",".join("?" for _ in live_codes)
+                cur = conn.execute(f"DELETE FROM meta_metrics WHERE UPPER(metric_code) NOT IN ({ph})", tuple(live_codes))
+                pruned_meta = max(0, int(cur.rowcount or 0))
             conn.commit()
         finally:
             conn.close()
@@ -1085,5 +1220,6 @@ def refresh_all() -> dict[str, Any]:
         "live_info": snap["live_info"],
         "live_val": snap["live_val"],
         "loaded_at": snap["loaded_at"],
+        "pruned_meta_metrics": pruned_meta,
         "summary": snap["summary"],
     }

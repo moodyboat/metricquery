@@ -17,9 +17,13 @@
 """
 from __future__ import annotations
 
+import json
 import logging
+from functools import lru_cache
+from pathlib import Path
 import queue
 import statistics
+import subprocess
 import threading
 import time
 from datetime import date, datetime, timedelta
@@ -30,8 +34,85 @@ from . import app_config, db, gov_store
 logger = logging.getLogger(__name__)
 
 # 忽略明显备份/临时表
-_SKIP_DWD_TOKENS = ("_bk", "_bak", "_tmp", "_temp", "2024", "2025", "2026")
-_SKIP_ODS_TOKENS = ("_bk", "_bak", "_tmp", "_temp")
+_SKIP_DWD_TOKENS = ("_bk", "_bak", "_tmp", "_temp", "_prev", "2024", "2025", "2026")
+_SKIP_ODS_TOKENS = ("_bk", "_bak", "_tmp", "_temp", "_prev")
+# 有同名 ODS 日调度且持续落批的正式表，名称中也可能包含 tmp/bak。
+# 2026-12-15 质量预警核查：一次性历史补录表 / 已知遗留表 / 期初存量表不按日频缺日或脏日期告警
+# （来源：运维变更记录/_调度巡检与双项缺陷修复_20261215 与 数据资源核实）
+_ODS_ONE_OFF_TABLES = frozenset({
+    "ods_jds_qt_qxmx_off",
+    "ods_jds_acct_detail_hist_bl",
+    "ods_jds_corp_detail_hist_bl",
+    "ods_jds_credit_grant_hist_bl",
+    "ods_jds_deposit_rate_hist_bl",
+    "ods_jds_fund_cpty_hist_bl",
+    "ods_jds_gskh_tech_hist_bl",
+    "ods_jds_guarantee_rel_hist_bl",
+    "ods_jds_internal_scope_hist_bl",
+    "ods_jds_loan_agmt_hist_bl",
+    "ods_jds_loan_note_hist_bl",
+    "ods_jds_offbal_loan_hist_bl",
+    "ods_jds_project_loan_detail_hist_bl",
+    "ods_jds_project_loan_scope_hist_bl",
+    "ods_jds_subj_close_hist_bl",
+    "ods_mdm_htadmindivision",       # 主数据已知遗留表（3 张遗留表之一）
+    "ods_ftms_corp_loan_stdbook_bl",  # 期初存量表，ETL_DATE 为永久有效业务日期 29991231（52 行）
+})
+
+# 2026-12-15 核实：以下 ODS 表与 STG 同源表均恒为 0 行（源系统未供数/未启用），非 ODS 装载故障，
+# 不再产生空表预警；若后续启用供数，从本名单移除即可恢复监控。
+_ODS_KNOWN_EMPTY_TABLES = frozenset({
+    "ods_ftms_ti_guarrela", "ods_jds_bl_jzhgcj_ht", "ods_qxb_t_auctions", "ods_qxb_t_cases",
+    "ods_qxb_t_huge_tax_punishment", "ods_qxb_t_mining_tags_scale", "ods_qxb_t_patents_info",
+    "ods_tms_fsroreimentertainmx2", "ods_tms_tmzqcxsxx",
+    "ods_ykbl_bbs_drawer_method", "ods_ykbl_bbs_external_units_info", "ods_ykbl_bbs_stat_actor",
+    "ods_ykbl_bbs_stat_detail", "ods_ykbl_bbs_tx_contract", "ods_ykbl_bbs_tx_endorse",
+    "ods_ykbl_bbs_tx_grnt", "ods_ykbl_bbs_tx_pledge", "ods_ykbl_bek_order_contract_info",
+    "ods_ykbl_bfd_base_business_child", "ods_ykbl_bgw_account_manage", "ods_ykbl_bgw_actor_cdt",
+    "ods_ykbl_bgw_bill_att", "ods_ykbl_bgw_credit_base", "ods_ykbl_bgw_credit_deduct",
+    "ods_ykbl_bgw_credit_limit", "ods_ykbl_bgw_credit_list", "ods_ykbl_bgw_credit_redisc",
+    "ods_ykbl_bgw_jpb_acpt_bill", "ods_ykbl_bgw_jpb_drawer_bill", "ods_ykbl_bgw_jpb_dsct_bill",
+    "ods_ykbl_bgw_jpb_eos_bill", "ods_ykbl_bgw_trade_info", "ods_ykbl_bgw_trade_info_ext",
+    "ods_ykbl_bgw_trade_info_ext_att", "ods_ykbl_bgw_tx_bill", "ods_ykbl_bme_bill_info",
+    "ods_ykbl_bme_bt_credit", "ods_ykbl_bme_contract_info", "ods_ykbl_bme_ecds_amortize",
+    "ods_ykbl_bme_enterprise_commitment", "ods_ykbl_bme_trade_registration", "ods_ykbl_bme_voucher_info",
+    "ods_ykbl_bmg_account_manage", "ods_ykbl_bmg_risk_event", "ods_ykbl_bmg_risk_quote_manager",
+    "ods_ykbl_bpp_pledge_allot_ledger", "ods_ykbl_bpp_pledge_ledger", "ods_ykbl_bpp_pledge_pool",
+    "ods_ykbl_bpp_pledge_pool_bill", "ods_ykbl_bpp_pledge_pool_member", "ods_ykbl_bpp_pledge_pool_member_point",
+    "ods_ykbl_bpp_pledge_pool_point", "ods_ykbl_bpp_pledge_pool_quote", "ods_ykbl_bpp_pledge_pool_quote_point",
+    "ods_ykbl_bpp_pledge_pool_uquote", "ods_ykbl_bpp_pledge_pool_uquote_point", "ods_ykbl_bpp_pledge_quote_trade",
+    "ods_ykbl_bpp_pledge_rate", "ods_ykbl_bst_attachment", "ods_ykbl_bst_trade_contract",
+    "ods_ykbl_bst_trade_info", "ods_ykbl_bst_trade_invoice", "ods_ykbl_bst_trade_other",
+    "ods_ykbl_ibb_credit_base", "ods_ykbl_ibb_credit_info", "ods_ykbl_ibb_credit_ledger",
+    "ods_ykbl_ibb_off_line_rec", "ods_ykbl_ibb_tx_detail_his", "ods_ykbl_ibb_tx_detial_bill_his",
+    "ods_ykbl_ibb_tx_oper", "ods_ykbl_set_business",
+})
+
+# 建成但尚无任何 DSMP 作业的空壳 DWD 表（2026-12-15 核实）：不产生空表预警
+_DWD_KNOWN_EMPTY_TABLES = frozenset({
+    "dwd_org_info", "dwd_sts_crd_five_lvl_type", "dwd_sts_tms_fin_invmt",
+    "dwd_sts_tms_paybl", "dwd_sts_tms_recv",
+})
+
+# 已知基线扩容（非故障）：DWD_FIN_SUBJ_INFO v12 于 2026-12-10 追加 GLS7 总账全级次科目，
+# 行数 400→1,145 且 subj_id 唯一；不产生行数异动告警。
+_DWD_KNOWN_ROW_ANOMALY_EXEMPT = frozenset({"dwd_fin_subj_info"})
+
+_ODS_SCHEDULED_TABLES_WITH_TEMP_NAMES = frozenset({
+    "ods_ftms_corp_credit_execute_tmp",
+    "ods_ftms_pub_sysctrl_bak_info",
+    "ods_ftms_tmpuserkeybh",
+    "ods_tms_tmpaymentsettlement",
+    "ods_tms_tmpaymentsettlementbill",
+    "ods_tms_tmpaymentsettlementdetail",
+    "ods_tms_tmpaytverificattionrel",
+})
+# 只为已核实单批唯一语义的表检查键。跨批次再次出现同一键是正常的。
+_ODS_BATCH_KEYS = {
+    "ods_tms_dw_f_tm_balanceonbank": "ID",
+    "ods_tms_bpsettlementandreceipt": "ID",
+    "ods_ykbl_bst_bill_history": "HISTORY_ID",
+}
 _FLOW_DWD_PREFIXES = ("dwd_trd_", "dwd_trad_")
 
 # 晚间批次表（DSMP 19:00 起批，如司库票据表与银行流水历史表），次日 20:00 前基准日按 T-2 计算，避免白天误报 T-1 缺日
@@ -50,7 +131,7 @@ _ODS_SOURCE_PREFIXES: tuple[tuple[str, str], ...] = (
     ("ods_tms_", "司库管理系统"),
     ("ods_ykbl_", "票据管理系统"),
     ("ods_itr_", "外部工商司法风控"),
-    ("ods_jds_", "示例/同业投资系统"),
+    ("ods_jds_", "同业投资与资金交易系统"),
     ("ods_qxb_", "启信宝企业征信"),
     ("ods_gls7_", "核心总账系统"),
     ("ods_mkt_", "外部金融行情"),
@@ -63,6 +144,7 @@ CATEGORY_LABELS: dict[str, str] = {
     "row_anomaly": "行数异动",
     "missing": "日期缺失",
     "stale": "停更滞后",
+    "quiet_flow": "流水间隔观察",
     "dirty": "脏数据/空值",
     "empty": "空表",
 }
@@ -90,19 +172,128 @@ def _ods_source_sys(table_name: str, meta_sys: str = "") -> str:
     return "ODS贴源"
 
 
+def _skip_ods_table(table_name: str) -> bool:
+    low = table_name.lower()
+    return (low not in _ODS_SCHEDULED_TABLES_WITH_TEMP_NAMES
+            and any(tok in low for tok in _SKIP_ODS_TOKENS))
+
+
 def _is_evening_batch_table(table_name: str) -> bool:
     low = (table_name or "").lower()
     return low in _EVENING_BATCH_EXACT or low.startswith(_EVENING_BATCH_PREFIXES)
 
 
-def _effective_ref_date(table_name: str, ref_date: date, now: Optional[datetime] = None) -> date:
-    """对 19:00 晚间起批表，在 ref_date+1 当日 20:00 前将基准日退后 1 天，避免白天误报 T-1 缺日。"""
-    if not _is_evening_batch_table(table_name):
-        return ref_date
+@lru_cache(maxsize=1)
+def _delivery_register() -> dict:
+    with (Path(__file__).parent / "data" / "delivery_windows.json").open(encoding="utf-8") as src:
+        return json.load(src)
+
+
+_observed_delivery = None
+_delivery_retry_at = 0.0
+_delivery_lock = threading.Lock()
+
+
+def _refresh_delivery_register(today: date) -> str:
+    """随既有质量扫描刷新证据，复用同机 ADMS 的只读连接，现场独立部署可使用随包快照。"""
+    global _observed_delivery, _delivery_retry_at
+    with _delivery_lock:
+        data = _observed_delivery or _delivery_register()
+        if data["as_of"] == today.isoformat():
+            return ""
+        app = Path(__file__).resolve().parent.parent
+        adms = app.parent / "adms-studio"
+        interpreter = adms / ".venv" / "bin" / "python"
+        unavailable = f"调度实绩尚未刷新，最近采集 {data['as_of']}。过期记录仅供查询。"
+        if not interpreter.is_file() or not (adms / "db_dm.py").is_file() or time.monotonic() < _delivery_retry_at:
+            return unavailable
+        _delivery_retry_at = time.monotonic() + 3600
+        try:
+            with (app / "scripts" / "export_delivery_windows.py").open(encoding="utf-8") as script:
+                run = subprocess.run([str(interpreter), "-", str(app)], stdin=script, cwd=adms, capture_output=True,
+                                     text=True, encoding="utf-8", timeout=20, check=True)
+            refreshed = json.loads(run.stdout)
+            if refreshed["as_of"] != today.isoformat() or not isinstance(refreshed["objects"], dict) or not isinstance(refreshed["workflows"], dict):
+                raise ValueError("批次证据日期或格式不符")
+        except (OSError, subprocess.SubprocessError, ValueError, KeyError):
+            logger.warning("调度实绩此次未刷新，现有证据日期 %s", data["as_of"])
+            return unavailable
+        _observed_delivery = refreshed
+        return ""
+
+
+def delivery_window(object_code: str, ref_date: date, now: Optional[datetime] = None, date_col: str = "") -> dict:
     cur = now or datetime.now()
-    if cur.date() == ref_date + timedelta(days=1) and cur.hour < _EVENING_BATCH_READY_HOUR:
-        return ref_date - timedelta(days=1)
-    return ref_date
+    register = _observed_delivery or _delivery_register()
+    workflow = register["objects"].get(object_code.lower()) or register["objects"].get(object_code.upper())
+    group = register["workflows"].get(workflow)
+    fresh = bool(group and abs((cur.date() - date.fromisoformat(register["as_of"])).days) <= 2)
+    if _is_evening_batch_table(object_code):
+        minute, lag = _EVENING_BATCH_READY_HOUR * 60, 1
+        label, basis = "已核定晚批窗口", "司库晚批 19:00 起批，次日 20:00 后核查"
+    elif (fresh and group.get("minute") is not None and ref_date <= date.fromisoformat(group["last"]) + timedelta(days=group["samples"])
+          and date_col.upper() in ("ETL_DATE", "ETL_DT", "")):
+        minute, lag = group["minute"], group["lag"]
+        label = "按自然批次实绩核查"
+        basis = (f"{workflow} · 自然日 T+{lag}；{group['first']} 至 {group['last']} 共 {group['samples']} 个成功批次，"
+                 f"最晚完成窗口 {minute//60:02d}:{minute%60:02d}（上海时间）。工作流完成时刻用于核查，业务交付时限待确认。")
+    elif fresh and group.get("start") and (group.get("minute") is None or "-" in object_code):
+        basis = f"{workflow} 每天 {group['start']} 启动（上海时间，业务日 T+{group['lag']}）。"
+        if group["samples"]:
+            basis += f"最近成功的业务批次 {group['last']}，于 {group['last_end']} 完成。"
+        else:
+            basis += "近 15 天未查到自然调度成功批次。"
+        return {"kind":"scheduled", "label":"已定位生产调度", "reference":ref_date.isoformat(),
+                "basis":basis + "可据此核查上游运行和对象产出；业务交付时刻尚无登记。"}
+    else:
+        return {"kind": "unknown", "label": "应到时限待核", "reference": ref_date.isoformat(),
+                "basis": (f"已采集 {workflow} 的批次规则（{register['as_of']}），当前日期或日期字段与该证据不匹配。" if group else "")
+                         + "请核对来源的出数日历和批次规则后判定是否迟到。"}
+    before = cur.hour * 60 + cur.minute < minute
+    due = min(ref_date, cur.date() - timedelta(days=lag + int(before)))
+    return {"kind": "registered" if _is_evening_batch_table(object_code) else "observed",
+            "label": label, "reference": due.isoformat(), "basis": basis}
+
+
+def _effective_ref_date(table_name: str, ref_date: date, now: Optional[datetime] = None, date_col: str = "") -> date:
+    return date.fromisoformat(delivery_window(table_name, ref_date, now, date_col)["reference"])
+
+
+def _attach_delivery(alerts, panels, ref_date, now=None):
+    for alert in alerts:
+        code = alert["object_code"]
+        panel = panels.get(code, {})
+        alert["batch_column"] = panel.get("date_col", "")
+        if alert["category"] not in ("missing", "stale", "quiet_flow"):
+            continue
+        window = delivery_window(code, ref_date, now, panel.get("date_col", ""))
+        if panel.get("source_basis"):
+            window = {"kind":"source", "label":panel["source_label"], "reference":ref_date.isoformat(), "basis":panel["source_basis"]}
+        if panel.get("metric_freq") == "月":
+            window["basis"] = "按登记的月频核对已结束报告期。" + window["basis"]
+        alert["delivery"] = window
+        if window["kind"] in ("unknown", "scheduled", "source"):
+            alert["date_summary"] = alert["date_summary"].replace("已停更", "距参考日").replace("停更于", "最近有数")
+            alert["detail"] = alert["detail"].replace("应连续更新但缺失", "观察到无记录").replace("全量覆盖表", "当前仅见一个批次的表")
+            if alert["category"] == "stale" and not alert.get("period_unit"):
+                alert["category_label"] = "近期无记录"
+                alert["detail"] = f"最近有数日期 {alert['latest_dt']}，到核查参考日 {window['reference']} 未见更新。"
+            elif alert["category"] == "missing" and window["kind"] == "source":
+                alert["category_label"] = "观察期无记录"
+                alert["detail"] = f"所选日期字段在以下日期未见记录：{alert['date_summary']}。"
+        days = [d for x in alert["anomaly_dates"] if (d := parse_ymd(x))]
+        if days:
+            observations = [row for row in alert["series"] if parse_ymd(row[0])]
+            target = max(days)
+            before = [row for row in observations if parse_ymd(row[0]) < target]
+            after = [row for row in observations if parse_ymd(row[0]) > target]
+            alert["adjacent"] = {"target": target.isoformat(), "before": before[-1] if before else None,
+                                 "after": after[0] if after else None}
+        if not alert.get("jump_start"):
+            last = parse_ymd(alert["latest_dt"])
+            interval = days or ([last, date.fromisoformat(window["reference"])] if last else [])
+            alert["jump_start"], alert["jump_end"] = _jump_window(interval, date.fromisoformat(window["reference"]))
+    return alerts
 
 
 def _is_sustained_zero(records: list[dict[str, Any]], idx: int, min_days: int = 3) -> bool:
@@ -269,6 +460,7 @@ def detect_dwd_alerts(
                 series=series_out, anomaly_dates=dirty_dts[:10], unit="行",
             ))
 
+        eff_ref = _effective_ref_date(tbl, ref_date, now, tp.get("date_col", ""))
         if not ordered:
             hist_rows = int(tp.get("hist_rows") or 0)
             hist_max = str(tp.get("hist_max_dt") or "")
@@ -293,7 +485,7 @@ def detect_dwd_alerts(
                         series=[], anomaly_dates=[], unit="行",
                     ))
                 else:
-                    lag = (ref_date - hd).days if hd else window_days
+                    lag = (eff_ref - hd).days if hd else window_days
                     alerts.append(_make_alert(
                         layer="dwd", severity="P1", category="stale",
                         object_code=tbl, object_name=cmt, domain="DWD明细",
@@ -307,19 +499,24 @@ def detect_dwd_alerts(
         max_d = ordered[-1][0]
         min_d = ordered[0][0]
         latest_str = max_d.isoformat()
-        eff_ref = _effective_ref_date(tbl, ref_date, now)
+
 
         # 1. 停更检测(近窗口活跃表突然停更 > 3 天)
         lag = (eff_ref - max_d).days
         if len(ordered) >= 5 and lag > 3:
-            sev = "P0" if lag >= 7 and not is_flow else "P1"
+            recent = [d for d, _ in ordered if d >= win_start]
+            gaps = [(right-left).days for left, right in zip(recent, recent[1:])]
+            usual_gap = max(gaps, default=0)
+            quiet_flow = is_flow and usual_gap > 1 and len(gaps) >= 4 and lag <= usual_gap
+            severity = "P2" if quiet_flow else ("P0" if lag >= 7 and not is_flow else "P1")
+            note = (f"最近有交易记录的日期为 {latest_str}。截至核查日有 {lag} 天无流水，"
+                    f"当前窗口已有最长 {usual_gap} 天的记录间隔。可从明细确认期间是否有业务发生。"
+                    if quiet_flow else f"窗口内有 {len(recent)} 天存在批次，{latest_str} 之后连续 {lag} 天未见记录")
             alerts.append(_make_alert(
-                layer="dwd", severity=sev, category="stale",
+                layer="dwd", severity=severity, category="quiet_flow" if quiet_flow else "stale",
                 object_code=tbl, object_name=cmt, domain="DWD明细",
-                anomaly_days=lag, latest_dt=latest_str,
-                date_summary=f"停更于 {latest_str}（滞后 {lag} 天）",
-                detail=f"窗口内原本持续跑批（共 {len(ordered)} 天），但 {latest_str} 之后已连续 {lag} 天未更新",
-                series=series_out, anomaly_dates=[], unit="行",
+                anomaly_days=lag, latest_dt=latest_str, date_summary=f"最近有数 {latest_str}（间隔 {lag} 天）",
+                detail=note, series=series_out, anomaly_dates=[], unit="行",
             ))
 
         # 2. 日期缺失检测(连续日频非纯流水表;lag<=3 时一并检查尾部截至 eff_ref 的缺日)
@@ -374,7 +571,7 @@ def detect_dwd_alerts(
                 else:
                     if rel_iqr <= 0.25 and (ratio >= 1.8 or (ratio <= 0.45 and d <= ref_date)):
                         hits.append((d, cnt, med, ratio))
-            if hits:
+            if hits and tbl not in _DWD_KNOWN_ROW_ANOMALY_EXEMPT:
                 h_dates = [h[0] for h in hits]
                 worst = max(hits, key=lambda h: max(h[3], 1.0 / max(h[3], 1e-6)))
                 direction = "暴涨" if worst[3] >= 1.8 else "骤降"
@@ -392,7 +589,7 @@ def detect_dwd_alerts(
                     series=series_out, anomaly_dates=[d.isoformat() for d in h_dates], unit="行",
                 ))
 
-    return alerts
+    return _attach_delivery(alerts, {p["table"]: p for p in table_panels}, ref_date, now)
 
 
 # --------------------------------------------------------------- ODS 检测(纯函数)
@@ -439,6 +636,7 @@ def detect_ods_alerts(
                 series=series_out, anomaly_dates=dirty_dts[:10], unit="行",
             ))
 
+        eff_ref = _effective_ref_date(tbl, ref_date, now, tp.get("date_col", ""))
         if not ordered:
             hist_rows = _safe_int(tp.get("hist_rows"))
             hist_max = str(tp.get("hist_max_dt") or "")
@@ -463,7 +661,7 @@ def detect_ods_alerts(
                         series=[], anomaly_dates=[], unit="行",
                     ))
                 else:
-                    lag = (ref_date - hd).days if hd else window_days
+                    lag = (eff_ref - hd).days if hd else window_days
                     sev = "P1" if lag <= 45 else "P2"
                     alerts.append(_make_alert(
                         layer="ods", severity=sev, category="stale",
@@ -478,8 +676,19 @@ def detect_ods_alerts(
         max_d = ordered[-1][0]
         min_d = ordered[0][0]
         latest_str = max_d.isoformat()
-        eff_ref = _effective_ref_date(tbl, ref_date, now)
+
         lag = (eff_ref - max_d).days
+
+        check = tp.get("batch_key")
+        if check and (check["duplicates"] or check["nulls"]):
+            alerts.append(_make_alert(
+                layer="ods", severity="P0", category="dirty", sub_id="batch_key",
+                object_code=tbl, object_name=cmt, domain=domain, anomaly_days=1,
+                latest_dt=latest_str, date_summary=check["date"],
+                detail=(f"{check['date']} 批次 {check['column']} 重复多出 "
+                        f"{check['duplicates']:,} 行，空键 {check['nulls']:,} 行"),
+                series=series_out, anomaly_dates=[check["date"]], unit="行",
+            ))
 
         # A. 全量覆盖单日表(仅保留最新 1 个 etl_date 批次)
         if len(ordered) == 1:
@@ -594,7 +803,7 @@ def detect_ods_alerts(
                     series=series_out, anomaly_dates=[d.isoformat() for d in h_dates], unit="行",
                 ))
 
-    return alerts
+    return _attach_delivery(alerts, {p["table"]: p for p in table_panels}, ref_date, now)
 
 
 # --------------------------------------------------------------- DWS 检测(纯函数)
@@ -602,6 +811,7 @@ def detect_dws_alerts(
     metric_panels: dict[str, dict[str, Any]],
     ref_date: date,
     window_days: int = 60,
+    now: Optional[datetime] = None,
 ) -> list[dict[str, Any]]:
     """根据 DWS 指标日级聚合面板识别数值异动、行数异动、缺失、停更与脏数据。纯函数,可单测。
 
@@ -697,16 +907,34 @@ def detect_dws_alerts(
             cadence = "sparse"
 
         # 2. 停更滞后
-        lag = (ref_date - max_dt).days
+        obj_ref = _effective_ref_date(code, ref_date, now, mp.get("date_col", ""))
+        lag = (obj_ref - max_dt).days
         stale_lim = 3 if cadence == "daily" else (45 if cadence == "monthly" else (110 if cadence == "quarterly" else 60))
-        if lag > stale_lim:
+        if mp.get("metric_freq") == "月":
+            closed = min(ref_date, (now or datetime.now()).date() - timedelta(days=1))
+            if (closed + timedelta(days=1)).day != 1:
+                closed = closed.replace(day=1) - timedelta(days=1)
+            periods = (closed.year-max_dt.year)*12 + closed.month-max_dt.month
+            if periods > 0:
+                month_ends = [closed]
+                for _ in range(min(periods, 120)-1):
+                    month_ends.append(month_ends[-1].replace(day=1)-timedelta(days=1))
+                dates = [d.isoformat() for d in reversed(month_ends)]
+                a = _make_alert(layer="dws", severity="P2", category="stale", object_code=code, object_name=nm,
+                                domain=domain, anomaly_days=periods, latest_dt=latest_str, unit=unit, series=series_out,
+                                date_summary=f"最近报告期 {latest_str[:7]}，其后 {periods} 个已结束月份无记录",
+                                detail=f"最近有数为 {latest_str[:7]} 月报。截至 {closed}，其后已有 {periods} 个完整报告月无记录。",
+                                anomaly_dates=dates, jump_range=(month_ends[-1].replace(day=1).isoformat(), closed.isoformat()))
+                a.update(category_label="报告期缺数", period_unit="月")
+                alerts.append(a)
+        elif lag > stale_lim:
             sev = "P1" if lag <= 45 else "P2"
             alerts.append(_make_alert(
                 layer="dws", severity=sev, category="stale",
                 object_code=code, object_name=nm, domain=domain,
                 anomaly_days=lag, latest_dt=latest_str,
                 date_summary=f"最新 {latest_str}（已停更 {lag} 天）",
-                detail=f"该指标最新数据停留在 {latest_str}，较基准日 {ref_date.isoformat()} 已滞后 {lag} 天",
+                detail=f"该指标最新数据停留在 {latest_str}，较基准日 {obj_ref.isoformat()} 已滞后 {lag} 天",
                 series=series_out, anomaly_dates=[], unit=unit,
                 jump_range=((max_dt - timedelta(days=30)).isoformat(), latest_str),
             ))
@@ -714,7 +942,7 @@ def detect_dws_alerts(
         # 3. 窗口内日期缺失(仅针对日历日连续指标:窗口内覆盖率 >= 75% 且含周末)
         span_start = max(min_dt, win_start)
         span_days = (max_dt - span_start).days + 1
-        if span_days >= 14:
+        if span_days >= 14 and mp.get("metric_freq") != "月":
             in_span = [d for d in dts if span_start <= d <= max_dt]
             cov = len(in_span) / span_days
             wknd_tot = sum(1 for k in range(span_days) if (span_start + timedelta(days=k)).weekday() >= 5)
@@ -894,7 +1122,7 @@ def detect_dws_alerts(
                     jump_range=_jump_window(h_dates, ref_date),
                 ))
 
-    return alerts
+    return _attach_delivery(alerts, metric_panels, ref_date, now)
 
 
 # --------------------------------------------------------------- 数据库只读采集层
@@ -905,13 +1133,14 @@ def _collect_dws_panels(ref_date: date, window_days: int) -> tuple[dict[str, dic
     # 1. 元信息(去重)
     info_map: dict[str, dict[str, str]] = {}
     try:
-        for mc, l1, l2, unit in db.fetch_all(
-            "SELECT metric_code, MAX(lvl1_type), MAX(lvl2_type), MAX(metric_unit) "
+        for mc, l1, l2, unit, freq in db.fetch_all(
+            "SELECT metric_code, MAX(lvl1_type), MAX(lvl2_type), MAX(metric_unit), MAX(metric_freq) "
             "FROM dws.dws_metric_info WHERE COALESCE(is_del, '') != '1' GROUP BY metric_code"
         ):
             info_map[str(mc)] = {
                 "domain": str(l1 or ""),
                 "unit": str(unit or ""),
+                "metric_freq": str(freq or ""),
             }
     except Exception:
         pass
@@ -930,6 +1159,7 @@ def _collect_dws_panels(ref_date: date, window_days: int) -> tuple[dict[str, dic
             "name": str(nm or code),
             "domain": domain,
             "unit": meta.get("unit", ""),
+            "metric_freq": meta.get("metric_freq", ""), "date_col": "DATA_DT",
             "all_days": int(ndays or 0),
             "all_min_dt": str(db.norm_cell(mn) or ""),
             "all_max_dt": str(db.norm_cell(mx) or ""),
@@ -1024,7 +1254,8 @@ def _collect_dwd_panels(ref_date: date, window_days: int) -> tuple[list[dict[str
     for tn, cmt in tbls:
         tns = str(tn)
         low = tns.lower()
-        if tns not in col_map or any(tok in low for tok in _SKIP_DWD_TOKENS):
+        if (tns not in col_map or any(tok in low for tok in _SKIP_DWD_TOKENS)
+                or low in _DWD_KNOWN_EMPTY_TABLES):
             continue
         targets.append((tns, str(cmt or ""), col_map[tns]))
 
@@ -1041,6 +1272,12 @@ def _collect_dwd_panels(ref_date: date, window_days: int) -> tuple[list[dict[str
                 f"WHERE `{col}` >= ? GROUP BY `{col}` ORDER BY `{col}`",
                 (cutoff,),
             )
+            if not rows and col.upper() == "ETL_DATE":
+                rows = db.fetch_all(
+                    f"SELECT `{col}`, COUNT(*) FROM dwd.`{tn}` "
+                    f"WHERE `{col}` >= ? GROUP BY `{col}` ORDER BY `{col}`",
+                    (cut_iso,),
+                )
             if rows:
                 return {
                     "table": tn, "comment": cmt, "date_col": col,
@@ -1057,10 +1294,7 @@ def _collect_dwd_panels(ref_date: date, window_days: int) -> tuple[list[dict[str
             }
         except Exception as exc:
             logger.warning("DWD 表扫描跳过 dwd.%s: %s", tn, exc)
-            return {
-                "table": tn, "comment": cmt, "date_col": col,
-                "series": [], "hist_max_dt": "", "hist_rows": 0,
-            }
+            return {"table": tn, "scan_error": f"dwd.{tn} 批次统计失败，请重新扫描"}
 
     q: queue.Queue[tuple[int, tuple[str, str, str]]] = queue.Queue()
     for idx, item in enumerate(targets):
@@ -1109,6 +1343,33 @@ def _load_ods_gov_meta() -> dict[str, dict[str, str]]:
     return out
 
 
+def _check_ods_batch_key(panel: dict[str, Any]) -> None:
+    """用同一日期的行数校验两次读取，避免装载中的统计差异被报成重复。"""
+    tn, col = panel["table"], panel["date_col"]
+    key = _ODS_BATCH_KEYS.get(tn.lower())
+    if not key or col.upper() != "ETL_DATE":
+        return
+    raw, expected = panel["series"][-1]
+    batch = parse_ymd(raw)
+    if batch is None:
+        return
+    try:
+        counts = db.fetch_all(
+            f"SELECT COUNT(*), COUNT(`{key}`), COUNT(DISTINCT `{key}`) "
+            f"FROM ods.`{tn}` WHERE `{col}` = ?", (raw,),
+        )[0]
+        total, non_null, unique = map(int, counts)
+        if total != expected or not 0 <= unique <= non_null <= total:
+            raise ValueError("批次行数变化或键统计无效")
+        panel["batch_key"] = {
+            "column": key, "date": batch.isoformat(),
+            "duplicates": non_null - unique, "nulls": total - non_null,
+        }
+    except Exception:
+        logger.exception("ODS 批次键检核失败 ods.%s", tn)
+        panel["scan_error"] = f"ods.{tn} {raw} 批次键检核失败，请重新扫描"
+
+
 def _collect_ods_panels(ref_date: date, window_days: int) -> tuple[list[dict[str, Any]], int]:
     """拆表查 information_schema + 10 线程并发统计全部活跃 ODS 贴源表最近 N 天批次行数。"""
     tbls = db.fetch_all(
@@ -1141,7 +1402,8 @@ def _collect_ods_panels(ref_date: date, window_days: int) -> tuple[list[dict[str
     for tn, cmt in tbls:
         tns = str(tn)
         low = tns.lower()
-        if tns not in col_map or any(tok in low for tok in _SKIP_ODS_TOKENS):
+        if (tns not in col_map or _skip_ods_table(tns)
+                or low in _ODS_ONE_OFF_TABLES or low in _ODS_KNOWN_EMPTY_TABLES):
             continue
         meta = gov_meta.get(low) or {}
         clean_cmt = str(cmt or "").strip() or meta.get("cn", "")
@@ -1163,11 +1425,13 @@ def _collect_ods_panels(ref_date: date, window_days: int) -> tuple[list[dict[str
             )
             if rows:
                 series = [(str(db.norm_cell(a)), _safe_int(b)) for a, b in rows]
-                return {
+                panel = {
                     "table": tn, "comment": cmt, "domain": src_sys, "date_col": col,
                     "series": series,
                     "hist_max_dt": None, "hist_rows": sum(c for _, c in series),
                 }
+                _check_ods_batch_key(panel)
+                return panel
             mx = db.fetch_all(f"SELECT MAX(`{col}`), COUNT(*) FROM ods.`{tn}`")[0]
             return {
                 "table": tn, "comment": cmt, "domain": src_sys, "date_col": col,
@@ -1176,11 +1440,8 @@ def _collect_ods_panels(ref_date: date, window_days: int) -> tuple[list[dict[str
                 "hist_rows": _safe_int(mx[1]),
             }
         except Exception as exc:
-            logger.warning("ODS 表扫描跳过 ods.%s: %s", tn, exc)
-            return {
-                "table": tn, "comment": cmt, "domain": src_sys, "date_col": col,
-                "series": [], "hist_max_dt": "", "hist_rows": 0,
-            }
+            logger.warning("ODS 表扫描失败 ods.%s: %s", tn, exc)
+            return {"table": tn, "scan_error": f"ods.{tn} 批次统计失败，请重新扫描"}
 
     q: queue.Queue[tuple[int, tuple[str, str, str, str]]] = queue.Queue()
     for idx, item in enumerate(targets):
@@ -1293,9 +1554,46 @@ def _detect_ref_date() -> date:
     return today - timedelta(days=1)
 
 
-def _run_scan(window_days: int) -> dict[str, Any]:
+# 不同来源的业务日期与入仓批次可以相差数月。字段来自生产表结构，值随扫描读取。
+_SOURCE_DATE_PROFILES = {
+    "ods_jqr_metric_val": ("ods", "DATA_DT", "", "报告期与入仓日", "报告期", "按久其报表发布批次核查，业务交付时刻尚无登记。"),
+    "ods_mkt_market_rates": ("ods", "DATA_DATE", "RATE_TYPE", "分品种行情日期", "行情日", "按品种核对报价日历与入仓批次，统一交付时刻尚无登记。"),
+    "dwd_trd_tms_vat_invc": ("dwd", "BILLINGTIME", "", "开票日与入仓日", "开票日", "按发票发生情况核对采集。当前登记中未定位到唯一的启用写入作业，交付时刻待来源方确认。"),
+}
+
+
+def _read_source_dates(panels):
+    errors = []
+    for panel in panels:
+        table = panel["table"].lower()
+        if table not in _SOURCE_DATE_PROFILES:
+            continue
+        schema, business, group, label, date_label, usage = _SOURCE_DATE_PROFILES[table]
+        group_col = f"`{group}`, " if group else ""
+        by = f" GROUP BY `{group}` ORDER BY `{group}`" if group else ""
+        try:
+            rows = db.fetch_all(f"SELECT {group_col}MAX(`{business}`),MAX(ETL_DATE) FROM {schema}.`{table}`{by}")
+        except Exception:
+            errors.append(f"{schema}.{table} 的业务日期与入仓日期未取到，请重新扫描")
+            continue
+        evidence = []
+        for row in rows:
+            prefix = f"{row[0]} " if group else ""
+            biz, etl = parse_ymd(row[-2]), parse_ymd(row[-1])
+            evidence.append(f"{prefix}最新{date_label} {biz or '未取得'}、最新入仓日 {etl or '未取得'}")
+        panel.update(source_label=label, source_basis="；".join(evidence or ["未查到来源记录"])+"。"+usage)
+    return errors
+
+
+def _run_scan(window_days: int, now: Optional[datetime] = None) -> dict[str, Any]:
     t0 = time.time()
     ref_date = _detect_ref_date()
+
+    now = now or datetime.now()
+    table_ref = now.date() - timedelta(days=1)
+    if db.current_backend() != "gbase" and ref_date and ref_date < table_ref:
+        table_ref = ref_date
+    evidence_notice = _refresh_delivery_register(now.date())
 
     # DWS、DWD、ODS 三层并行扫描
     dws_res: dict[str, Any] = {}
@@ -1305,7 +1603,7 @@ def _run_scan(window_days: int) -> dict[str, Any]:
     def _do_dws():
         try:
             panels, cnt = _collect_dws_panels(ref_date, window_days)
-            dws_res["alerts"] = detect_dws_alerts(panels, ref_date, window_days)
+            dws_res["alerts"] = detect_dws_alerts(panels, ref_date, window_days, now)
             dws_res["checked"] = cnt
         except Exception as e:
             logger.exception("DWS 质量扫描失败")
@@ -1317,9 +1615,12 @@ def _run_scan(window_days: int) -> dict[str, Any]:
 
     def _do_dwd():
         try:
-            panels, cnt = _collect_dwd_panels(ref_date, window_days)
-            dwd_res["alerts"] = detect_dwd_alerts(panels, ref_date, window_days)
-            dwd_res["checked"] = cnt
+            panels, _ = _collect_dwd_panels(table_ref, window_days)
+            ready = [p for p in panels if "series" in p]
+            errors = _read_source_dates(ready)
+            dwd_res["alerts"] = detect_dwd_alerts(ready, table_ref, window_days, now)
+            dwd_res["errors"] = errors + [p["scan_error"] for p in panels if p.get("scan_error")]
+            dwd_res["checked"] = len(ready)
         except Exception as e:
             logger.exception("DWD 质量扫描失败")
             dwd_res["error"] = str(e)
@@ -1330,9 +1631,12 @@ def _run_scan(window_days: int) -> dict[str, Any]:
 
     def _do_ods():
         try:
-            panels, cnt = _collect_ods_panels(ref_date, window_days)
-            ods_res["alerts"] = detect_ods_alerts(panels, ref_date, window_days)
-            ods_res["checked"] = cnt
+            panels, _ = _collect_ods_panels(table_ref, window_days)
+            ready = [p for p in panels if "series" in p]
+            errors = _read_source_dates(ready)
+            ods_res["alerts"] = detect_ods_alerts(ready, table_ref, window_days, now)
+            ods_res["errors"] = errors + [p["scan_error"] for p in panels if p.get("scan_error")]
+            ods_res["checked"] = len(ready)
         except Exception as e:
             logger.exception("ODS 质量扫描失败")
             ods_res["error"] = str(e)
@@ -1376,9 +1680,11 @@ def _run_scan(window_days: int) -> dict[str, Any]:
         "window_days": window_days,
         "generated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         "scan_ms": int((time.time() - t0) * 1000),
+        "table_ref": table_ref.isoformat(), "delivery_notice": evidence_notice,
         "summary": summary,
         "alerts": all_alerts,
-        "errors": [e for e in (dws_res.get("error"), dwd_res.get("error"), ods_res.get("error")) if e],
+        "errors": [e for e in (dws_res.get("error"), dwd_res.get("error"), ods_res.get("error")) if e]
+                  + ods_res.get("errors", []) + dwd_res.get("errors", []),
     }
 
 

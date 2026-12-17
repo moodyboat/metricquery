@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-product="warehouse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>质量月报 · 企业数据资产与智能体平台</title>
+<link rel="icon" href="brand.svg" type="image/svg+xml">
+<link rel="stylesheet" href="platform.css?v=5.1.0">
+<script src="echarts.min.js"></script>
+<script src="platform.js?v=5.1.0"></script>
+<style>
+.qr-head{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.qr-head select{height:32px;padding:0 10px;border:1px solid var(--line);border-radius:4px;background:var(--card);color:var(--txt);font:inherit;font-size:13px}
+.qr-runstate{font-size:12px;color:var(--amber)}
+.qr-runstate[hidden]{display:none}
+.report-meta{font-size:12.5px;color:var(--muted);line-height:1.7;display:flex;gap:8px 16px;flex-wrap:wrap;align-items:center}
+.report-meta b{color:var(--txt);font-weight:600}
+.badge-ai{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:12px;font-size:11.5px;font-weight:600;background:var(--pri-bg);color:var(--accent);border:1px solid var(--pri-bd)}
+.badge-ai.fallback{background:var(--amber-bg);color:var(--amber);border-color:var(--amber-bd)}
+.report-section{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px;margin-top:14px}
+.report-section h2{font-size:15px;font-weight:650;line-height:1.5;margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.report-section h2 .sub{font-size:11.5px;color:var(--faint);font-weight:400}
+.ai-box{border:1px solid var(--pri-bd);background:var(--pri-bg);border-radius:8px;padding:14px 18px;line-height:1.8;font-size:13.5px}
+.ai-box h2,.ai-box h3{font-size:15px;font-weight:650;margin:14px 0 6px;color:var(--txt)}
+.ai-box h2:first-child,.ai-box h3:first-child{margin-top:0}
+.ai-box h4{font-size:13.5px;font-weight:600;margin:10px 0 4px}
+.ai-box p{margin:4px 0}
+.ai-box ul,.ai-box ol{margin:4px 0 8px 20px;padding:0}
+.ai-box li{margin:3px 0}
+.ai-box blockquote{margin:8px 0;padding:6px 12px;border-left:3px solid var(--faint);color:var(--sub);background:var(--card);border-radius:0 4px 4px 0}
+.ai-box code{font-family:var(--mono);font-size:12px;background:var(--card);padding:1px 4px;border-radius:3px}
+.charts{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:10px 0}
+.chart-box{min-width:0;border:1px solid var(--line2);border-radius:6px;padding:10px 12px}
+.chart-box b{font-size:12.5px;color:var(--txt);font-weight:600}
+.chart{width:100%;height:260px}
+table.rt{width:100%;border-collapse:collapse;font-size:12.5px}
+table.rt th,table.rt td{padding:8px 9px;border-bottom:1px solid var(--line2);text-align:left;vertical-align:top;word-break:break-word}
+table.rt th{color:var(--muted);font-weight:550;white-space:nowrap}
+table.rt td.num,table.rt th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+table.rt tr:last-child td{border-bottom:none}
+.mono{font-family:var(--mono);font-size:11.5px}
+.muted{color:var(--muted)}
+.empty-report{padding:70px 20px;text-align:center;color:var(--muted)}
+.empty-report b{display:block;font-size:15px;color:var(--txt);margin-bottom:8px}
+.diag-list{display:grid;gap:8px;margin-top:10px}
+.diag-item{border:1px solid var(--line2);border-radius:6px;padding:10px 12px;font-size:12.5px;line-height:1.65}
+.diag-item b{color:var(--txt)}
+.diag-item .meta-line{font-size:11.5px;color:var(--muted);margin-bottom:4px}
+@media(max-width:900px){.charts{grid-template-columns:1fr}#chart-cat,#chart-type{height:240px}}
+@media(max-width:680px){.report-section{padding:14px}.head-actions{width:100%}}
+</style>
+</head>
+<body>
+<aside class="app-rail" id="app-rail" aria-label="平台导航">
+  <nav aria-label="主导航">
+    <div class="nav-group" role="group" aria-label="决策与协作">
+      <a class="navtab" href="portal.html" data-product="shared"><span class="nav-label">智能工作台</span></a>
+      <a class="navtab" href="cockpit.html" data-product="business"><span class="nav-label">经营驾驶舱</span></a>
+      <a class="navtab" href="reports.html" data-product="shared"><span class="nav-label">经营报告</span></a>
+      <a class="navtab" href="kb.html" data-product="shared"><span class="nav-label">团队知识库</span></a>
+      <a class="navtab" href="agent.html" data-product="shared"><span class="nav-label">源启智能体</span></a>
+    </div>
+    <div class="nav-group" role="group" aria-label="分析与业务">
+      <a class="navtab" href="index.html" data-product="business"><span class="nav-label">指标查询</span></a>
+      <div class="nav-branch">
+        <a class="navtab" href="metrics.html" data-product="shared"><span class="nav-label">指标体系</span></a>
+        <button type="button" class="nav-expand" aria-label="指标体系子菜单" aria-expanded="false" aria-controls="sub-metrics"></button>
+        <div class="nav-children" id="sub-metrics" hidden>
+          <a href="metrics.html" data-product="shared">指标目录与口径</a>
+          <a href="mindmap.html" data-product="business">指标体系树</a>
+          <a href="dimensions.html" data-product="warehouse">维度管理</a>
+        </div>
+      </div>
+      <a class="navtab" href="explore.html" data-product="business"><span class="nav-label">明细分析</span></a>
+      <a class="navtab" href="reconcile.html" data-product="business"><span class="nav-label">业财对账</span><span class="navbadge" id="recon-badge" style="display:none"></span></a>
+      <a class="navtab" href="bulu.html" data-product="business"><span class="nav-label">数据补录</span></a>
+    </div>
+    <div class="nav-group" role="group" aria-label="治理与运维">
+      <div class="nav-branch">
+        <a class="navtab" href="catalog.html" data-product="warehouse"><span class="nav-label">资产与标准</span></a>
+        <button type="button" class="nav-expand" aria-label="资产与标准子菜单" aria-expanded="false" aria-controls="sub-catalog"></button>
+        <div class="nav-children" id="sub-catalog" hidden>
+          <a href="catalog.html" data-product="warehouse">资产目录</a>
+          <a href="mdm.html" data-product="warehouse">主数据</a>
+          <a href="standards.html" data-product="warehouse">数据标准与码表</a>
+        </div>
+      </div>
+      <div class="nav-branch">
+        <a class="navtab" href="lineage.html" data-product="warehouse"><span class="nav-label">血缘与研发</span></a>
+        <button type="button" class="nav-expand" aria-label="血缘与研发子菜单" aria-expanded="false" aria-controls="sub-lineage"></button>
+        <div class="nav-children" id="sub-lineage" hidden>
+          <a href="lineage.html" data-product="warehouse">数据血缘</a>
+          <a href="ontology.html" data-product="warehouse">本体图谱</a>
+          <a href="devstudio.html" data-product="warehouse">数仓研发</a>
+        </div>
+      </div>
+      <div class="nav-branch active">
+        <a class="navtab" href="alerts.html" data-product="warehouse"><span class="nav-label">数据质量</span><span class="navbadge" id="alert-badge" style="display:none"></span></a>
+        <button type="button" class="nav-expand" aria-label="数据质量子菜单" aria-expanded="true" aria-controls="sub-alerts"></button>
+        <div class="nav-children" id="sub-alerts">
+          <a href="alerts.html" data-product="warehouse">质量预警</a>
+          <a href="rules.html" data-product="warehouse">检核规则</a>
+          <a href="quality-report.html" aria-current="page" data-product="warehouse">质量月报</a>
+        </div>
+      </div>
+      <a class="navtab" href="ops.html" data-product="warehouse"><span class="nav-label">自动运维</span><span class="navbadge" id="ops-badge" style="display:none"></span></a>
+    </div>
+  </nav>
+</aside>
+<div class="rail-scrim" hidden></div>
+<header class="work-heading">
+  <div class="work-title"><h1>质量月报</h1></div>
+  <div class="heading-actions">
+    <span class="qr-runstate" id="runstate" hidden></span>
+    <div class="qr-head">
+      <select id="month-sel" aria-label="选择报告月份"></select>
+      <button type="button" class="btn sm" id="btn-generate">生成</button>
+      <a class="btn sm" id="btn-preview" href="#" target="_blank" rel="noopener">预览</a>
+      <a class="btn ghost sm" id="btn-dl-docx" href="#">Word</a>
+      <a class="btn ghost sm" id="btn-dl-xlsx" href="#">Excel</a>
+      <a class="btn ghost sm" id="btn-dl-md" href="#">MD</a>
+    </div>
+  </div>
+</header>
+
+<div class="page">
+  <section class="stat-strip">
+    <div class="stat-items" id="kpis">
+      <div class="stat-item"><span class="sl">规则未通过</span><span class="sv" id="k-rule-fail">—</span><span class="ss" id="k-rule-sub"></span></div>
+      <div class="stat-item"><span class="sl">问题行合计</span><span class="sv" id="k-rule-rows">—</span></div>
+      <div class="stat-item"><span class="sl">质量趋势预警</span><span class="sv" id="k-alerts">—</span><span class="ss" id="k-alerts-sub"></span></div>
+      <div class="stat-item"><span class="sl">业财对账差异</span><span class="sv" id="k-rec">—</span><span class="ss" id="k-rec-sub"></span></div>
+      <div class="stat-item"><span class="sl">自动运维措施</span><span class="sv" id="k-ops">—</span><span class="ss" id="k-ops-sub"></span></div>
+      <div class="stat-item"><span class="sl">自动闭环问题</span><span class="sv" id="k-closed">—</span><span class="ss" id="k-closed-sub"></span></div>
+      <div class="stat-item"><span class="sl">调度问题 / 处置</span><span class="sv" id="k-sched">—</span></div>
+      <div class="stat-item"><span class="sl">账务调账凭证</span><span class="sv" id="k-adj">—</span><span class="ss" id="k-adj-sub"></span></div>
+    </div>
+  </section>
+  <div id="report-body"><div class="loading-box"><div class="spinner"></div>正在加载月度质量报告…</div></div>
+</div>
+<div id="toast"></div>
+<script>
+const $ = s => document.querySelector(s);
+const { esc, toast, apiGet, apiPost, fmtInt, fmtNum } = Platform;
+const state = { months: [], current: '', month: '', report: null, loading: false, polling: null };
+
+function escHtml(s) { return esc(s); }
+function mdToHtml(md) {
+  const lines = String(md || '').split(/\r?\n/);
+  let out = [], inUl = false, inOl = false;
+  const inline = s => escHtml(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/`([^`]+)`/g, '<code>$1</code>');
+  const closeLists = () => { if (inUl) { out.push('</ul>'); inUl = false; } if (inOl) { out.push('</ol>'); inOl = false; } };
+  for (const raw of lines) {
+    const line = raw.trimEnd();
+    if (!line.trim()) { closeLists(); continue; }
+    if (/^###\s+/.test(line)) { closeLists(); out.push(`<h4>${inline(line.replace(/^###\s+/, ''))}</h4>`); }
+    else if (/^##\s+/.test(line)) { closeLists(); out.push(`<h3>${inline(line.replace(/^##\s+/, ''))}</h3>`); }
+    else if (/^#\s+/.test(line)) { closeLists(); out.push(`<h2>${inline(line.replace(/^#\s+/, ''))}</h2>`); }
+    else if (/^\s*[-*]\s+/.test(line)) {
+      if (inOl) { out.push('</ol>'); inOl = false; }
+      if (!inUl) { out.push('<ul>'); inUl = true; }
+      out.push(`<li>${inline(line.replace(/^\s*[-*]\s+/, ''))}</li>`);
+    } else if (/^\s*\d+[.)]\s+/.test(line)) {
+      if (inUl) { out.push('</ul>'); inUl = false; }
+      if (!inOl) { out.push('<ol>'); inOl = true; }
+      out.push(`<li>${inline(line.replace(/^\s*\d+[.)]\s+/, ''))}</li>`);
+    } else if (line.startsWith('>')) { closeLists(); out.push(`<blockquote>${inline(line.replace(/^>\s?/, ''))}</blockquote>`); }
+    else { closeLists(); out.push(`<p>${inline(line)}</p>`); }
+  }
+  closeLists();
+  return out.join('\n');
+}
+function pct(v) { const n = Number(v || 0); if (!isFinite(n) || !n) return '—'; return (n * 100).toFixed(n < 0.01 ? 3 : 2) + '%'; }
+function money(v) { const n = Number(v || 0); return isFinite(n) ? n.toLocaleString('zh-CN', { maximumFractionDigits: 2 }) : String(v || ''); }
+
+function populateMonths(apiData) {
+  const sel = $('#month-sel');
+  const stored = new Set((apiData.months || []).map(m => m.month));
+  const opts = [];
+  const cur = apiData.current_month;
+  const [cy, cm] = cur.split('-').map(Number);
+  for (let i = 0; i < 12; i++) {
+    const d = new Date(cy, cm - 1 - i, 1);
+    const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    if (ym < (apiData.feature_start_month || '2000-01')) continue;
+    opts.push({ value: ym, label: `${d.getFullYear()}年${d.getMonth() + 1}月${ym === cur ? '（本月）' : ''}${stored.has(ym) ? ' ✓' : ''}` });
+  }
+  for (const m of (apiData.months || [])) if (!opts.some(o => o.value === m.month)) opts.push({ value: m.month, label: `${m.month} ✓` });
+  sel.innerHTML = opts.map(o => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('');
+  if (!state.month || !opts.some(o => o.value === state.month)) state.month = cur;
+  sel.value = state.month;
+}
+
+function setDownloads(month, available) {
+  const enc = encodeURIComponent(month);
+  const targets = [
+    ['#btn-preview', `../api/quality-reports/${enc}/preview`],
+    ['#btn-dl-docx', `../api/quality-reports/${enc}/download?format=docx`],
+    ['#btn-dl-xlsx', `../api/quality-reports/${enc}/download?format=xlsx`],
+    ['#btn-dl-md', `../api/quality-reports/${enc}/download?format=md`],
+  ];
+  for (const [sel, href] of targets) {
+    const el = $(sel);
+    if (available) { el.href = href; el.style.pointerEvents = ''; el.style.opacity = ''; }
+    else { el.href = '#'; el.style.pointerEvents = 'none'; el.style.opacity = '.45'; }
+  }
+}
+
+function renderKpis(k) {
+  k = k || {};
+  $('#k-rule-fail').textContent = fmtInt(k.rule_fail_cnt || 0);
+  $('#k-rule-sub').textContent = `规则 ${fmtInt(k.rule_total || 0)} 条 · ${fmtInt(k.rule_round_count || 0)} 轮`;
+  $('#k-rule-rows').textContent = fmtInt(k.rule_violation_rows || 0);
+  $('#k-alerts').textContent = fmtInt(k.alert_total || 0);
+  $('#k-alerts-sub').textContent = `P0 ${fmtInt(k.alert_p0 || 0)} / P1 ${fmtInt(k.alert_p1 || 0)}`;
+  $('#k-rec').textContent = fmtInt(k.reconcile_mismatch || 0);
+  $('#k-rec-sub').textContent = `通过率 ${fmtNum(k.reconcile_pass_rate || 0)}%`;
+  $('#k-ops').textContent = fmtInt(k.ops_actions_total || 0);
+  $('#k-ops-sub').textContent = `节省 ${fmtInt(k.ops_saved_minutes || 0)} 分钟`;
+  $('#k-closed').textContent = fmtInt(k.ops_issues_auto_resolved || 0);
+  $('#k-closed-sub').textContent = `待关注 ${fmtInt(k.ops_issues_open || 0)} 项`;
+  $('#k-sched').textContent = `${fmtInt(k.schedule_issue_cnt || 0)} / ${fmtInt(k.schedule_action_cnt || 0)}`;
+  $('#k-adj').textContent = fmtInt(k.adjust_voucher_cnt || 0);
+  $('#k-adj-sub').textContent = `${fmtInt(k.adjust_entry_cnt || 0)} 笔 · 借方 ${money(k.adjust_debit_amount || 0)} 元`;
+}
+
+function renderCharts(r) {
+  if (typeof echarts === 'undefined') return;
+  const cats = r.problem_categories || [];
+  const c1 = echarts.getInstanceByDom($('#chart-cat')) || echarts.init($('#chart-cat'));
+  Platform.setChartOption(c1, {
+    animation: false,
+    grid: { left: 12, right: 40, top: 14, bottom: 12, containLabel: true },
+    tooltip: { trigger: 'axis' },
+    xAxis: { type: 'value', splitLine: { lineStyle: { color: 'var(--line2)' } } },
+    yAxis: { type: 'category', data: cats.map(c => c.label).reverse(), axisLabel: { fontSize: 11, width: 130, overflow: 'truncate' } },
+    series: [{ type: 'bar', barMaxWidth: 10, data: cats.map(c => c.count).reverse(), itemStyle: { color: 'var(--accent)', borderRadius: [0, 3, 3, 0] }, label: { show: true, position: 'right', fontSize: 11 } }],
+  }, true);
+  const types = Object.entries((r.rules || {}).failed_by_type || {});
+  const c2 = echarts.getInstanceByDom($('#chart-type')) || echarts.init($('#chart-type'));
+  Platform.setChartOption(c2, {
+    animation: false,
+    grid: { left: 12, right: 40, top: 14, bottom: 12, containLabel: true },
+    tooltip: { trigger: 'axis' },
+    xAxis: { type: 'value', splitLine: { lineStyle: { color: 'var(--line2)' } } },
+    yAxis: { type: 'category', data: types.map(x => x[0]).reverse(), axisLabel: { fontSize: 11 } },
+    series: [{ type: 'bar', barMaxWidth: 10, data: types.map(x => x[1]).reverse(), itemStyle: { color: 'var(--series-2)', borderRadius: [0, 3, 3, 0] }, label: { show: true, position: 'right', fontSize: 11 } }],
+  }, true);
+}
+
+function renderReport(r) {
+  state.report = r;
+  const k = r.kpis || {};
+  renderKpis(k);
+  const ai = r.ai || {};
+  const statusText = r.is_final ? '月度终稿' : '本月快照';
+  const aiBadge = ai.status === 'generated'
+    ? `<span class="badge-ai">智能分析 · 数据智能体（${esc(ai.model || 'enterprise-analyst')}）</span>`
+    : `<span class="badge-ai fallback">内置规则分析引擎${ai.error ? '（' + esc(ai.error) + '）' : '（本地统计模式）'}</span>`;
+  const cats = (r.problem_categories || []).map(c => `<tr>
+    <td><b>${esc(c.label)}</b></td><td class="num">${fmtInt(c.count)}</td><td>${esc(c.unit || '')}</td>
+    <td>${esc(c.source || '')}</td><td class="muted">${esc(c.note || '')}</td>
+    <td>${(c.examples || []).map(x => esc(x)).join('；') || '—'}</td></tr>`).join('');
+  const findings = ((r.rules || {}).top_findings || []).slice(0, 20).map(f => `<tr>
+    <td><b>${esc(f.name || '')}</b><div class="mono muted">${esc(f.id || '')}</div></td>
+    <td>${esc(f.rule_type_label || '')}</td><td>${esc((f.layer || '').toUpperCase())}</td>
+    <td class="mono">${esc(f.table || '')}.${esc(f.column || '')}</td>
+    <td>${esc(f.code_domain_label || '—')}${f.code_ref ? `<div class="mono muted">${esc(f.code_ref)}</div>` : ''}</td>
+    <td class="num">${fmtInt(f.violation_rows || 0)}</td><td class="num">${pct(f.violation_rate)}</td>
+    <td>${(f.samples || []).slice(0, 3).map(s => `<span class="tag ${s.value === 'NULL' ? 'amber' : 'red'}">${esc(String(s.value)).slice(0, 30)} × ${fmtInt(s.count || 0)}</span>`).join(' ') || '—'}</td>
+  </tr>`).join('');
+  const channels = ((r.remediation || {}).channels || []).map(c => `<tr>
+    <td><b>${esc(c.label || '')}</b></td><td class="num">${fmtInt(c.count || 0)} ${esc(c.unit || '')}</td>
+    <td class="muted">${esc(c.detail || '')}</td></tr>`).join('');
+  const actions = (((r.ops || {}).actions || {}).items || []).slice(0, 40).map(a => `<tr>
+    <td class="mono">${esc((a.action_date || '').slice(5))}</td><td>${esc(a.category_label || a.category || '')}</td>
+    <td>${esc(a.action_label || a.action_type || '')}</td><td>${esc(a.target || '')}</td>
+    <td>${esc(a.mode || '')}/${esc(a.status || '')}</td><td class="muted">${esc(a.summary || '')}</td>
+    <td class="num">${a.saved_minutes ? fmtInt(a.saved_minutes) : '—'}</td></tr>`).join('');
+  const resolved = (((r.ops || {}).issues || {}).resolved_items || []).map(i => `<tr>
+    <td>${esc(i.title || '')}</td><td>${esc(i.category_label || '')}</td><td>${esc(i.severity || '')}</td>
+    <td>${esc(i.status || '')}</td><td class="mono">${esc(i.resolved_at || '')}</td></tr>`).join('');
+  const recs = ((r.reconcile || {}).mismatches || []).map(m => `<tr>
+    <td>${esc(m.domain || '')}</td><td>${esc(m.name || '')}</td><td>${esc(m.severity || '')}</td>
+    <td class="num">${esc(m.diff)}</td><td>${esc(m.diagnostic_label || '')}</td>
+    <td class="muted">${esc(m.diagnostic_detail || m.caliber_note || '')}</td></tr>`).join('');
+  const adj = r.adjustments || {};
+  const va = adj.voucher_adjustments || {};
+  const ma = adj.manual_adjust || {};
+  const adjSamples = (adj.voucher_samples || []).map(s => `<tr>
+    <td class="mono">${esc(s.date || '')}</td><td class="mono">${esc(s.voucher_no || '')}</td>
+    <td class="muted">${esc(s.summary || '')}</td><td class="num">${money(s.amount)}</td><td class="mono">${esc(s.subject || '')} ${esc(s.dc || '')}</td></tr>`).join('');
+  const mid = r.middle_platform || {};
+  const snap = mid.quality_results_snapshot || {};
+  const midClasses = (snap.by_class || []).filter(x => Number(x.fail_cnt) > 0).map(x => `<tr>
+    <td>${esc(x.name || '')}</td><td class="num">${fmtInt(x.total)}</td><td class="num">${fmtInt(x.fail_cnt)}</td></tr>`).join('');
+  const sources = (r.sources || []).map(s => `<tr><td>${esc(s.name || '')}</td><td><span class="tag ${s.status === 'ok' ? 'ok' : 'amber'}">${esc(s.status || '')}</span></td>
+    <td class="num">${fmtInt(s.elapsed_ms || 0)} ms</td><td class="muted">${esc(s.detail || '')}</td></tr>`).join('');
+  const diagHtml = (ai.diagnoses || []).map(d => `<div class="diag-item">
+    <div class="meta-line">${esc(d.category_label || '')} · ${esc(d.severity || '')} · ${esc(d.status || '')}</div>
+    <b>${esc(d.title || '')}</b>（${esc(d.target || '')}）<div class="muted">${esc(d.ai_diagnosis || '')}</div></div>`).join('');
+
+  $('#report-body').innerHTML = `
+    <div class="report-section">
+      <div class="report-meta">
+        <b>${esc(r.title || '')}</b>
+        <span>统计区间：${esc(r.period_start || '')} ~ ${esc(r.period_end || '')}</span>
+        <span>数据截至：${esc(r.as_of || '')}</span>
+        <span>生成时间：${esc(r.generated_at || '')}</span>
+        <span class="tag ${r.is_final ? 'ok' : 'amber'}">${esc(statusText)}</span>
+        ${aiBadge}
+      </div>
+    </div>
+    <div class="report-section">
+      <h2>一、智能分析 <span class="sub">${ai.status === 'generated' ? '由企业数据智能体平台基于统计事实生成' : '由内置规则分析引擎基于当月实库统计事实自动汇总'}</span></h2>
+      <div class="ai-box">${mdToHtml(ai.narrative || '')}</div>
+      ${diagHtml ? `<h2 style="margin-top:14px">自动运维台账已有 AI 根因诊断 <span class="sub">${(ai.diagnoses || []).length} 条</span></h2><div class="diag-list">${diagHtml}</div>` : ''}
+    </div>
+    <div class="report-section">
+      <h2>二、原始质量问题统计与分类 <span class="sub">按来源分列，避免跨台账重复计数</span></h2>
+      <div class="charts"><div class="chart-box"><b>问题分类数量</b><div class="chart" id="chart-cat"></div></div>
+        <div class="chart-box"><b>质量规则未通过类型分布</b><div class="chart" id="chart-type"></div></div></div>
+      <table class="rt"><thead><tr><th>分类</th><th class="num">数量</th><th>单位</th><th>来源</th><th>口径说明</th><th>代表样例</th></tr></thead><tbody>${cats || '<tr><td colspan="6" class="empty">暂无数据</td></tr>'}</tbody></table>
+    </div>
+    <div class="report-section">
+      <h2>三、质量检核规则重点未通过 <span class="sub">Top 20（按问题行排序）</span></h2>
+      <div style="overflow:auto"><table class="rt"><thead><tr><th>规则</th><th>类型</th><th>层级</th><th>检核对象</th><th>码值联动</th><th class="num">问题行</th><th class="num">问题率</th><th>违规样例</th></tr></thead>
+      <tbody>${findings || '<tr><td colspan="8" class="empty">本月暂无质量规则未通过记录</td></tr>'}</tbody></table></div>
+    </div>
+    <div class="report-section">
+      <h2>四、修复情况与中台全部处理措施</h2>
+      <div style="overflow:auto"><table class="rt"><thead><tr><th>处理渠道</th><th class="num">数量</th><th>说明</th></tr></thead><tbody>${channels}</tbody></table></div>
+      ${actions ? `<h2 style="margin-top:16px">自动运维智能体执行流水 <span class="sub">近 ${actions ? (((r.ops || {}).actions || {}).items || []).length : 0} 条</span></h2><div style="overflow:auto"><table class="rt"><thead><tr><th>日期</th><th>类别</th><th>动作</th><th>对象</th><th>模式/状态</th><th>说明</th><th class="num">节省(分)</th></tr></thead><tbody>${actions}</tbody></table></div>` : ''}
+      ${resolved ? `<h2 style="margin-top:16px">本月自动闭环问题</h2><table class="rt"><thead><tr><th>问题</th><th>类别</th><th>级别</th><th>状态</th><th>解决时间</th></tr></thead><tbody>${resolved}</tbody></table>` : ''}
+      ${recs ? `<h2 style="margin-top:16px">业财对账差异与源表验算诊断</h2><table class="rt"><thead><tr><th>业务域</th><th>规则</th><th>级别</th><th class="num">差额</th><th>诊断</th><th>说明</th></tr></thead><tbody>${recs}</tbody></table>` : ''}
+    </div>
+    <div class="report-section">
+      <h2>五、账务调账与手工调整</h2>
+      <div class="report-meta" style="margin-bottom:8px">
+        <span>本月含“调账”摘要凭证 <b>${fmtInt(va.vouchers || 0)}</b> 张 / <b>${fmtInt(va.entries || 0)}</b> 笔分录</span>
+        <span>借方金额 <b>${money(va.debit_amount || 0)}</b> 元</span>
+        <span>涉“错”摘要 <b>${fmtInt(va.error_related_entries || 0)}</b> 笔</span>
+        <span>预算执行手工调整项 <b>${fmtInt(ma.distinct_items || 0)}</b> 项（最新数据日 ${esc(ma.max_data_dt || '—')}）</span>
+      </div>
+      <div style="overflow:auto"><table class="rt"><thead><tr><th>日期</th><th>凭证号</th><th>摘要</th><th class="num">金额</th><th>科目/方向</th></tr></thead>
+      <tbody>${adjSamples || '<tr><td colspan="5" class="empty">本月无含“调账”摘要的凭证</td></tr>'}</tbody></table></div>
+      <div class="muted" style="font-size:11.5px;margin-top:6px">${esc(adj.note || '')}</div>
+    </div>
+    <div class="report-section">
+      <h2>六、中台原管控平台与补录平台台账</h2>
+      <div class="report-meta" style="margin-bottom:8px">
+        <span>原平台最近结果快照：通过 <b>${fmtInt(snap.pass_cnt || 0)}</b> / 未通过 <b>${fmtInt(snap.fail_cnt || 0)}</b>（截至 ${esc(snap.last_at || '—')}）</span>
+        <span>原平台下发/审核记录累计 <b>${fmtInt((mid.audit_records || {}).all_time_count || 0)}</b> 条（本月 ${fmtInt((mid.audit_records || {}).month_count || 0)} 条）</span>
+        <span>补录平台在用任务 <b>${fmtInt((mid.makeup_platform || {}).active_tasks || 0)}</b> 个、模板 <b>${fmtInt((mid.makeup_platform || {}).active_templates || 0)}</b> 个</span>
+      </div>
+      ${midClasses ? `<table class="rt"><thead><tr><th>原管控平台规则类</th><th class="num">总规则</th><th class="num">未通过</th></tr></thead><tbody>${midClasses}</tbody></table>` : '<div class="muted" style="font-size:12px">未获取到原管控平台快照数据。</div>'}
+    </div>
+    <div class="report-section">
+      <h2>七、数据来源与生成说明</h2>
+      <table class="rt"><thead><tr><th>数据来源</th><th>状态</th><th class="num">耗时</th><th>说明</th></tr></thead><tbody>${sources}</tbody></table>
+      <div class="muted" style="font-size:11.5px;margin-top:8px">本报告所有统计由生产只读数据源与本地治理库自动汇总；智能分析由企业数据智能体平台生成或显式标记为规则引擎兜底，不编造数据。</div>
+    </div>`;
+  requestAnimationFrame(() => renderCharts(r));
+}
+
+function renderEmpty(month, msg) {
+  state.report = null;
+  ['k-rule-fail', 'k-rule-rows', 'k-alerts', 'k-rec', 'k-ops', 'k-closed', 'k-sched', 'k-adj'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = '—'; });
+  ['k-rule-sub', 'k-alerts-sub', 'k-rec-sub', 'k-ops-sub', 'k-closed-sub', 'k-adj-sub'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = ''; });
+  $('#report-body').innerHTML = `<div class="report-section empty-report"><b>${esc(month)} 数据质量月报尚未生成</b>
+    <div>${esc(msg || '点击「生成报告」基于本月质量规则、预警、对账、自动运维台账、原管控平台与调账数据自动汇总，并调用企业数据智能体平台生成智能分析；生成后可在线预览 Word 版式报告并下载 .docx。')}</div>
+    <div style="margin-top:14px"><button type="button" class="btn sm" id="btn-generate-empty">生成 ${esc(month)} 报告</button></div></div>`;
+  const b = $('#btn-generate-empty');
+  if (b) b.onclick = () => generateCurrent();
+  setDownloads(month, false);
+}
+
+async function loadReport() {
+  const month = state.month;
+  setDownloads(month, false);
+  $('#report-body').innerHTML = '<div class="loading-box"><div class="spinner"></div>正在加载月度质量报告…</div>';
+  try {
+    const r = await apiGet('quality-reports/' + encodeURIComponent(month));
+    renderReport(r);
+    setDownloads(month, true);
+  } catch (e) {
+    if (/尚未生成|404/.test(e.message)) renderEmpty(month);
+    else $('#report-body').innerHTML = `<div class="report-section empty-report"><b>报告加载失败</b><div>${esc(e.message)}</div></div>`;
+  }
+}
+
+async function loadListAndReport() {
+  const apiData = await apiGet('quality-reports');
+  populateMonths(apiData);
+  await loadReport();
+  const st = apiData.running || {};
+  if (st.running) pollGenerate();
+}
+
+async function generateCurrent() {
+  const month = state.month;
+  try {
+    const r = await apiPost('quality-reports/generate', { month, force: true, use_ai: true });
+    if (r.started) {
+      toast(`已启动 ${month} 报告后台生成，完成后自动刷新`, true);
+      pollGenerate();
+    } else if (r.running) {
+      toast('已有报告生成任务在运行，正在同步进度');
+      pollGenerate();
+    }
+  } catch (e) { toast(e.message); }
+}
+
+function pollGenerate() {
+  if (state.polling) clearInterval(state.polling);
+  const tick = async () => {
+    try {
+      const res = await apiGet('quality-reports/status');
+      const st = res.state || {};
+      if (st.running) {
+        $('#runstate').hidden = false;
+        $('#runstate').textContent = `正在生成 ${st.month || ''} 报告… 开始于 ${(st.started_at || '').slice(11)}`;
+        $('#btn-generate').disabled = true; $('#btn-generate').textContent = '生成中…';
+        return;
+      }
+      clearInterval(state.polling); state.polling = null;
+      $('#runstate').hidden = true;
+      $('#btn-generate').disabled = false; $('#btn-generate').textContent = '生成报告';
+      if (st.error) toast('报告生成失败：' + st.error);
+      else toast(`${st.result_month || state.month} 报告生成完成`, true);
+      populateMonths(await apiGet('quality-reports'));
+      await loadReport();
+    } catch { /* wait next tick */ }
+  };
+  tick();
+  state.polling = setInterval(tick, 1500);
+}
+
+async function init() {
+  $('#month-sel').onchange = e => { state.month = e.target.value; loadReport(); };
+  $('#btn-generate').onclick = generateCurrent;
+  Platform.loadAlertBadge();
+  try {
+    await loadListAndReport();
+  } catch (e) {
+    $('#report-body').innerHTML = `<div class="report-section empty-report"><b>加载失败</b><div>${esc(e.message)}</div></div>`;
+  }
+}
+init();
+</script>
+</body>
+</html>

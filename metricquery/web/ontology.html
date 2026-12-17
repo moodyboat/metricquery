@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-product="warehouse">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>本体图谱 · 数据资产管理与应用平台</title>
+<title>本体图谱 · 企业数据资产与智能体平台</title>
 <link rel="icon" href="brand.svg" type="image/svg+xml">
-<link rel="stylesheet" href="platform.css?v=2.7.1">
-<script src="platform.js?v=2.7.1"></script>
+<link rel="stylesheet" href="platform.css?v=5.1.0">
+<script src="platform.js?v=5.1.0"></script>
 <style>
 /* 全局即时检索 */
 .gsearch-box{position:relative;display:flex;align-items:center}
@@ -31,7 +31,7 @@
 .gstage{flex:1;position:relative;overflow:hidden;background:radial-gradient(circle,var(--line) .85px,transparent 1px) 0 0/16px 16px,var(--subtle);touch-action:none;cursor:grab;user-select:none;overscroll-behavior:contain}
 .gstage.panning,.gstage.nodedrag{cursor:grabbing}
 .scene{position:absolute;left:0;top:0;transform-origin:0 0;isolation:isolate}
-.sem-svg{position:absolute;inset:0;overflow:visible}
+.sem-svg{position:absolute;top:0;right:0;bottom:0;left:0;overflow:visible}
 
 /* 极克制金融语义图谱样式 */
 .sem-hull{transition:opacity .18s}
@@ -151,7 +151,7 @@
 .path-row button{flex-shrink:0}
 .mcp-out{flex:1;min-height:260px;max-height:390px;background:var(--subtle);border:1px solid var(--line);border-radius:8px;padding:12px 14px;font-family:var(--mono);font-size:11.5px;line-height:1.58;color:var(--txt);overflow:auto;overscroll-behavior:contain;white-space:pre-wrap;word-break:break-word}
 
-#vp-empty{position:absolute;inset:0;place-content:center;color:var(--muted);pointer-events:none}
+#vp-empty{position:absolute;top:0;right:0;bottom:0;left:0;place-content:center;color:var(--muted);pointer-events:none}
 #vp-empty:not([hidden]){display:grid}
 .ont-shell .ws-body,#pane-objects .ws-body{flex-direction:row}
 .ont-shell .ws-side{border-top:0;border-left:1px solid var(--line)}
@@ -196,27 +196,63 @@
 <body>
 <aside class="app-rail" id="app-rail" aria-label="平台导航">
   <nav aria-label="主导航">
-    <div class="nav-group" role="group" aria-label="数据分析">
-      <a class="navtab" href="index.html"><span class="nav-label">指标查询</span></a>
-      <a class="navtab" href="metrics.html"><span class="nav-label">指标信息</span></a>
-      <a class="navtab" href="explore.html"><span class="nav-label">明细分析</span></a>
+    <div class="nav-group" role="group" aria-label="决策与协作">
+      <a class="navtab" href="portal.html" data-product="shared"><span class="nav-label">智能工作台</span></a>
+      <a class="navtab" href="cockpit.html" data-product="business"><span class="nav-label">经营驾驶舱</span></a>
+      <a class="navtab" href="reports.html" data-product="shared"><span class="nav-label">经营报告</span></a>
+      <a class="navtab" href="kb.html" data-product="shared"><span class="nav-label">团队知识库</span></a>
+      <a class="navtab" href="agent.html" data-product="shared"><span class="nav-label">源启智能体</span></a>
     </div>
-    <div class="nav-group" role="group" aria-label="资产治理">
-      <a class="navtab" href="catalog.html"><span class="nav-label">资产目录</span></a>
-      <a class="navtab" href="mdm.html"><span class="nav-label">主数据</span></a>
-      <a class="navtab" href="standards.html"><span class="nav-label">数据标准</span></a>
-      <a class="navtab" href="ontology.html" aria-current="page"><span class="nav-label">本体图谱</span></a>
-      <a class="navtab" href="lineage.html"><span class="nav-label">元数据与血缘</span></a>
+    <div class="nav-group" role="group" aria-label="分析与业务">
+      <a class="navtab" href="index.html" data-product="business"><span class="nav-label">指标查询</span></a>
+      <div class="nav-branch">
+        <a class="navtab" href="metrics.html" data-product="shared"><span class="nav-label">指标体系</span></a>
+        <button type="button" class="nav-expand" aria-label="指标体系子菜单" aria-expanded="false" aria-controls="sub-metrics"></button>
+        <div class="nav-children" id="sub-metrics" hidden>
+          <a href="metrics.html" data-product="shared">指标目录与口径</a>
+          <a href="mindmap.html" data-product="business">指标体系树</a>
+          <a href="dimensions.html" data-product="warehouse">维度管理</a>
+        </div>
+      </div>
+      <a class="navtab" href="explore.html" data-product="business"><span class="nav-label">明细分析</span></a>
+      <a class="navtab" href="reconcile.html" data-product="business"><span class="nav-label">业财对账</span><span class="navbadge" id="recon-badge" style="display:none"></span></a>
+      <a class="navtab" href="bulu.html" data-product="business"><span class="nav-label">数据补录</span></a>
     </div>
-    <div class="nav-group" role="group" aria-label="质量管控">
-      <a class="navtab" href="alerts.html"><span class="nav-label">质量预警</span><span class="navbadge" id="alert-badge" style="display:none"></span></a>
-      <a class="navtab" href="reconcile.html"><span class="nav-label">业财对账</span><span class="navbadge" id="recon-badge" style="display:none"></span></a>
+    <div class="nav-group" role="group" aria-label="治理与运维">
+      <div class="nav-branch">
+        <a class="navtab" href="catalog.html" data-product="warehouse"><span class="nav-label">资产与标准</span></a>
+        <button type="button" class="nav-expand" aria-label="资产与标准子菜单" aria-expanded="false" aria-controls="sub-catalog"></button>
+        <div class="nav-children" id="sub-catalog" hidden>
+          <a href="catalog.html" data-product="warehouse">资产目录</a>
+          <a href="mdm.html" data-product="warehouse">主数据</a>
+          <a href="standards.html" data-product="warehouse">数据标准与码表</a>
+        </div>
+      </div>
+      <div class="nav-branch active">
+        <a class="navtab" href="lineage.html" data-product="warehouse"><span class="nav-label">血缘与研发</span></a>
+        <button type="button" class="nav-expand" aria-label="血缘与研发子菜单" aria-expanded="true" aria-controls="sub-lineage"></button>
+        <div class="nav-children" id="sub-lineage">
+          <a href="lineage.html" data-product="warehouse">数据血缘</a>
+          <a href="ontology.html" aria-current="page" data-product="warehouse">本体图谱</a>
+          <a href="devstudio.html" data-product="warehouse">数仓研发</a>
+        </div>
+      </div>
+      <div class="nav-branch">
+        <a class="navtab" href="alerts.html" data-product="warehouse"><span class="nav-label">数据质量</span><span class="navbadge" id="alert-badge" style="display:none"></span></a>
+        <button type="button" class="nav-expand" aria-label="数据质量子菜单" aria-expanded="false" aria-controls="sub-alerts"></button>
+        <div class="nav-children" id="sub-alerts" hidden>
+          <a href="alerts.html" data-product="warehouse">质量预警</a>
+          <a href="rules.html" data-product="warehouse">检核规则</a>
+          <a href="quality-report.html" data-product="warehouse">质量月报</a>
+        </div>
+      </div>
+      <a class="navtab" href="ops.html" data-product="warehouse"><span class="nav-label">自动运维</span><span class="navbadge" id="ops-badge" style="display:none"></span></a>
     </div>
   </nav>
 </aside>
 <div class="rail-scrim" hidden></div>
 <header class="work-heading">
-  <div class="work-title"><div class="work-group">资产治理</div><h1>本体图谱</h1></div>
+  <div class="work-title"><h1>本体图谱</h1></div>
   <div class="heading-actions">
       <button type="button" class="btn ghost sm" id="btn-copy-all-json">复制 JSON</button>
       <button type="button" class="btn sm" id="btn-open-mcp">接入 MCP 服务</button>
@@ -231,7 +267,7 @@
       <div class="stat-item"><div class="sl">语义关系</div><div class="sv" id="k-links">—</div></div>
       <div class="stat-item"><div class="sl">标准属性</div><div class="sv" id="k-props">—</div></div>
       <div class="stat-item"><div class="sl">共享维度</div><div class="sv" id="k-dims">—</div></div>
-      <div class="stat-item"><div class="sl">关联指标</div><div class="sv" id="k-mets">—</div></div>
+      <div class="stat-item"><div class="sl">关联指标（现行）</div><div class="sv" id="k-mets">—</div></div>
     </div>
 
   </section>
@@ -513,7 +549,7 @@ function renderHeader() {
   $('#k-links').textContent = fmtInt(m.link_count);
   $('#k-props').textContent = fmtInt(m.property_count);
   $('#k-dims').textContent = fmtInt(m.dimension_count);
-  $('#k-mets').textContent = fmtInt(m.metric_count);
+  $('#k-mets').textContent = fmtInt(m.active_metric_count ?? m.metric_count);
 
   $('#b-objs').textContent = m.object_count || 0;
   $('#b-props').textContent = m.property_count || 0;
@@ -1558,7 +1594,7 @@ function renderArchTab() {
         <span class="dc-cnt">${fmtInt(m.meta.object_count)}</span>
       </div>
       <div class="dc-nm">开放语义与码值治理</div>
-      <div class="dc-desc">${m.enum_governance && m.enum_governance.enum_fields ? `已融合 ${fmtInt(m.enum_governance.enum_fields)} 个 DWD 码值字段（绑定率 ${m.enum_governance.binding_rate}% · 核验 ${m.enum_governance.verified_rate}%）与 ${fmtInt(m.meta.metric_count)} 项指标口径。` : '查看对象的 JSON Schema 和 JSON-LD，在线调试 MCP 方法。'}</div>
+      <div class="dc-desc">${m.enum_governance && m.enum_governance.enum_fields ? `已融合 ${fmtInt(m.enum_governance.enum_fields)} 个 DWD 码值字段（绑定率 ${m.enum_governance.binding_rate}% · 核验 ${m.enum_governance.verified_rate}%）与 ${fmtInt(m.meta.active_metric_count ?? m.meta.metric_count)} 项现行指标口径（总登记 ${fmtInt(m.meta.metric_count)}）。` : '查看对象的 JSON Schema 和 JSON-LD，在线调试 MCP 方法。'}</div>
       <div class="dc-meta" style="color:var(--txt);font-weight:500">进入服务接入中心 →</div>
     </div>`;
 
@@ -1604,10 +1640,10 @@ function buildMcpConfigSnippet() {
   const mcpUrl = `${apiBase}/ontology/mcp`;
   return JSON.stringify({
     mcpServers: {
-      "metricquery-financial-ontology": {
+      "ascf-financial-ontology": {
         transport: "streamable-http",
         url: mcpUrl,
-        description: "示例财务金融本体 v3.0 MCP 服务（提供 6 项语义资源与 7 项查询/路径/码值/指标工具）",
+        description: "企业金融金融本体 v3.0 MCP 服务（提供 6 项语义资源与 7 项查询/路径/码值/指标工具）",
       },
     },
     endpoints: {
@@ -1764,7 +1800,7 @@ function init() {
   };
   $('#btn-svc-dl').onclick = () => {
     const ext = state.svcFmt === 'jsonld' ? 'jsonld' : (state.svcFmt === 'prompt' ? 'md' : 'json');
-    const nm = state.svcFmt === 'mcp' ? 'metricquery_ontology_mcp.json' : (state.svcFmt === 'json' && state.svcObjScope !== 'ALL' ? `${state.svcObjScope}.schema.json` : `metricquery_ontology.${ext}`);
+    const nm = state.svcFmt === 'mcp' ? 'ascf_ontology_mcp.json' : (state.svcFmt === 'json' && state.svcObjScope !== 'ALL' ? `${state.svcObjScope}.schema.json` : `ascf_ontology.${ext}`);
     downloadText($('#svc-code').textContent, nm, 'application/json;charset=utf-8');
   };
 

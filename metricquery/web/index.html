@@ -1,13 +1,14 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-product="business">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>指标自助查询 · 数据资产管理与应用平台</title>
+<title>指标查询 · 企业数据资产与智能体平台</title>
 <link rel="icon" href="brand.svg" type="image/svg+xml">
-<link rel="stylesheet" href="platform.css?v=2.7.1">
+<link rel="stylesheet" href="platform.css?v=5.1.0">
 <script src="echarts.min.js"></script>
-<script src="platform.js?v=2.7.1"></script>
+<script src="platform.js?v=5.1.0"></script>
+<script defer src="vendor/qrcode-generator-1.4.4.js"></script>
 <style>
 :root{
   --teal:var(--accent); --teal-bg:var(--subtle); --teal-bd:var(--line);
@@ -128,6 +129,9 @@
 .seg button:hover{color:var(--txt)}
 .seg button.on{background:var(--card);color:var(--txt);font-weight:600;box-shadow:0 1px 2px var(--weak-shadow)}
 .rescard.busy .tiles,.rescard.busy .tblwrap,.rescard.busy #chartwrap,.rescard.busy #crumbs{opacity:.55;pointer-events:none;transition:opacity .15s}
+.rescard.busy .result-heading{position:relative}
+.rescard.busy .result-heading::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:linear-gradient(90deg,transparent,var(--accent),transparent) 50% 0/28% 100% no-repeat;pointer-events:none}
+@media(prefers-reduced-motion:no-preference){.rescard.busy .result-heading::after{animation:mq-loading-flow 1.35s ease-in-out infinite}}
 
 .crumbs{display:none;align-items:center;flex-wrap:wrap;gap:6px;margin:-4px 0 12px;font-size:12px}
 .crumbs.on{display:flex}
@@ -151,7 +155,7 @@
 /* 图表直接落于白面，无嵌套边框框 */
 .chartwrap{position:relative;background:var(--card);margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid var(--line2)}
 #chart{width:100%;height:340px}
-.cloading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:var(--loading-bg);z-index:5;font-size:12.5px;color:var(--sub);gap:10px}
+.cloading{position:absolute;top:0;right:0;bottom:0;left:0;display:flex;align-items:center;justify-content:center;background:var(--loading-bg);z-index:5;font-size:12.5px;color:var(--sub);gap:10px}
 
 .tblwrap{overflow:auto;max-height:440px;border:none;border-top:1px solid var(--line2);border-radius:0}
 th,td{white-space:nowrap}
@@ -194,41 +198,80 @@ tbody tr.drillskip{cursor:default}
 .dm-item .subk{font-size:10.5px;color:var(--faint);font-family:var(--mono);flex-shrink:0}
 
 </style>
-<link rel="stylesheet" href="query-workspace.css?v=2.7.0">
+<link rel="stylesheet" href="query-workspace.css?v=3.0.0">
+<link rel="stylesheet" href="inspections.css?v=5.1.0">
+<script defer src="inspections.js?v=5.1.0"></script>
 </head>
 <body>
 <aside class="app-rail" id="app-rail" aria-label="平台导航">
   <nav aria-label="主导航">
-    <div class="nav-group" role="group" aria-label="数据分析">
-      <a class="navtab" href="index.html" aria-current="page"><span class="nav-label">指标查询</span></a>
-      <a class="navtab" href="metrics.html"><span class="nav-label">指标信息</span></a>
-      <a class="navtab" href="explore.html"><span class="nav-label">明细分析</span></a>
+    <div class="nav-group" role="group" aria-label="决策与协作">
+      <a class="navtab" href="portal.html" data-product="shared"><span class="nav-label">智能工作台</span></a>
+      <a class="navtab" href="cockpit.html" data-product="business"><span class="nav-label">经营驾驶舱</span></a>
+      <a class="navtab" href="reports.html" data-product="shared"><span class="nav-label">经营报告</span></a>
+      <a class="navtab" href="kb.html" data-product="shared"><span class="nav-label">团队知识库</span></a>
+      <a class="navtab" href="agent.html" data-product="shared"><span class="nav-label">源启智能体</span></a>
     </div>
-    <div class="nav-group" role="group" aria-label="资产治理">
-      <a class="navtab" href="catalog.html"><span class="nav-label">资产目录</span></a>
-      <a class="navtab" href="mdm.html"><span class="nav-label">主数据</span></a>
-      <a class="navtab" href="standards.html"><span class="nav-label">数据标准</span></a>
-      <a class="navtab" href="ontology.html"><span class="nav-label">本体图谱</span></a>
-      <a class="navtab" href="lineage.html"><span class="nav-label">元数据与血缘</span></a>
+    <div class="nav-group" role="group" aria-label="分析与业务">
+      <a class="navtab" href="index.html" aria-current="page" data-product="business"><span class="nav-label">指标查询</span></a>
+      <div class="nav-branch">
+        <a class="navtab" href="metrics.html" data-product="shared"><span class="nav-label">指标体系</span></a>
+        <button type="button" class="nav-expand" aria-label="指标体系子菜单" aria-expanded="false" aria-controls="sub-metrics"></button>
+        <div class="nav-children" id="sub-metrics" hidden>
+          <a href="metrics.html" data-product="shared">指标目录与口径</a>
+          <a href="mindmap.html" data-product="business">指标体系树</a>
+          <a href="dimensions.html" data-product="warehouse">维度管理</a>
+        </div>
+      </div>
+      <a class="navtab" href="explore.html" data-product="business"><span class="nav-label">明细分析</span></a>
+      <a class="navtab" href="reconcile.html" data-product="business"><span class="nav-label">业财对账</span><span class="navbadge" id="recon-badge" style="display:none"></span></a>
+      <a class="navtab" href="bulu.html" data-product="business"><span class="nav-label">数据补录</span></a>
     </div>
-    <div class="nav-group" role="group" aria-label="质量管控">
-      <a class="navtab" href="alerts.html"><span class="nav-label">质量预警</span><span class="navbadge" id="alert-badge" style="display:none"></span></a>
-      <a class="navtab" href="reconcile.html"><span class="nav-label">业财对账</span><span class="navbadge" id="recon-badge" style="display:none"></span></a>
+    <div class="nav-group" role="group" aria-label="治理与运维">
+      <div class="nav-branch">
+        <a class="navtab" href="catalog.html" data-product="warehouse"><span class="nav-label">资产与标准</span></a>
+        <button type="button" class="nav-expand" aria-label="资产与标准子菜单" aria-expanded="false" aria-controls="sub-catalog"></button>
+        <div class="nav-children" id="sub-catalog" hidden>
+          <a href="catalog.html" data-product="warehouse">资产目录</a>
+          <a href="mdm.html" data-product="warehouse">主数据</a>
+          <a href="standards.html" data-product="warehouse">数据标准与码表</a>
+        </div>
+      </div>
+      <div class="nav-branch">
+        <a class="navtab" href="lineage.html" data-product="warehouse"><span class="nav-label">血缘与研发</span></a>
+        <button type="button" class="nav-expand" aria-label="血缘与研发子菜单" aria-expanded="false" aria-controls="sub-lineage"></button>
+        <div class="nav-children" id="sub-lineage" hidden>
+          <a href="lineage.html" data-product="warehouse">数据血缘</a>
+          <a href="ontology.html" data-product="warehouse">本体图谱</a>
+          <a href="devstudio.html" data-product="warehouse">数仓研发</a>
+        </div>
+      </div>
+      <div class="nav-branch">
+        <a class="navtab" href="alerts.html" data-product="warehouse"><span class="nav-label">数据质量</span><span class="navbadge" id="alert-badge" style="display:none"></span></a>
+        <button type="button" class="nav-expand" aria-label="数据质量子菜单" aria-expanded="false" aria-controls="sub-alerts"></button>
+        <div class="nav-children" id="sub-alerts" hidden>
+          <a href="alerts.html" data-product="warehouse">质量预警</a>
+          <a href="rules.html" data-product="warehouse">检核规则</a>
+          <a href="quality-report.html" data-product="warehouse">质量月报</a>
+        </div>
+      </div>
+      <a class="navtab" href="ops.html" data-product="warehouse"><span class="nav-label">自动运维</span><span class="navbadge" id="ops-badge" style="display:none"></span></a>
     </div>
   </nav>
 </aside>
 <div class="rail-scrim" hidden></div>
 <header class="work-heading">
-  <div class="work-title"><div class="work-group">数据分析</div><h1>指标自助查询</h1></div>
-  <div class="heading-actions"><button class="navbtn" id="btn-refresh" title="刷新指标目录"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg?v=2.7.0#refresh"/></svg>刷新目录</button></div>
+  <div class="work-title"><h1>指标查询</h1></div>
+  <div class="heading-actions"><button class="navbtn" id="btn-refresh" title="刷新指标目录"><svg class="ui-icon" aria-hidden="true"><use href="icons.svg?v=3.0.0#refresh"/></svg>刷新目录</button></div>
 </header>
 
 <div class="layout query-workspace">
+  <section class="iw" data-inspections="inline" data-role="analyst" aria-label="智能体巡检">正在读取巡检记录…</section>
   <!-- 左侧：可拖拽指标目录 + 动态分析维度 -->
   <aside class="side">
     <section class="panel metrics-panel">
       <button type="button" class="hd" aria-expanded="true">
-        <b>指标目录</b><span class="cnt" id="mcount">加载中…</span>
+        <b>指标目录（有数）</b><span class="cnt" id="mcount">加载中…</span>
       </button>
       <div class="searchbox">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -260,7 +303,7 @@ tbody tr.drillskip{cursor:default}
         <span class="crange" id="crange"></span>
         <div class="result-tools">
           <a class="btn ghost sm" id="btn-minfo" href="metrics.html" style="text-decoration:none;display:none" title="查看首个指标的基本信息和分析维度">指标信息</a>
-          <a class="btn ghost sm" id="btn-lineage" href="lineage.html" style="text-decoration:none;display:none" title="查看首指标的上游来源表及下游 BI 数据集指标级血缘">指标血缘</a>
+          <a class="btn ghost sm" id="btn-definition" href="metrics.html" style="text-decoration:none;display:none" title="查看所选第一个指标的定义和可用维度">指标口径</a>
         </div>
       </div>
       <div class="shelf-fields">
@@ -275,6 +318,7 @@ tbody tr.drillskip{cursor:default}
             <span>聚合</span>
             <select id="agg">
               <option value="SUM">合计 (SUM)</option>
+              <option value="PERIOD_END" hidden>期末快照</option>
               <option value="AVG">平均 (AVG)</option>
               <option value="MAX">最大 (MAX)</option>
               <option value="MIN">最小 (MIN)</option>
@@ -316,7 +360,7 @@ tbody tr.drillskip{cursor:default}
       <!-- 4. 日期范围与执行条 -->
       </div>
       <div class="actionbar">
-        <div class="dtfld"><span>日期</span><input type="date" id="start" aria-label="开始日期"><span>至</span><input type="date" id="end" aria-label="结束日期"></div>
+        <div class="dtfld"><span>日期</span><input type="text" data-stable-date id="start" placeholder="YYYY-MM-DD" aria-label="开始日期"><span>至</span><input type="text" data-stable-date id="end" placeholder="YYYY-MM-DD" aria-label="结束日期"></div>
         <div class="quick" id="quick"></div>
         <div class="btns">
           <button class="btn" id="btn-go" disabled>查询</button>
@@ -330,6 +374,10 @@ tbody tr.drillskip{cursor:default}
         <span class="r" id="rmeta"></span>
         <span class="dirty" id="dirtyflag" style="display:none">条件已修改 · 结果非最新</span>
         <div class="toolbar result-tools">
+          <button class="btn ghost sm" id="btn-ai-interpret" title="唤起随行智能体深度解读当前指标走势">✨ AI 解读</button>
+          <input id="ref-line-inp" type="number" placeholder="阈值参考线" title="输入数值即可在图表绘制红色阈值参考线并参与表格红绿预警高亮" style="width:94px;height:28px;border:1px solid var(--line);border-radius:6px;padding:0 7px;font-size:11.5px;background:var(--bg);color:var(--txt)">
+          <button class="btn ghost sm" id="btn-hl-toggle" title="按阈值或均值对表格数值进行红绿条件预警高亮">预警高亮</button>
+          <button class="btn ghost sm" id="btn-share-q" title="生成可携带当前筛选条件的分享链接与二维码">分享</button>
           <button class="btn ghost sm" id="btn-sql" disabled>查看 SQL</button>
           <button class="btn ghost sm" id="btn-csv" disabled>导出 CSV</button>
 
@@ -444,6 +492,10 @@ const dimName = k => {
   return k;
 };
 const selColor = code => PALETTE[Math.max(0, state.sel.indexOf(code)) % PALETTE.length];
+function resultColor(d, metric) {
+  if (!d.metrics.some(m => m.source_code)) return selColor(metric.code);
+  return PALETTE[d.metrics.indexOf(metric) % PALETTE.length];
+}
 const metricOf = code => state.catalog.find(m => m.metric_code === code);
 const selProfiles = () => state.sel.map(c => state.profile[c]).filter(Boolean);
 
@@ -543,13 +595,25 @@ async function loadCatalog(refresh = false) {
     }
     $('#conn-banner').classList.remove('on');
     state.catalog = r.data || [];
-    $('#mcount').textContent = `共 ${state.catalog.length} 项`;
+    $('#mcount').textContent = `共 ${state.catalog.length} 项可查询`;
     renderTree();
     if (!refresh && !restoreFromHash()) {
-      const top = [...state.catalog].sort((a, b) => (b.cnt || 0) - (a.cnt || 0))[0];
-      if (top) addMetric(top.metric_code, true);
+      const hashHasCode = new URLSearchParams(location.hash.slice(1)).get('metric_code');
+      if (hashHasCode) {
+        onMetricsChanged();
+        $('#tblwrap').textContent = '链接中的指标当前不在可查目录，请从左侧选择指标。';
+      } else {
+        const preferred = ['FC-DEP-02-0001-B', 'FC-CRD-02-0001-B'].filter(c => metricOf(c));
+        const defaults = preferred.length ? preferred : state.catalog.slice(0, 2).map(m => m.metric_code);
+        if (defaults.length) {
+          state.sel = defaults;
+          state.filterCols = ['CURR_CD'];
+          state.filterVals = { CURR_CD: 'CNY' };
+        }
+        onMetricsChanged();
+      }
     } else if (refresh) {
-      toast(`目录已刷新，共 ${state.catalog.length} 个指标`, true);
+      toast(`目录已刷新，共 ${state.catalog.length} 个有数指标`, true);
     }
   } catch (e) {
     $('#mcount').textContent = '加载失败';
@@ -719,6 +783,7 @@ function toggleMetric(code) {
   else addMetric(code, true);
 }
 function onMetricsChanged() {
+  syncPeriodChoice(true);
   renderAllShelves();
   renderTree();
   syncDateDefaults();
@@ -798,10 +863,10 @@ function renderMetricShelf() {
   $('#btn-go').disabled = !state.sel.length || state.querying;
   $('#btn-csv').disabled = !state.sel.length;
   $('#btn-clear-m').disabled = !state.sel.length;
-  const bl = $('#btn-lineage');
+  const bl = $('#btn-definition');
   if (bl) {
     if (state.sel.length) {
-      bl.href = 'lineage.html#node=' + encodeURIComponent('metric.' + state.sel[0]);
+      bl.href = 'metrics.html#code=' + encodeURIComponent(state.sel[0]);
       bl.style.display = 'inline-flex';
     } else {
       bl.style.display = 'none';
@@ -855,7 +920,21 @@ function renderMetricShelf() {
   });
 }
 
+function supportsPeriodEnd() {
+  return state.groups.length === 1 && state.groups[0] === 'data_dt' && state.gran !== 'd'
+    && state.sel.length > 0 && state.sel.every(code => metricOf(code)?.period_end_rule)
+    && (!Object.values(state.filterVals).some(Boolean) || state.sel.every(code => metricOf(code)?.period_end_filters));
+}
+function syncPeriodChoice(preferSnapshot = false) {
+  const option = $('#agg option[value="PERIOD_END"]');
+  const enabled = supportsPeriodEnd();
+  option.hidden = !enabled;
+  option.disabled = !enabled;
+  if (enabled && preferSnapshot && $('#agg').value === 'SUM') $('#agg').value = 'PERIOD_END';
+  if (!enabled && $('#agg').value === 'PERIOD_END') $('#agg').value = 'SUM';
+}
 function renderGroupShelf() {
+  syncPeriodChoice();
   const z = $('#zone-group');
   z.classList.toggle('has-items', state.groups.length > 0);
   const hasDt = state.groups.includes('data_dt');
@@ -1035,7 +1114,7 @@ function markQuick(label) {
 
 /* ══════════════ 查询执行 ══════════════ */
 let _qt = null;
-function scheduleQuery() { clearTimeout(_qt); _qt = setTimeout(doQuery, 260); }
+function scheduleQuery() { syncPeriodChoice(); clearTimeout(_qt); _qt = setTimeout(doQuery, 260); }
 function updateDirty() {
   const el = $('#dirtyflag');
   const dirty = !!state.lastParams && state.sel.length > 0 && params().toString() !== state.lastParams;
@@ -1064,11 +1143,18 @@ function chartLoading(on) {
 async function doQuery() {
   if (!state.sel.length) return;
   if (state.querying) return;
+  if ($('#start').value && $('#end').value && $('#start').value > $('#end').value) {
+    $('#query-error').textContent = '开始日期不能晚于结束日期。' + (state.last ? '下方保留上次成功查询的结果。' : '');
+    $('#query-error').hidden = false;
+    $('#end').focus();
+    return;
+  }
   const used = params();
   state.querying = true;
   $('#query-error').hidden = true;
   const btn = $('#btn-go'); btn.disabled = true; btn.textContent = '查询中…';
-  document.querySelector('.rescard').classList.add('busy');
+  const results = document.querySelector('.rescard');
+  results.classList.add('busy'); results.setAttribute('aria-busy', 'true');
   chartLoading(true);
   try {
     const r = await fetch('../api/query?' + used).then(x => x.json());
@@ -1079,7 +1165,7 @@ async function doQuery() {
     const hashP = new URLSearchParams(used);
     if (state.chartType !== 'auto') hashP.set('ct', state.chartType);
     history.replaceState(null, '', '#' + hashP.toString());
-    $('#rmeta').textContent = `${r.data.mode === 'group' ? r.data.keys.length + ' 组' : r.data.rows.length + ' 条明细'} · ${r.data.elapsed_ms} ms`;
+    $('#rmeta').textContent = (r.data.period_evidence ? '期末快照 · ' : '') + `${r.data.mode === 'group' ? r.data.keys.length + ' 组' : r.data.rows.length + ' 条明细'} · ${r.data.elapsed_ms} ms`;
     $('#sqlbox').textContent = r.data.sql || '';
     $('#btn-sql').disabled = !r.data.sql;
     renderCrumbs();
@@ -1087,14 +1173,21 @@ async function doQuery() {
     renderResult();
   } catch (e) {
     if (state.sel.length && used.toString() === params().toString()) {
-      $('#query-error').textContent = '查询失败：' + e.message;
+      $('#query-error').textContent = e.message + (state.last ? ' 下方保留上次成功查询的结果。' : '');
+      if (state.gran !== 'd' && e.message.includes('不能跨日合计')) {
+        const daily = document.createElement('button');
+        daily.className = 'btn ghost sm';
+        daily.textContent = supportsPeriodEnd() ? '按期末口径查询' : '查看日值';
+        daily.onclick = () => { if (supportsPeriodEnd()) $('#agg').value = 'PERIOD_END'; else state.gran = 'd'; renderGroupShelf(); doQuery(); };
+        $('#query-error').appendChild(daily);
+      }
       $('#query-error').hidden = false;
     }
   } finally {
     chartLoading(false);
     state.querying = false; btn.disabled = !state.sel.length; btn.textContent = '查询';
     if (state.sel.length && used.toString() !== params().toString()) scheduleQuery();
-    document.querySelector('.rescard').classList.remove('busy');
+    results.classList.remove('busy'); results.setAttribute('aria-busy', 'false');
     updateDirty();
   }
 }
@@ -1295,6 +1388,13 @@ function renderResult() {
   renderTable(1);
 }
 
+function canTotal(metric, aggregate, across) {
+  if (aggregate === 'COUNT') return true;
+  if (aggregate !== 'SUM' || ['小数','%','％','百分比'].includes(metric.unit)) return false;
+  if (across.includes('curr_cd') && !['笔','户','个','家','条','人'].includes(metric.unit)) return false;
+  return !across.includes('data_dt') || !metricOf(metric.source_code || metric.code)?.period_end_rule;
+}
+
 function renderTilesGrouped(d) {
   const codes = d.metrics.map(m => m.code);
   const isDt = d.group === 'data_dt';
@@ -1303,31 +1403,46 @@ function renderTilesGrouped(d) {
   for (const c of codes) totalC += (d.counts[c] || []).reduce((a, b) => a + (b || 0), 0);
   html += `<div class="tile" style="--tc:var(--muted)"><div class="v">${fmtNum(totalC)}</div><div class="l">覆盖记录数</div></div>`;
   for (const m of d.metrics) {
+    if (d.period_evidence) {
+      const facts = d.period_evidence[m.code], end = facts.length - 1;
+      const value = d.series[m.code][end];
+      html += `<div class="tile" style="--tc:${resultColor(d, m)}"><div class="l">${esc(m.name)}</div><div class="v">${fmtBig(value)} ${esc(m.unit || '')}</div><div class="d fl">${esc(facts[end].date)} · ${esc(facts[end].status)}</div></div>`;
+      continue;
+    }
     const vs = (d.series[m.code] || []).filter(x => x !== null && x !== undefined).map(Number).filter(isFinite);
     if (!vs.length) continue;
     const sum = vs.reduce((a, b) => a + b, 0);
     let body;
     if (isDt) {
       const last = vs[vs.length - 1], first = vs[0];
-      const chg = first !== 0 ? (last - first) / Math.abs(first) * 100 : null;
+      const compareDays = d.gran === 'd' || !d.gran;
+      const chg = compareDays && first !== 0 ? (last - first) / Math.abs(first) * 100 : null;
       body = `<div class="v">${fmtBig(last)}<span style="font-size:11px;color:var(--faint);font-weight:400;margin-left:4px">${esc(m.unit || '')}</span></div>`
-        + `<div class="d ${chg === null ? 'fl' : (chg >= 0 ? 'up' : 'dn')}">首期 ${fmtBig(first)} → ${chg === null ? '—' : (chg >= 0 ? '▲ ' : '▼ ') + Math.abs(chg).toFixed(1) + '%'}</div>`;
+        + `<div class="d ${chg === null ? 'fl' : (chg >= 0 ? 'up' : 'dn')}">${compareDays ? '首期' : '所选期间首值'} ${fmtBig(first)} → ${chg === null ? '—' : (chg >= 0 ? '▲ ' : '▼ ') + Math.abs(chg).toFixed(1) + '%'}</div>`;
     } else {
+      if (!canTotal(m, d.agg, d.group_keys || [])) continue;
       body = `<div class="v">${fmtBig(sum)}</div><div class="d fl">${esc(d.agg)} 汇总${m.unit ? ' · ' + esc(m.unit) : ''}</div>`;
     }
-    html += `<div class="tile" style="--tc:${selColor(m.code)}"><div class="l" title="${esc(m.name)}">${esc(m.name)}</div>${body}</div>`;
+    html += `<div class="tile" style="--tc:${resultColor(d, m)}"><div class="l" title="${esc(m.name)}">${esc(m.name)}</div>${body}</div>`;
   }
   $('#tiles').innerHTML = html;
 }
 
 function renderTilesDetail(d) {
   const rows = d.rows || [];
-  const vs = rows.map(r => Number(r[3])).filter(isFinite);
+  const vs = rows.filter(r => r[3] != null).map(r => Number(r[3])).filter(isFinite);
+  const additive = d.metrics.length === 1 && canTotal(d.metrics[0], 'SUM', ['data_dt']);
+  const currencies = new Set();
+  if (additive) for (const row of rows) {
+    try { const dim = JSON.parse(row[2]); if (dim) currencies.add(dim.CURR_CD ?? dim.curr_cd ?? ''); }
+    catch { /* 无 JSON 维度的指标在此无币种字段 */ }
+  }
+  const comparable = additive && currencies.size <= 1 && vs.length > 0;
   const sum = vs.reduce((a, b) => a + b, 0);
   $('#tiles').innerHTML = `
     <div class="tile" style="--tc:var(--series-2)"><div class="v">${rows.length}</div><div class="l">返回明细行</div></div>
-    <div class="tile" style="--tc:var(--accent)"><div class="v">${fmtBig(sum)}</div><div class="l">当前明细合计</div></div>
-    <div class="tile" style="--tc:var(--series-4)"><div class="v">${fmtBig(vs.length ? sum / vs.length : 0)}</div><div class="l">当前明细均值</div></div>
+    ${comparable ? `<div class="tile" style="--tc:var(--accent)"><div class="v">${fmtBig(sum)}</div><div class="l">当前明细合计</div></div>
+    <div class="tile" style="--tc:var(--series-4)"><div class="v">${fmtBig(vs.length ? sum / vs.length : 0)}</div><div class="l">当前明细均值</div></div>` : ''}
     <div class="tile" style="--tc:var(--muted)"><div class="v" style="font-size:15px">${esc(rows[0]?.[0] || '—')}</div><div class="l">最新数据日期</div></div>`;
 }
 
@@ -1438,7 +1553,7 @@ function drawChart(d) {
   }
 
   /* 饼图模式 */
-  if (state.chartType === 'pie' && !isDt) {
+  if (state.chartType === 'pie' && !isDt && canTotal(d.metrics[0], d.agg, gkeys)) {
     const m0 = d.metrics[0];
     const pieData = keys.map((k, i) => ({
       name: labels[i],
@@ -1477,12 +1592,12 @@ function drawChart(d) {
     } else {
       vals = vals.map(v => v == null ? null : Number(v));
     }
-    const color = selColor(m.code);
+    const color = resultColor(d, m);
     const ax = indexed ? 0 : axMap[m.unit || ''];
-    const name = m.name + (indexed ? '' : (m.unit ? `(${m.unit})` : ''));
+    const name = m.name + (!indexed && m.unit && !m.source_code ? `(${m.unit})` : '');
     if (wantLine) {
       return {
-        name, type: 'line', data: vals, smooth: .3, showSymbol: keys.length <= 24, connectNulls: true,
+        name, type: 'line', data: vals, smooth: .3, showSymbol: keys.length <= 24, connectNulls: !d.period_evidence,
         lineStyle: { width: 2.2, color }, itemStyle: { color }, yAxisIndex: ax,
         ...(d.metrics.length === 1 && !indexed ? { areaStyle: { opacity: .17, color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color }, { offset: 1, color: 'transparent' }] } } } : {}),
       };
@@ -1508,6 +1623,18 @@ function drawChart(d) {
     splitLine: { show: false }, axisLine: { lineStyle: { color: 'var(--line)' } },
   };
   const horizontal = !wantLine && !isDt;
+  if (series.length && Number.isFinite(state.refLine) && !indexed) {
+    series[0].markLine = {
+      symbol: 'none',
+      lineStyle: { color: '#ef4444', type: 'dashed', width: 1.8 },
+      label: { formatter: '阈值线 ' + fmtBig(state.refLine), color: '#ef4444', fontSize: 11, position: 'insideEndTop' },
+      data: [{ [horizontal ? 'xAxis' : 'yAxis']: state.refLine }],
+    };
+    if (valAxes[0]) {
+      valAxes[0].min = v => Math.min(v.min, state.refLine);
+      valAxes[0].max = v => Math.max(v.max, state.refLine);
+    }
+  }
   const opt = {
     color: PALETTE,
     grid: { left: horizontal ? 120 : 76, right: nAx === 2 ? 72 : 36, top: 42, bottom: isDt ? 58 : 26 },
@@ -1530,6 +1657,7 @@ function renderTable(page) {
   /* 二维交叉透视表视图 */
   if (is2D && state.tblView === 'pivot') {
     const m0 = d.metrics[0];
+    const showTotal = canTotal(m0, d.agg, [gkeys[1]]);
     const rList = [], cList = [], cell = {}, rSum = {};
     d.key_parts.forEach((pair, i) => {
       const r = pair[0] === null ? '—' : String(pair[0]);
@@ -1538,7 +1666,7 @@ function renderTable(page) {
       if (!rList.includes(r)) rList.push(r);
       if (!cList.includes(c)) cList.push(c);
       cell[r + '\0' + c] = v;
-      if (v != null && isFinite(Number(v))) rSum[r] = (rSum[r] || 0) + Number(v);
+      if (showTotal && v != null && isFinite(Number(v))) rSum[r] = (rSum[r] || 0) + Number(v);
     });
     const showCols = cList.slice(0, 30);
     const per = 25, pages = Math.max(1, Math.ceil(rList.length / per));
@@ -1546,13 +1674,13 @@ function renderTable(page) {
     const viewR = rList.slice((page - 1) * per, page * per);
     const html = `<table><thead><tr><th>${esc(dimName(gkeys[0]))} \\ ${esc(dimName(gkeys[1]))}</th>`
       + showCols.map(c => `<th class="num">${esc(c)}</th>`).join('')
-      + `<th class="num">行合计</th></tr></thead><tbody>`
+      + (showTotal ? '<th class="num">行合计</th>' : '') + '</tr></thead><tbody>'
       + viewR.map(r => `<tr><td><b>${esc(r)}</b></td>`
         + showCols.map(c => {
           const v = cell[r + '\0' + c];
           return v == null ? '<td class="void">—</td>' : `<td class="num">${fmtNum(v)}</td>`;
         }).join('')
-        + `<td class="num"><b>${rSum[r] !== undefined ? fmtNum(rSum[r]) : '—'}</b></td></tr>`).join('')
+        + (showTotal ? `<td class="num"><b>${rSum[r] !== undefined ? fmtNum(rSum[r]) : '—'}</b></td>` : '') + '</tr>').join('')
       + `</tbody></table>`;
     $('#tblwrap').innerHTML = html;
     renderPager(page, pages, rList.length, cList.length > 30 ? `（列取前 30 / 共 ${cList.length} 列）` : '');
@@ -1589,13 +1717,32 @@ function renderTable(page) {
   let html;
   if (d.mode === 'group') {
     const thSort = (i, label) => `<th class="${i > 0 ? 'num' : ''} sortable" data-idx="${i}">${label}${state.sort && state.sort.idx === i ? `<span class="arr">${state.sort.dir > 0 ? '▲' : '▼'}</span>` : ''}</th>`;
-    const heads = d.metrics.map((m, ci) => thSort(1 + ci, `<span class="hdot" style="background:${selColor(m.code)}"></span>${esc(m.name)}${m.unit ? `<span style="color:var(--muted);font-weight:400"> ${esc(m.unit)}</span>` : ''}`)).join('')
-      + (n === 1 ? thSort(1 + n, '明细行数') : '');
-    html = `<table><thead><tr>${thSort(0, esc(d.group_label || d.group))}${heads}</tr></thead><tbody>`
+    const facts = d.period_evidence;
+    const rates = d.metrics.filter(m => m.period_components);
+    const snapshotHeads = !facts ? '' : '<th>取数日</th><th>期间状态</th>'
+      + rates.map(m => m.period_components.map(label => '<th>'+esc(label)+'</th>').join('')).join('');
+    const heads = d.metrics.map((m, ci) => thSort(1 + ci, `<span class="hdot" style="background:${resultColor(d, m)}"></span>${esc(m.name)}${m.unit && !m.source_code ? `<span style="color:var(--muted);font-weight:400"> ${esc(m.unit)}</span>` : ''}`)).join('')
+      + (n === 1 ? thSort(1 + n, facts ? '参与计算的源记录数' : '明细行数') : '');
+    const colAvgs = d.metrics.map(m => {
+      const vals = (d.series[m.code] || []).map(Number).filter(Number.isFinite);
+      return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : NaN;
+    });
+    const cellStyle = (val, ci) => {
+      if (!state.highlight || val == null || !Number.isFinite(Number(val))) return '';
+      const num = Number(val);
+      const thr = Number.isFinite(state.refLine) ? state.refLine : colAvgs[ci];
+      if (!Number.isFinite(thr)) return '';
+      if (num >= thr) return ' style="background:rgba(16,185,129,.14);color:#047857;font-weight:650"';
+      return ' style="background:rgba(239,68,68,.11);color:#b91c1c;font-weight:650"';
+    };
+    html = `<table><thead><tr>${thSort(0, esc(d.group_label || d.group))}${heads}${snapshotHeads}</tr></thead><tbody>`
       + view.map(r => {
-        const cells = d.metrics.map((_, i) => r[1 + i] == null ? '<td class="void">—</td>' : `<td class="num">${fmtNum(r[1 + i])}</td>`).join('');
+        const cells = d.metrics.map((_, i) => r[1 + i] == null ? '<td class="void">—</td>' : `<td class="num"${cellStyle(r[1 + i], i)}>${fmtNum(r[1 + i])}</td>`).join('');
         const cnt = n === 1 ? `<td class="num" style="color:var(--muted)">${fmtNum(r[1 + n])}</td>` : '';
-        return `<tr class="drillrow" data-key="${esc(r[0] ?? '')}"><td>${r[0] == null ? '<span class="void">—</span>' : esc(r[0])}</td>${cells}${cnt}</tr>`;
+        const idx = facts ? d.keys.indexOf(r[0]) : -1;
+        const snapshotCells = idx < 0 ? '' : `<td>${esc(facts[d.metrics[0].code][idx].date)}</td><td>${esc([...new Set(d.metrics.map(m=>facts[m.code][idx].status))].join(' / '))}</td>`
+          + rates.map(m => `<td>${esc(facts[m.code][idx].numerator ?? '—')}</td><td>${esc(facts[m.code][idx].denominator ?? '—')}</td>`).join('');
+        return `<tr class="drillrow" data-key="${esc(r[0] ?? '')}"><td>${r[0] == null ? '<span class="void">—</span>' : esc(r[0])}</td>${cells}${cnt}${snapshotCells}</tr>`;
       }).join('') + `</tbody></table>`;
   } else {
     const parsed = view.map(r => {
@@ -1667,7 +1814,7 @@ function init() {
   $('#btn-clear-f').onclick = () => { state.filterCols = []; state.filterVals = {}; renderFilterShelf(); renderCrumbs(); updateDirty(); scheduleQuery(); };
   $('#granseg').onclick = e => {
     const b = e.target.closest('button[data-g]'); if (!b) return;
-    state.gran = b.dataset.g; renderGroupShelf(); updateDirty(); scheduleQuery();
+    state.gran = b.dataset.g; syncPeriodChoice(true); renderGroupShelf(); updateDirty(); scheduleQuery();
   };
   $('#quick').innerHTML = [['最新1日', 0.5], ['近7日', 7], ['近30日', 30], ['近90日', 90], ['近1年', 365], ['全部', 0]]
     .map(([l, dd]) => `<button type="button" data-d="${dd}">${l}</button>`).join('');
@@ -1683,6 +1830,37 @@ function init() {
   });
   $('#start').onchange = $('#end').onchange = () => { state.datesTouched = true; markQuick(''); updateDirty(); scheduleQuery(); };
   $('#btn-go').onclick = doQuery;
+  const refInp = $('#ref-line-inp');
+  if (refInp) refInp.addEventListener('input', () => {
+    state.refLine = refInp.value === '' ? NaN : Number(refInp.value);
+    if (state.last) { drawChart(state.last); if (state.highlight) renderTable(state.page || 1); }
+  });
+  const hlBtn = $('#btn-hl-toggle');
+  if (hlBtn) hlBtn.onclick = () => {
+    state.highlight = !state.highlight;
+    hlBtn.classList.toggle('ghost', !state.highlight);
+    hlBtn.textContent = state.highlight ? '预警高亮 ✓' : '预警高亮';
+    if (state.last) renderTable(state.page || 1);
+    toast(state.highlight ? (Number.isFinite(state.refLine) ? `已按阈值 ${state.refLine} 开启红绿预警高亮` : '已按均值基准开启表格红绿预警高亮') : '已关闭预警高亮', true);
+  };
+  const shBtn = $('#btn-share-q');
+  if (shBtn) shBtn.onclick = () => {
+    const names = state.sel.map(c => (metricOf(c) || {}).metric_name || c).join(' + ') || '指标查询视图';
+    Platform.openShareModal({ title: names, url: location.href, subtitle: '打开链接或扫码即可还原当前所选指标、维度、筛选与日期窗口' });
+  };
+  const aiInterp = $('#btn-ai-interpret');
+  if (aiInterp) aiInterp.onclick = () => {
+    const names = state.sel.map(c => (metricOf(c) || {}).metric_name || c);
+    const prompt = names.length >= 2
+      ? `对比${names[0]}和${names[1]}近 30 天趋势并解读核心变化`
+      : (names.length === 1 ? `查询近期${names[0]}趋势并分析关键变化` : '对比存款余额和贷款余额近 30 天趋势');
+    Platform.openCopilot({
+      prompt,
+      context: { focus_label: names.join(' + '), metric_code: state.sel[0] || '' },
+      persona: 'analyst',
+      autoSend: true,
+    });
+  };
   $('#btn-sql').onclick = () => {
     const b = $('#sqlbox'), h = $('#sqlhead');
     const show = b.style.display !== 'block';

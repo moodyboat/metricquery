@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-product="warehouse">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>数据标准 · 数据资产管理与应用平台</title>
+<title>数据标准与码表 · 企业数据资产与智能体平台</title>
 <link rel="icon" href="brand.svg" type="image/svg+xml">
-<link rel="stylesheet" href="platform.css?v=2.7.1">
-<script src="platform.js?v=2.7.1"></script>
+<link rel="stylesheet" href="platform.css?v=5.1.0">
+<script src="platform.js?v=5.1.0"></script>
 <style>
 .ws-side{width:clamp(320px,29%,440px)}
 .sub-tbl{max-height:290px;overflow:auto;overscroll-behavior:contain;border-top:1px solid var(--line2);background:var(--card)}
@@ -19,35 +19,71 @@
 #de-tblwrap td:first-child,#cs-tblwrap td:first-child{min-width:130px}
 #de-tblwrap .mono{overflow-wrap:anywhere}
 @media(max-width:760px){
-  #de-tblwrap :is(td,th):nth-child(2),#de-tblwrap :is(td,th):nth-child(4),
-  #cs-tblwrap :is(td,th):nth-child(n+4){display:none}
+  #de-tblwrap td:nth-child(2),#de-tblwrap th:nth-child(2),#de-tblwrap td:nth-child(4),#de-tblwrap th:nth-child(4),
+  #cs-tblwrap td:nth-child(n+4),#cs-tblwrap th:nth-child(n+4){display:none}
 }
 </style>
 </head>
 <body>
 <aside class="app-rail" id="app-rail" aria-label="平台导航">
   <nav aria-label="主导航">
-    <div class="nav-group" role="group" aria-label="数据分析">
-      <a class="navtab" href="index.html"><span class="nav-label">指标查询</span></a>
-      <a class="navtab" href="metrics.html"><span class="nav-label">指标信息</span></a>
-      <a class="navtab" href="explore.html"><span class="nav-label">明细分析</span></a>
+    <div class="nav-group" role="group" aria-label="决策与协作">
+      <a class="navtab" href="portal.html" data-product="shared"><span class="nav-label">智能工作台</span></a>
+      <a class="navtab" href="cockpit.html" data-product="business"><span class="nav-label">经营驾驶舱</span></a>
+      <a class="navtab" href="reports.html" data-product="shared"><span class="nav-label">经营报告</span></a>
+      <a class="navtab" href="kb.html" data-product="shared"><span class="nav-label">团队知识库</span></a>
+      <a class="navtab" href="agent.html" data-product="shared"><span class="nav-label">源启智能体</span></a>
     </div>
-    <div class="nav-group" role="group" aria-label="资产治理">
-      <a class="navtab" href="catalog.html"><span class="nav-label">资产目录</span></a>
-      <a class="navtab" href="mdm.html"><span class="nav-label">主数据</span></a>
-      <a class="navtab" href="standards.html" aria-current="page"><span class="nav-label">数据标准</span></a>
-      <a class="navtab" href="ontology.html"><span class="nav-label">本体图谱</span></a>
-      <a class="navtab" href="lineage.html"><span class="nav-label">元数据与血缘</span></a>
+    <div class="nav-group" role="group" aria-label="分析与业务">
+      <a class="navtab" href="index.html" data-product="business"><span class="nav-label">指标查询</span></a>
+      <div class="nav-branch">
+        <a class="navtab" href="metrics.html" data-product="shared"><span class="nav-label">指标体系</span></a>
+        <button type="button" class="nav-expand" aria-label="指标体系子菜单" aria-expanded="false" aria-controls="sub-metrics"></button>
+        <div class="nav-children" id="sub-metrics" hidden>
+          <a href="metrics.html" data-product="shared">指标目录与口径</a>
+          <a href="mindmap.html" data-product="business">指标体系树</a>
+          <a href="dimensions.html" data-product="warehouse">维度管理</a>
+        </div>
+      </div>
+      <a class="navtab" href="explore.html" data-product="business"><span class="nav-label">明细分析</span></a>
+      <a class="navtab" href="reconcile.html" data-product="business"><span class="nav-label">业财对账</span><span class="navbadge" id="recon-badge" style="display:none"></span></a>
+      <a class="navtab" href="bulu.html" data-product="business"><span class="nav-label">数据补录</span></a>
     </div>
-    <div class="nav-group" role="group" aria-label="质量管控">
-      <a class="navtab" href="alerts.html"><span class="nav-label">质量预警</span><span class="navbadge" id="alert-badge" style="display:none"></span></a>
-      <a class="navtab" href="reconcile.html"><span class="nav-label">业财对账</span><span class="navbadge" id="recon-badge" style="display:none"></span></a>
+    <div class="nav-group" role="group" aria-label="治理与运维">
+      <div class="nav-branch active">
+        <a class="navtab" href="catalog.html" data-product="warehouse"><span class="nav-label">资产与标准</span></a>
+        <button type="button" class="nav-expand" aria-label="资产与标准子菜单" aria-expanded="true" aria-controls="sub-catalog"></button>
+        <div class="nav-children" id="sub-catalog">
+          <a href="catalog.html" data-product="warehouse">资产目录</a>
+          <a href="mdm.html" data-product="warehouse">主数据</a>
+          <a href="standards.html" aria-current="page" data-product="warehouse">数据标准与码表</a>
+        </div>
+      </div>
+      <div class="nav-branch">
+        <a class="navtab" href="lineage.html" data-product="warehouse"><span class="nav-label">血缘与研发</span></a>
+        <button type="button" class="nav-expand" aria-label="血缘与研发子菜单" aria-expanded="false" aria-controls="sub-lineage"></button>
+        <div class="nav-children" id="sub-lineage" hidden>
+          <a href="lineage.html" data-product="warehouse">数据血缘</a>
+          <a href="ontology.html" data-product="warehouse">本体图谱</a>
+          <a href="devstudio.html" data-product="warehouse">数仓研发</a>
+        </div>
+      </div>
+      <div class="nav-branch">
+        <a class="navtab" href="alerts.html" data-product="warehouse"><span class="nav-label">数据质量</span><span class="navbadge" id="alert-badge" style="display:none"></span></a>
+        <button type="button" class="nav-expand" aria-label="数据质量子菜单" aria-expanded="false" aria-controls="sub-alerts"></button>
+        <div class="nav-children" id="sub-alerts" hidden>
+          <a href="alerts.html" data-product="warehouse">质量预警</a>
+          <a href="rules.html" data-product="warehouse">检核规则</a>
+          <a href="quality-report.html" data-product="warehouse">质量月报</a>
+        </div>
+      </div>
+      <a class="navtab" href="ops.html" data-product="warehouse"><span class="nav-label">自动运维</span><span class="navbadge" id="ops-badge" style="display:none"></span></a>
     </div>
   </nav>
 </aside>
 <div class="rail-scrim" hidden></div>
 <header class="work-heading">
-  <div class="work-title"><div class="work-group">资产治理</div><h1>数据标准</h1></div>
+  <div class="work-title"><h1>数据标准与码表</h1></div>
   <div class="heading-actions">
       <span class="sync-meta" id="sync-std-txt"></span>
       <button type="button" class="btn ghost sm" id="btn-sync-std">同步标准</button>

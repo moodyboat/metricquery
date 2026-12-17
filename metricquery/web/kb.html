@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-product="shared">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>团队知识库 · 企业数据资产与智能体平台</title>
+<link rel="icon" href="brand.svg" type="image/svg+xml">
+<link rel="stylesheet" href="platform.css?v=5.1.0">
+<script src="platform.js?v=5.1.0"></script>
+<style>
+.kb-layout{display:grid;grid-template-columns:clamp(168px,14vw,230px) minmax(0,1fr) minmax(340px,36%);height:calc(100dvh - 82px);min-height:480px}
+.kb-side{border-right:1px solid var(--line);background:var(--subtle);padding:14px 12px;overflow:auto;display:flex;flex-direction:column;gap:8px}
+.kb-folder{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border-radius:7px;cursor:pointer;font-size:13px;color:var(--txt);border:1px solid transparent;background:transparent;width:100%;text-align:left}
+.kb-folder:hover,.kb-folder.on{background:var(--card);border-color:var(--line);color:var(--accent);font-weight:600}
+.kb-folder small{font-size:11px;color:var(--muted);font-family:var(--mono)}
+.kb-main{padding:16px 20px;overflow:auto;display:flex;flex-direction:column;gap:12px;background:var(--bg)}
+.kb-toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.kb-toolbar input[type=search]{flex:1;min-width:200px;height:34px;border:1px solid var(--line);border-radius:7px;padding:0 11px;background:var(--card);color:var(--txt);font:13px inherit}
+.kb-card{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.kb-tbl{width:100%;border-collapse:collapse;font-size:13px}
+.kb-tbl th{background:var(--subtle);color:var(--muted);font-size:11.5px;font-weight:500;text-align:left;padding:9px 11px;border-bottom:1px solid var(--line);white-space:nowrap}
+.kb-tbl td{padding:9px 11px;border-bottom:1px solid var(--line2);vertical-align:middle}
+.kb-tbl td.nowrap{white-space:nowrap}
+.kb-acts{display:inline-flex;gap:6px;white-space:nowrap}
+.kb-tbl tr.clickable{cursor:pointer}
+.kb-tbl tr.clickable:hover td,.kb-tbl tr.sel td{background:var(--subtle)}
+.kb-preview{border-left:1px solid var(--line);background:var(--card);display:flex;flex-direction:column;overflow:hidden}
+.kb-prev-hd{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.kb-prev-body{flex:1;overflow:auto;padding:16px 18px;font-size:13px;line-height:1.75;color:var(--txt)}
+.kb-prev-body h1{font-size:17px;margin:0 0 10px;padding-bottom:6px;border-bottom:1px solid var(--line2)}
+.kb-prev-body h2{font-size:14.5px;margin:16px 0 8px;color:var(--accent)}
+.kb-prev-body h3{font-size:13.5px;margin:12px 0 6px}
+.kb-prev-body p{margin:6px 0}
+.kb-prev-body ul,.kb-prev-body ol{margin:6px 0 10px;padding-left:20px}
+.kb-prev-body li{margin:4px 0}
+.kb-prev-body code{font-family:var(--mono);font-size:12px;background:var(--subtle);border:1px solid var(--line2);padding:1px 5px;border-radius:4px}
+.kb-prev-body pre{background:var(--code-bg);color:var(--code-fg);padding:10px 12px;border-radius:7px;overflow:auto;font:12px/1.5 var(--mono);white-space:pre-wrap}
+.kb-prev-body pre code{background:none;border:0;padding:0;color:inherit}
+.ext-tag{display:inline-block;padding:1px 6px;border-radius:4px;font:600 10.5px var(--mono);background:var(--pri-bg);color:var(--accent);text-transform:uppercase}
+.kb-main,.kb-preview,.kb-prev-hd>div{min-width:0}
+.kb-main{padding:14px}
+.kb-card{overflow:auto}
+.kb-tbl{table-layout:fixed}
+.kb-tbl th:nth-child(2){width:125px}
+.kb-tbl th:nth-child(3){width:86px}
+.kb-tbl th:nth-child(4){width:118px}
+.kb-tbl th:last-child{width:122px}
+.kb-tbl td{word-break:break-word;overflow:hidden;text-overflow:ellipsis}
+.kb-file{padding:0;background:none;border:none;color:var(--txt);cursor:pointer;font:inherit;font-weight:560;text-align:left;overflow-wrap:anywhere}
+.kb-file:hover,.sel .kb-file{color:var(--accent)}
+.kb-prev-hd,#prev-actions{flex-wrap:wrap}
+.kb-prev-hd,.kb-prev-body{overflow-wrap:anywhere}
+.kb-prev-body pre{white-space:pre-wrap}
+.kb-tbl tr.sel td:first-child{box-shadow:inset 3px 0 var(--accent)}
+#btn-upload{background:var(--accent);color:var(--on-accent);padding:7px 12px;border-radius:6px;font-size:12px}
+@media(max-width:1640px){.kb-tbl :is(td,th):nth-child(3){display:none}}
+@media(max-width:1510px){.kb-tbl :is(td,th):nth-child(2){display:none}}
+@media(max-width:1260px){.kb-tbl :is(td,th):nth-child(4){display:none}}
+@media(max-width:1110px){
+ .kb-layout{grid-template-columns:minmax(0,1fr) minmax(300px,45%);grid-template-rows:auto 1fr}
+ .kb-side{grid-column:1/-1;border:0;padding:8px 14px}
+ .kb-side>div:first-child{display:none}
+ #folder-tree{display:flex;gap:6px;overflow:auto}
+ .kb-folder{width:auto;gap:8px;white-space:nowrap}
+}
+@media(max-width:800px){
+ .kb-layout{height:auto;grid-template-columns:minmax(0,1fr)}
+ .kb-main{overflow:visible;padding-top:5px}
+ .kb-card{max-height:325px}
+ .kb-preview{border:0;scroll-margin-top:90px}
+ .kb-prev-body{padding:14px}
+ .kb-toolbar input[type=search]{min-width:160px}
+}
+</style>
+</head>
+<body>
+<aside class="app-rail" id="app-rail" aria-label="平台导航">
+  <nav aria-label="主导航">
+    <div class="nav-group" role="group" aria-label="决策与协作">
+      <a class="navtab" href="portal.html" data-product="shared"><span class="nav-label">智能工作台</span></a>
+      <a class="navtab" href="cockpit.html" data-product="business"><span class="nav-label">经营驾驶舱</span></a>
+      <a class="navtab" href="reports.html" data-product="shared"><span class="nav-label">经营报告</span></a>
+      <a class="navtab" href="kb.html" aria-current="page" data-product="shared"><span class="nav-label">团队知识库</span></a>
+      <a class="navtab" href="agent.html" data-product="shared"><span class="nav-label">源启智能体</span></a>
+    </div>
+    <div class="nav-group" role="group" aria-label="分析与业务">
+      <a class="navtab" href="index.html" data-product="business"><span class="nav-label">指标查询</span></a>
+      <div class="nav-branch">
+        <a class="navtab" href="metrics.html" data-product="shared"><span class="nav-label">指标体系</span></a>
+        <button type="button" class="nav-expand" aria-label="指标体系子菜单" aria-expanded="false" aria-controls="sub-metrics"></button>
+        <div class="nav-children" id="sub-metrics" hidden>
+          <a href="metrics.html" data-product="shared">指标目录与口径</a>
+          <a href="mindmap.html" data-product="business">指标体系树</a>
+          <a href="dimensions.html" data-product="warehouse">维度管理</a>
+        </div>
+      </div>
+      <a class="navtab" href="explore.html" data-product="business"><span class="nav-label">明细分析</span></a>
+      <a class="navtab" href="reconcile.html" data-product="business"><span class="nav-label">业财对账</span><span class="navbadge" id="recon-badge" style="display:none"></span></a>
+      <a class="navtab" href="bulu.html" data-product="business"><span class="nav-label">数据补录</span></a>
+    </div>
+    <div class="nav-group" role="group" aria-label="治理与运维">
+      <div class="nav-branch">
+        <a class="navtab" href="catalog.html" data-product="warehouse"><span class="nav-label">资产与标准</span></a>
+        <button type="button" class="nav-expand" aria-label="资产与标准子菜单" aria-expanded="false" aria-controls="sub-catalog"></button>
+        <div class="nav-children" id="sub-catalog" hidden>
+          <a href="catalog.html" data-product="warehouse">资产目录</a>
+          <a href="mdm.html" data-product="warehouse">主数据</a>
+          <a href="standards.html" data-product="warehouse">数据标准与码表</a>
+        </div>
+      </div>
+      <div class="nav-branch">
+        <a class="navtab" href="lineage.html" data-product="warehouse"><span class="nav-label">血缘与研发</span></a>
+        <button type="button" class="nav-expand" aria-label="血缘与研发子菜单" aria-expanded="false" aria-controls="sub-lineage"></button>
+        <div class="nav-children" id="sub-lineage" hidden>
+          <a href="lineage.html" data-product="warehouse">数据血缘</a>
+          <a href="ontology.html" data-product="warehouse">本体图谱</a>
+          <a href="devstudio.html" data-product="warehouse">数仓研发</a>
+        </div>
+      </div>
+      <div class="nav-branch">
+        <a class="navtab" href="alerts.html" data-product="warehouse"><span class="nav-label">数据质量</span><span class="navbadge" id="alert-badge" style="display:none"></span></a>
+        <button type="button" class="nav-expand" aria-label="数据质量子菜单" aria-expanded="false" aria-controls="sub-alerts"></button>
+        <div class="nav-children" id="sub-alerts" hidden>
+          <a href="alerts.html" data-product="warehouse">质量预警</a>
+          <a href="rules.html" data-product="warehouse">检核规则</a>
+          <a href="quality-report.html" data-product="warehouse">质量月报</a>
+        </div>
+      </div>
+      <a class="navtab" href="ops.html" data-product="warehouse"><span class="nav-label">自动运维</span><span class="navbadge" id="ops-badge" style="display:none"></span></a>
+    </div>
+  </nav>
+</aside>
+<div class="rail-scrim" hidden></div>
+
+<header class="work-heading">
+  <div class="work-title"><h1>团队知识库</h1></div>
+  <div class="heading-actions">
+    <span class="sync-meta" id="kb-stat">正在读取文档…</span>
+    <button type="button" class="btn ghost sm" id="btn-new-folder">新建目录</button>
+    <button type="button" class="btn ghost sm" id="btn-new-note">新建文档</button>
+    <label id="btn-upload" style="cursor:pointer">上传文件<input type="file" id="file-upload" hidden></label>
+  </div>
+</header>
+
+<div class="kb-layout">
+  <aside class="kb-side">
+    <div style="font-size:11.5px;color:var(--muted)">知识目录</div>
+    <div id="folder-tree"></div>
+  </aside>
+
+  <main class="kb-main">
+    <div class="kb-toolbar">
+      <input type="search" id="kb-search" placeholder="搜索文档名称或正文">
+      <a class="btn ghost sm" href="agent.html?tab=chat">用智能体问文档 ↗</a>
+    </div>
+    <div class="kb-card">
+      <table class="kb-tbl">
+        <thead><tr><th>文档名称</th><th>所属目录</th><th>大小</th><th>更新时间</th><th>操作</th></tr></thead>
+        <tbody id="kb-tbody"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <aside class="kb-preview" id="kb-preview">
+    <div class="kb-prev-hd">
+      <div>
+        <b id="prev-title" style="font-size:14px">选择文档查看正文预览</b>
+        <div id="prev-meta" style="font-size:11.5px;color:var(--muted);margin-top:2px">点击左侧列表任意条目</div>
+      </div>
+      <div id="prev-actions" style="display:flex;gap:6px"></div>
+    </div>
+    <div class="kb-prev-body" id="prev-body" style="color:var(--muted)">这里将展示文档全文内容、SHA-256 指纹与下载入口。</div>
+  </aside>
+</div>
+
+<script>
+(function(){
+  const { esc, toast, apiGet, apiPost, apiDelete, openModal } = window.Platform;
+  let CUR_FOLDER = null, SEL_FILE = null, FOLDERS = [];
+
+  function fmtSize(b) {
+    if (b >= 1048576) return (b / 1048576).toFixed(2) + ' MB';
+    if (b >= 1024) return (b / 1024).toFixed(1) + ' KB';
+    return b + ' B';
+  }
+
+  async function loadTree() {
+    const t = await apiGet('kb/tree');
+    FOLDERS = t.folders || [];
+    document.getElementById('kb-stat').textContent = `共 ${t.total_files} 篇文档 · ${fmtSize(t.total_bytes)}`;
+    document.getElementById('folder-tree').innerHTML =
+      `<button class="kb-folder ${CUR_FOLDER === null ? 'on' : ''}" data-fid=""><span>全部资料</span><small>${t.total_files}</small></button>` +
+      FOLDERS.map(f => `<button class="kb-folder ${CUR_FOLDER === f.id ? 'on' : ''}" data-fid="${f.id}"><span>${esc(f.name)}</span><small>${f.file_count || 0}</small></button>`).join('');
+  }
+
+  let listVersion = 0, previewVersion = 0;
+  async function loadItems(preferred = null) {
+    const ticket = ++listVersion;
+    try {
+    const kw = document.getElementById('kb-search').value.trim();
+    const qs = new URLSearchParams();
+    if (CUR_FOLDER !== null && !kw) qs.set('folder_id', String(CUR_FOLDER));
+    if (kw) qs.set('search', kw);
+    const d = await apiGet('kb/items?' + qs.toString());
+    if (ticket !== listVersion) return;
+    const files = d.files || [];
+    document.getElementById('kb-tbody').innerHTML = files.length ? files.map(f => `
+      <tr class="clickable ${SEL_FILE === f.id ? 'sel' : ''}" data-file="${f.id}">
+        <td><span class="ext-tag">${esc(f.ext || 'doc')}</span> <button type="button" class="kb-file">${esc(f.name)}</button></td>
+        <td style="color:var(--sub);font-size:12px;white-space:nowrap">${esc(f.folder_path)}</td>
+        <td class="nowrap" style="font-family:var(--mono);font-size:12px">${fmtSize(f.size_bytes)}</td>
+        <td class="nowrap" style="font-family:var(--mono);font-size:11.5px;color:var(--muted)">${esc((f.updated_at || '').slice(5, 16).replace('T', ' '))}</td>
+        <td class="nowrap"><div class="kb-acts">
+          <a class="btn ghost sm" href="../api/kb/files/${f.id}/download" onclick="event.stopPropagation()">下载</a>
+          <button class="btn ghost sm" data-del-file="${f.id}">删除</button>
+        </div></td>
+      </tr>`).join('') : '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:28px">当前目录下暂无文档</td></tr>';
+    const next = preferred || (files.some(f => f.id === SEL_FILE) ? SEL_FILE : null);
+    if (next) await previewFile(next, !!preferred);
+    else clearPreview(files.length?'选择文档查看内容':'没有匹配的文档');
+    } catch (e) {
+      if (ticket !== listVersion) return;
+      document.getElementById('kb-tbody').replaceChildren();
+      clearPreview('文档列表读取失败，' + e.message);
+    }
+  }
+
+  let RAW_MODE = false, LAST_DOC = null;
+
+  function renderMarkdown(md) {
+    let s = esc(md || '');
+    s = s.replace(/```(\w*)\n([\s\S]*?)```/g, (_, _l, code) => `<pre><code>${code}</code></pre>`);
+    s = s.replace(/^### (.+)$/gm, '<h3>$1</h3>');
+    s = s.replace(/^## (.+)$/gm, '<h2>$1</h2>');
+    s = s.replace(/^# (.+)$/gm, '<h1>$1</h1>');
+    s = s.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+    s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+    const lines = s.split('\n');
+    const out = [];
+    let inUl = false, inOl = false;
+    for (const line of lines) {
+      if (/^- /.test(line)) {
+        if (inOl) { out.push('</ol>'); inOl = false; }
+        if (!inUl) { out.push('<ul>'); inUl = true; }
+        out.push('<li>' + line.slice(2) + '</li>');
+      } else if (/^\d+\.\s+/.test(line)) {
+        if (inUl) { out.push('</ul>'); inUl = false; }
+        if (!inOl) { out.push('<ol>'); inOl = true; }
+        out.push('<li>' + line.replace(/^\d+\.\s+/, '') + '</li>');
+      } else {
+        if (inUl) { out.push('</ul>'); inUl = false; }
+        if (inOl) { out.push('</ol>'); inOl = false; }
+        if (/^<h[1-3]>|^<pre>/.test(line)) out.push(line);
+        else if (line.trim()) out.push('<p>' + line + '</p>');
+      }
+    }
+    if (inUl) out.push('</ul>');
+    if (inOl) out.push('</ol>');
+    return out.join('\n');
+  }
+
+  function renderPreviewDoc(f) {
+    LAST_DOC = f;
+    document.getElementById('prev-title').textContent = f.name;
+    document.getElementById('prev-meta').textContent = `${f.folder_path} · ${fmtSize(f.size_bytes)} · SHA256:${(f.sha256 || '').slice(0, 12)}`;
+    document.getElementById('prev-actions').innerHTML = `
+      ${['md','txt'].includes(f.ext) ? `<a class="btn ghost sm" href="reports.html?tab=kb&file=${f.id}">打开编辑器</a>` : ''}
+      <button type="button" class="btn ghost sm" id="btn-toggle-raw">${RAW_MODE ? '排版视图' : '查看源码'}</button>
+      <a class="btn ghost sm" href="../api/kb/files/${f.id}/download">下载原件</a>`;
+    document.getElementById('btn-toggle-raw').onclick = () => { RAW_MODE = !RAW_MODE; renderPreviewDoc(LAST_DOC); };
+    const body = document.getElementById('prev-body');
+    body.style.color = 'var(--txt)';
+    if (!f.content) { body.textContent = '（二进制文件，请点击右上角下载原件查看）'; return; }
+    if (RAW_MODE || !['md', 'txt'].includes((f.ext || '').toLowerCase())) {
+      body.innerHTML = `<pre style="margin:0">${esc(f.content)}</pre>`;
+    } else {
+      body.innerHTML = renderMarkdown(f.content);
+    }
+  }
+
+  function clearPreview(title) {
+    previewVersion++;
+    SEL_FILE = LAST_DOC = null;
+    document.getElementById('prev-title').textContent = title;
+    for (const id of ['prev-meta','prev-actions','prev-body']) document.getElementById(id).replaceChildren();
+  }
+
+  async function previewFile(fid, focus = false) {
+    clearPreview('正在打开文档…');
+    const ticket = previewVersion;
+    SEL_FILE = fid;
+    document.querySelectorAll('#kb-tbody tr').forEach(tr => tr.classList.toggle('sel', Number(tr.dataset.file) === fid));
+    try {
+      const f = await apiGet('kb/files/' + fid + '/preview');
+      if (ticket !== previewVersion) return;
+      renderPreviewDoc(f);
+      document.getElementById('prev-body').scrollTop = 0;
+      if (focus) history.replaceState(null, '', '?file=' + fid);
+    } catch(e) {
+      if (ticket !== previewVersion) return;
+      clearPreview('无法预览此文档，' + e.message);
+    }
+    if (focus && matchMedia('(max-width:800px)').matches) document.getElementById('kb-preview').scrollIntoView();
+  }
+
+  document.body.addEventListener('click', async e => {
+    const fBtn = e.target.closest('[data-fid]');
+    if (fBtn) {
+      document.getElementById('kb-search').value = '';
+      history.replaceState(null, '', location.pathname);
+      CUR_FOLDER = fBtn.dataset.fid ? Number(fBtn.dataset.fid) : null;
+      await loadTree();
+      await loadItems();
+      return;
+    }
+    const delBtn = e.target.closest('[data-del-file]');
+    if (delBtn) {
+      e.stopPropagation();
+      const fid = Number(delBtn.dataset.delFile);
+      if (!confirm('确认删除「' + delBtn.closest('tr').querySelector('.kb-file').textContent + '」？')) return;
+      try { await apiDelete('kb/files/' + fid); } catch (err) { toast(err.message); return; }
+      if (SEL_FILE === fid) SEL_FILE = null;
+      toast('文档已删除', true);
+      await loadTree();
+      await loadItems();
+      return;
+    }
+    const tr = e.target.closest('tr[data-file]');
+    if (tr && !e.target.closest('a')) previewFile(Number(tr.dataset.file), true);
+  });
+
+  document.getElementById('kb-search').addEventListener('input', () => loadItems());
+
+  document.getElementById('btn-new-folder').onclick = () => {
+    openModal({
+      title: '新建知识目录',
+      bodyHtml: '<div class="form-fld"><label for="nf-name">目录名称</label><input id="nf-name" placeholder="例如：业务口径与制度规范"></div>',
+      okText: '创建',
+      onSubmit: async (mask) => {
+        const name = mask.querySelector('#nf-name').value.trim();
+        await apiPost('kb/folders', { space:Platform.space, name, parent_id: null });
+        toast('目录创建成功', true);
+        await loadTree();
+      },
+    });
+  };
+
+  document.getElementById('btn-new-note').onclick = () => {
+    const opts = '<option value="">根目录</option>' + FOLDERS.map(f => `<option value="${f.id}" ${f.id === CUR_FOLDER ? 'selected' : ''}>${esc(f.name)}</option>`).join('');
+    openModal({
+      title: '在线新建知识文档（Markdown / SQL）',
+      wide: true,
+      bodyHtml: `
+        <div class="form-fld"><label for="nn-dir">归属目录</label><select id="nn-dir">${opts}</select></div>
+        <div class="form-fld"><label for="nn-name">文件名</label><input id="nn-name" placeholder="例如：2026年数据治理会议纪要.md"></div>
+        <div class="form-fld"><label for="nn-body">正文内容</label><textarea id="nn-body" rows="10" placeholder="# 标题\n\n输入规范、SQL 或运维 SOP…"></textarea></div>`,
+      okText: '保存入库',
+      onSubmit: async (mask) => {
+        const fid = mask.querySelector('#nn-dir').value;
+        const name = mask.querySelector('#nn-name').value.trim();
+        const content = mask.querySelector('#nn-body').value;
+        const r = await apiPost('kb/files/create-note', { space:Platform.space, folder_id: fid ? Number(fid) : null, name, content });
+        toast('文档已入库并同步智能体索引', true);
+        await loadTree();
+        await loadItems();
+        if (r && r.id) previewFile(r.id);
+      },
+    });
+  };
+
+  document.getElementById('file-upload').addEventListener('change', async e => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const fd = new FormData();fd.set('space',Platform.space);
+    fd.append('file', file);
+    if (CUR_FOLDER !== null) fd.append('folder_id', String(CUR_FOLDER));
+    const resp = await fetch('../api/kb/files/upload', { method: 'POST', body: fd });
+    const data = await resp.json();
+    e.target.value = '';
+    if (!resp.ok || !data.success) return toast(data.error || '上传失败');
+    toast('文件上传成功：' + file.name, true);
+    await loadTree();
+    await loadItems();
+    if (data.data && data.data.id) previewFile(data.data.id);
+  });
+
+  Platform.loadAlertBadge();
+  const file = new URLSearchParams(location.search).get('file');
+  loadTree().catch(err => toast('目录读取失败，' + err.message));
+  if (file !== null && !/^[1-9]\d*$/.test(file)) clearPreview('无效的文档编号');
+  else loadItems(Number(file));
+})();
+</script>
+</body>
+</html>

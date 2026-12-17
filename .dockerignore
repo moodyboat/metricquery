@@ -4,6 +4,10 @@
 !metricquery/
 !metricquery/**
 !scripts/
+!scripts/dsh/
+!scripts/dsh/*.json
+!scripts/install_dsh.py
+!scripts/bootstrap_local_demo.py
 !scripts/seed_demo.py
 **/__pycache__
 **/*.pyc

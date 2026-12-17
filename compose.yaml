@@ -7,8 +7,10 @@ services:
       MYSQL_USER: demo
       MYSQL_PASSWORD: ${METRICQUERY_DEMO_PASSWORD:?请先生成演示密码}
     volumes:
-      - demo_db:/var/lib/mysql
-      - ./demo/init.sql:/docker-entrypoint-initdb.d/01-demo.sql:ro
+      - demo_db_v2:/var/lib/mysql
+      - ./demo/01_mysql_ddl.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./demo/02_mysql_seed.sql:/docker-entrypoint-initdb.d/02-data.sql:ro
+      - ./demo/init.sql:/docker-entrypoint-initdb.d/03-access.sql:ro
     healthcheck:
       test: ["CMD", "mysqladmin", "--protocol=tcp", "-h", "127.0.0.1", "ping", "--silent"]
       interval: 3s
@@ -22,8 +24,10 @@ services:
     ports:
       - "127.0.0.1:8686:8686"
     volumes:
-      - demo_governance:/app/data
+      - demo_governance_v2:/app/data
+      - ./config:/app/config:ro
     environment:
+      MQ_ENABLE_PORTAL_SSO: "0"
       GB_BACKEND: pymysql
       GB_HOST: db
       GB_PORT: "3306"
@@ -33,5 +37,5 @@ services:
       MQ_ALERT_SCHEDULE: "off"
     command: ["sh", "-ec", "python -m scripts.seed_demo --compose && exec python -m metricquery serve --host 0.0.0.0"]
 volumes:
-  demo_db:
-  demo_governance:
+  demo_db_v2:
+  demo_governance_v2:

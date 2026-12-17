@@ -6,24 +6,25 @@
    dws.dws_metric_info 与 dim.v_dw_code_dict(兼容 dim.dw_code_dict)仅作可选元信息补全。
 2. 动态维度发现:不限于固定 19 维,支持 dws_metric_val.dim JSON 中出现的全部维度键(46+ 维),
    以及非 JSON 纯文本维度(自动归为 raw_dim);键名经正则严格白名单校验,值全部参数化。
-3. SQL 下推聚合:在生产 GBase 8a 9.5 集群上(近 8000 万行),通过 SUBSTRING_INDEX 表达式
+3. SQL 下推聚合:在生产 GBase 8a 9.5 集群上(近 8000 万行),通过 JSON_VALUE 表达式
    直接将单维/双维(含 data_dt×维度)分组与维度筛选下推到数据库侧聚合,避免千万行流式回传。
 4. 保留全部纯函数聚合/立方逻辑供单元测试与本地小库路径复用。
 
 GBase 8a 方言红线:
   - SELECT 列表无标量子查询;
   - 常量查询显式 FROM DUAL;
-  - SUBSTRING_INDEX 区分大小写,表达式同时兼容大写与小写键;
+  - JSON_VALUE 区分大小写,表达式同时兼容大写与小写键;
   - 占位符统一写 `?`。
 """
 from __future__ import annotations
 
+import calendar
 import json
 import logging
 import re
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any, Iterable, Optional
@@ -119,12 +120,30 @@ DIM_LABELS: dict[str, str] = {
     "commodity_code": "商品代码",
     "commodity_name": "商品名称",
     "commodity_type": "商品分类",
+    "risk_domain": "风险域",
     "risk_rule": "风险规则",
+    "confirm_flag": "确认标志",
     "risk_lvl": "风险等级",
     "peer_metric": "同业对标项",
+    "cash_biz_type": "现金业务类型",
+    "bank_type": "银行机构类别",
+    "unit_name": "往来单位名称",
     "ins_type_ca": "保险大类",
     "sub_ins_type": "子险种编码",
+    "sub_ins_type_name": "险种名称",
     "ins_comp": "保险公司",
+    "inv_type": "投资类型",
+    "bond_type": "债券种类",
+    "inst_name": "发行/交易机构",
+    "biz_module": "业务板块",
+    "biz_type": "汇总层级",
+    "detail_cat": "明细分类",
+    "period_flag": "期别(本年/上年)",
+    "buy_sell_flag": "买卖方向",
+    "active_flag": "名单有效状态",
+    "data_src": "名录来源",
+    "list_type": "风险名单类别",
+    "crdt_ratn": "信用评级",
     "dom_ovs_flag": "境内外标志",
     "finac_instn": "金融机构",
     "cen_cap_acct_flag": "集中资金账户标志",
@@ -135,12 +154,23 @@ DIM_LABELS: dict[str, str] = {
     "payunitname": "付款单位",
     "bearername": "收票人",
     "drawername": "出票人",
+    "uscc": "统一社会信用代码",
+    "jqr_item": "久其财报项目",
+    "acct_no": "银行账号",
+    "bank_name": "开户银行全称",
+    "crncycode": "币种代码(司库存量)",
+    "att_value1": "账户扩展属性1(存量)",
+    "bench_index": "同业对标指标项",
+    "peer_org": "对标同业机构",
 }
 
 # 方式 A:业务语义优先序(主分类 > 二级业务属性 > 高基数标识符),避免满覆盖时退化为字母序
 DIM_PRIORITY: tuple[str, ...] = (
     "loan_biz_class", "dpst_type", "dpst_name", "dpst_sub_name",
-    "ins_type_ca", "sub_ins_type", "ins_comp",
+    "cash_biz_type", "bank_type", "risk_domain", "risk_rule", "confirm_flag",
+    "inv_type", "bond_type", "biz_module", "biz_type", "detail_cat", "period_flag",
+    "list_type", "data_src", "active_flag", "crdt_ratn", "buy_sell_flag",
+    "ins_type_ca", "sub_ins_type_name", "sub_ins_type", "ins_comp", "inst_name",
     "dom_ovs_flag", "finac_instn", "cen_cap_acct_flag",
     "desp_fin_stkt", "intnl_flag", "guat_type", "tlmt", "cert_type",
     "rate_type", "index_name", "stock_name", "commodity_type", "commodity_name",
@@ -176,7 +206,21 @@ _RESERVED_DIM_KEYS = frozenset({
 MAX_GROUP_KEYS = 2                   # 支持单维或双维组合(含 data_dt × 维度)
 GRAN_CHOICES = ("d", "m", "q", "y")  # data_dt 粒度:日/月/季/年
 GRAN_LABELS = {"d": "日", "m": "月", "q": "季", "y": "年"}
-AGG_FUNCS = ("SUM", "AVG", "MAX", "MIN", "COUNT")
+# 已核对的时点指标。跨期取观察日，日内聚合仍按各自加工口径。
+OVERSEAS_DIRECT_RATE = "ST-ACS-01-0029-C"
+ACCOUNT_DIRECT_RATE = "ST-ACS-01-0004-C"
+DEPOSIT_BALANCE = "FC-DEP-02-0001-B"
+RATE_COMPONENTS = {
+    OVERSEAS_DIRECT_RATE: ("境外直连银行账户数", "境外银行账户总数"),
+    ACCOUNT_DIRECT_RATE: ("直连账户数", "有效账户总数"),
+}
+PERIOD_END_METRICS = {
+    ACCOUNT_DIRECT_RATE: "期末直连账户数 / 同日有效账户总数",
+    OVERSEAS_DIRECT_RATE: "期末境外直连银行账户数 / 同日境外银行账户总数",
+    "FC-CRD-02-0001-B": "期末贷款余额",
+    DEPOSIT_BALANCE: "期末原币存款余额，分币种列示",
+}
+AGG_FUNCS = ("SUM", "AVG", "MAX", "MIN", "COUNT", "PERIOD_END")
 
 # 高基数标识符列默认采用模糊匹配(其余维度默认精确下拉,亦支持值前缀 ~ 强制模糊)
 LIKE_FILTER_COLS = frozenset({
@@ -193,6 +237,8 @@ EQ_FILTER_COLS = frozenset({
     "trad_type", "bill_type", "cust_kind", "ib_fin_proj_type", "ib_fin_proj",
     "term_segment", "period", "pty_type", "proj_class", "proj_sub",
     "type_seq", "loan_rate", "rate",
+    "cash_biz_type", "bank_type", "risk_domain", "risk_rule", "confirm_flag",
+    "unit_2nd", "unit_name", "ins_type_ca", "sub_ins_type", "ins_comp",
 })
 
 MAX_LIMIT = 50000
@@ -230,9 +276,9 @@ _CODE_PREFIX_CAT: dict[str, tuple[str, str]] = {
 
 VAL_TABLE_MAIN = "dws.dws_metric_val"
 VAL_TABLE_ST = "dws.dws_metric_val_st"
-VAL_TABLE_CX = "dws.dws_metric_val_cx"
-VAL_TABLE_ZPX = "dws.dws_metric_val_zpx"
-VAL_TABLES = (VAL_TABLE_MAIN, VAL_TABLE_ST, VAL_TABLE_CX, VAL_TABLE_ZPX)
+VAL_TABLE_CX = "dws.dws_metric_val_cx"    # 历史遗留常量(已于 2026-12-12 退役清理，仅留兼容引用)
+VAL_TABLE_ZPX = "dws.dws_metric_val_zpx"  # 历史遗留常量(已于 2026-12-12 退役清理，仅留兼容引用)
+VAL_TABLES = (VAL_TABLE_MAIN, VAL_TABLE_ST)
 
 
 def is_valid_dim_key(key: Any) -> bool:
@@ -243,8 +289,22 @@ def is_valid_dim_key(key: Any) -> bool:
     return bool(k and k not in _RESERVED_DIM_KEYS and _DIM_KEY_RE.match(k))
 
 
+_RUNTIME_DIM_LABELS: dict[str, str] = {}
+
+
+def set_runtime_dim_labels(mapping: dict[str, str]) -> None:
+    """由统一维度注册中心同步中文维度名称，使新注册维度全平台立即可见。"""
+    _RUNTIME_DIM_LABELS.clear()
+    for k, v in (mapping or {}).items():
+        kl = str(k or "").strip().lower()
+        vl = str(v or "").strip()
+        if kl and vl:
+            _RUNTIME_DIM_LABELS[kl] = vl
+
+
 def dim_label(key: str) -> str:
-    return DIM_LABELS.get(key.lower(), key)
+    kl = key.lower()
+    return _RUNTIME_DIM_LABELS.get(kl) or DIM_LABELS.get(kl, key)
 
 
 def is_like_col(col: str) -> bool:
@@ -311,6 +371,8 @@ class QueryParams:
         return norm_group(self.group)
 
     def sanitized(self) -> "QueryParams":
+        if self.start_dt and self.end_dt and self.start_dt > self.end_dt:
+            raise ValueError("开始日期不能晚于结束日期")
         group = ",".join(norm_group(self.group))
         agg = self.agg.upper() if str(self.agg).upper() in AGG_FUNCS else "SUM"
         try:
@@ -362,11 +424,7 @@ def _base_conds(p: QueryParams) -> tuple[list[str], list[Any]]:
 
 
 def dim_sql_expr(col: str) -> str:
-    """构造 GBase 8a 下推抽取表达式(同时兼容大写/小写键,空串转 NULL)。
-
-    已通过生产 GBase 8a 9.5.3 实测验证:SUBSTRING_INDEX 区分大小写,
-    以 `SUBSTRING_INDEX(dim, token, 1) != dim` 判定命中保证大小写分支精准。
-    """
+    """兼容大小写键，保留旧版空值语义，以文本类型供 JDBC 分组和展示。"""
     cl = col.strip().lower()
     if cl == "data_dt":
         return "data_dt"
@@ -377,21 +435,17 @@ def dim_sql_expr(col: str) -> str:
             "NULLIF(CASE WHEN dim IS NOT NULL AND dim != '' "
             "AND dim NOT LIKE '{%' THEN TRIM(dim) ELSE NULL END, '')"
         )
-    u = cl.upper()
-    if u == cl:
-        return (
-            f"NULLIF(CASE WHEN SUBSTRING_INDEX(dim, '\"{u}\":\"', 1) != dim "
-            f"THEN SUBSTRING_INDEX(SUBSTRING_INDEX(dim, '\"{u}\":\"', -1), '\"', 1) "
-            f"ELSE NULL END, '')"
-        )
-    return (
-        f"NULLIF(CASE "
-        f"WHEN SUBSTRING_INDEX(dim, '\"{u}\":\"', 1) != dim "
-        f"THEN SUBSTRING_INDEX(SUBSTRING_INDEX(dim, '\"{u}\":\"', -1), '\"', 1) "
-        f"WHEN SUBSTRING_INDEX(dim, '\"{cl}\":\"', 1) != dim "
-        f"THEN SUBSTRING_INDEX(SUBSTRING_INDEX(dim, '\"{cl}\":\"', -1), '\"', 1) "
-        f"ELSE NULL END, '')"
-    )
+    return f"NULLIF(CAST({json_dim_value(cl)} AS VARCHAR), '')"
+
+
+def json_dim_value(key: str) -> str:
+    """返回无引号的标量。键名经过白名单校验，维度值始终由调用方绑定。"""
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,63}", key):
+        raise ValueError(f"非法的维度键: {key}")
+    upper = f"JSON_VALUE(dim, '$.{key.upper()}')"
+    if key.upper() == key.lower():
+        return upper
+    return f"COALESCE({upper}, JSON_VALUE(dim, '$.{key.lower()}'))"
 
 
 def _filter_sql_conds(filters: dict[str, str]) -> tuple[list[str], list[Any]]:
@@ -416,19 +470,9 @@ def _filter_sql_conds(filters: dict[str, str]) -> tuple[list[str], list[Any]]:
                 conds.append("TRIM(dim) = ?")
                 params.append(val)
             continue
-        u = col.upper()
-        if use_like:
-            if len(val) >= 2:
-                conds.append("dim LIKE ?")
-                params.append(f'%"{u}":"%{escape_like(val)}%')
-            conds.append(f"({expr} LIKE ?)")
-            params.append(f"%{escape_like(val)}%")
-        else:
-            # GBase 8a LIKE 不区分大小写,作粗过滤后由精确抽取表达式终判
-            conds.append("dim LIKE ?")
-            params.append(f'%"{u}":"{escape_like(val)}"%')
-            conds.append(f"({expr} = ?)")
-            params.append(val)
+        # 在已解码的值上筛选，避免 JSON 中的转义、空格或键名下划线改变匹配结果。
+        conds.append(f"({expr} LIKE ?)" if use_like else f"({expr} = ?)")
+        params.append(f"%{escape_like(val)}%" if use_like else val)
     return conds, params
 
 
@@ -537,17 +581,9 @@ def stream_sql(
     """流式读取 SQL(保留供单测与小表回退使用)。"""
     p = p.sanitized()
     conds, params = _base_conds(p)
-    for col in sorted(p.filters):
-        v = p.filters[col]
-        if not v:
-            continue
-        if is_like_col(col):
-            if len(v) >= 2:
-                conds.append("dim LIKE ?")
-                params.append(f'%"{col.upper()}":"%{v}%')
-        else:
-            conds.append("dim LIKE ?")
-            params.append(f'%"{col.upper()}":"{v}"%')
+    f_conds, f_params = _filter_sql_conds(p.filters)
+    conds.extend(f_conds)
+    params.extend(f_params)
     where = " AND ".join(conds)
     return f"SELECT {cols} FROM dws.dws_metric_val WHERE {where}", params
 
@@ -956,7 +992,9 @@ SELECT v.metric_code,
        COALESCE(i.metric_exp, '') AS metric_exp,
        COALESCE(i.source_table, '') AS source_table,
        COALESCE(i.valid_dim, '') AS valid_dim,
-       v.cnt, v.min_dt, v.max_dt
+       v.cnt, v.min_dt, v.max_dt,
+       COALESCE(i.source_metric, '') AS source_metric,
+       COALESCE(i.schd_lvl, '') AS schd_lvl
 FROM (
     SELECT metric_code, MAX(metric_name) AS metric_name,
            COUNT(*) AS cnt, MIN(data_dt) AS min_dt, MAX(data_dt) AS max_dt
@@ -975,7 +1013,9 @@ LEFT JOIN (
            MAX(metric_desc) AS metric_desc,
            MAX(metric_exp) AS metric_exp,
            MAX(source_table) AS source_table,
-           MAX(valid_dim) AS valid_dim
+           MAX(valid_dim) AS valid_dim,
+           MAX(source_metric) AS source_metric,
+           MAX(schd_lvl) AS schd_lvl
     FROM dws.dws_metric_info
     WHERE COALESCE(is_del, '') != '1'
     GROUP BY metric_code
@@ -989,7 +1029,8 @@ SELECT metric_code,
        '' AS lvl1_type, '' AS lvl2_type, '' AS lvl3_type,
        '' AS metric_unit, '' AS metric_freq, '' AS metric_type,
        '' AS metric_desc, '' AS metric_exp, '' AS source_table, '' AS valid_dim,
-       COUNT(*) AS cnt, MIN(data_dt) AS min_dt, MAX(data_dt) AS max_dt
+       COUNT(*) AS cnt, MIN(data_dt) AS min_dt, MAX(data_dt) AS max_dt,
+       '' AS source_metric, '' AS schd_lvl
 FROM dws.dws_metric_val
 GROUP BY metric_code
 ORDER BY metric_code
@@ -1000,14 +1041,21 @@ CATALOG_COLS = [
     "metric_unit", "metric_freq", "metric_type", "metric_desc",
     "metric_exp", "source_table", "valid_dim",
     "cnt", "min_dt", "max_dt",
+    "source_metric", "schd_lvl",
 ]
 
 
 def _normalize_catalog_rows(rows: list[tuple]) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for r in rows:
-        item = dict(zip(CATALOG_COLS, [db.norm_cell(v) for v in r]))
+        vals = [db.norm_cell(v) for v in r]
+        item = {
+            c: (vals[i] if i < len(vals) else "")
+            for i, c in enumerate(CATALOG_COLS)
+        }
         item["cnt"] = int(item.get("cnt") or 0)
+        item["period_end_filters"] = item["metric_code"] in PERIOD_END_METRICS and item["metric_code"] not in RATE_COMPONENTS
+        item["period_end_rule"] = PERIOD_END_METRICS.get(item["metric_code"], "")
         if not item.get("lvl1_type"):
             l1, l2 = _fallback_category(item["metric_code"])
             item["lvl1_type"] = l1
@@ -1286,9 +1334,7 @@ def dimdict(col: str, metric_codes: Any = ()) -> list[dict[str, Any]]:
     if recent_dt:
         conds.append("data_dt >= ?")
         params.append(recent_dt)
-    if cl != "raw_dim":
-        conds.append("dim LIKE ?")
-        params.append(f'%"{cl.upper()}":"%')
+    conds.append(f"{expr} IS NOT NULL")
     where = " AND ".join(conds)
     sql = (
         f"SELECT DISTINCT {expr} AS v FROM {from_sql} "
@@ -1331,12 +1377,137 @@ def run_query(p: QueryParams) -> dict[str, Any]:
     return out
 
 
+def period_observations(start: str, end: str, gran: str) -> list[tuple[str, str, bool]]:
+    """期末取自然期末日；用户选的最后一天早于期末时，明确作为截至日。"""
+    first, last = date.fromisoformat(start), date.fromisoformat(end)
+    if gran not in ("m", "q", "y") or first > last:
+        raise ValueError("期末快照需要有效的月、季或年日期范围")
+    items = []
+    current = first
+    while current <= last:
+        month = current.month if gran == "m" else ((current.month - 1) // 3 + 1) * 3 if gran == "q" else 12
+        boundary = date(current.year, month, calendar.monthrange(current.year, month)[1])
+        observed = min(boundary, last)
+        items.append((bucket_key(observed, gran), observed.isoformat(), observed < boundary))
+        if len(items) > 240:
+            raise ValueError("请将查询范围缩小至 240 个期间以内")
+        if observed == last:
+            break
+        current = observed + timedelta(days=1)
+    return items
+
+
+def _period_end_result(p: QueryParams, metrics: list[dict], started: float) -> dict:
+    if p.group_keys() != ("data_dt",) or p.gran not in ("m", "q", "y"):
+        raise ValueError("期末快照请选择单一数据日期分组，并选择月、季或年")
+    if any(m["code"] not in PERIOD_END_METRICS or (p.filters and m["code"] in RATE_COMPONENTS) for m in metrics):
+        raise ValueError("所选指标或维度筛选尚无此期末口径")
+    if not p.start_dt or not p.end_dt:
+        raise ValueError("请选择期末快照的开始和结束日期")
+    observations = period_observations(p.start_dt, p.end_dt, p.gran)
+    dates = [day for _, day, _ in observations]
+    placeholders = ", ".join("?" for _ in dates)
+    series, counts, evidence, statements = {}, {}, {}, []
+    result_metrics = []
+    for metric in metrics:
+        code = metric["code"]
+        if code == OVERSEAS_DIRECT_RATE:
+            # 与现行司库指标加工 SQL 使用同一个 JSON 键和同一账户范围。
+            sql = (
+                """SELECT data_dt, SUM(CASE WHEN JSON_VALUE(dim, '$.DIRECT_FLAG') = ? """
+                "THEN val ELSE 0 END), SUM(val), COUNT(val) FROM dws.dws_metric_val_st WHERE metric_code = ? "
+                """AND JSON_VALUE(dim, '$.DOM_OVS_FLAG') = ? """
+                """AND JSON_VALUE(dim, '$.BNK_ACCT_FLAG') = ? """
+                f"AND data_dt IN ({placeholders}) AND etl_date=DATE_FORMAT(data_dt, '%Y%m%d') GROUP BY data_dt"
+            )
+            args = ["直连账户", "ST-ACS-01-0001-B", "境外", "银行账户", *dates]
+        elif code == ACCOUNT_DIRECT_RATE:
+            sql = (
+                "SELECT DAYIDX, SUM(CASE WHEN DIRECT_TYPE='T01' THEN 1 ELSE 0 END), COUNT(*), COUNT(*) "
+                "FROM dwd.dwd_sts_tms_clt_bnk_acct "
+                f"WHERE ETL_DATE IN ({placeholders}) AND ETL_DATE=DATE_FORMAT(DAYIDX, '%Y%m%d') AND ACCOUNTSTA='T00' "
+                "AND NULLIF(TRIM(ACCOUNT_NO),'') IS NOT NULL AND COALESCE(ACCT_STATUS_NAME,'') NOT IN ('已销户','停用') "
+                "AND COALESCE(CONSOL_FLAG,'1')<>'0' AND NOT (COALESCE(CLT_NAME,'') LIKE '%测试单位%' OR COALESCE(ACCT_FLAG,'')='测试账号') "
+                "AND NOT (COALESCE(ACCT_STATUS_NAME,'')='停用' OR COALESCE(CLT_NAME,'') LIKE '%停用%' OR COALESCE(ACCOUNT_NAME,'') LIKE '%停用%') GROUP BY DAYIDX"
+            )
+            args = [day.replace("-", "") for day in dates]
+        else:
+            table = _table_for_code(code)
+            conds, values = _filter_sql_conds(p.filters)
+            condition = "".join(" AND " + clause for clause in conds)
+            currency = dim_sql_expr("curr_cd") if code == DEPOSIT_BALANCE else ""
+            group_currency = ", " + currency if currency else ""
+            sql = (f"SELECT data_dt{group_currency}, SUM(val), COUNT(val) FROM {table} WHERE metric_code = ? "
+                   f"AND data_dt IN ({placeholders}) AND etl_date=DATE_FORMAT(data_dt, '%Y%m%d'){condition} GROUP BY data_dt{group_currency}")
+            args = [code, *dates, *values]
+        if code in RATE_COMPONENTS:
+            metric.update(unit="%", period_components=RATE_COMPONENTS[code])
+        raw = db.fetch_all(sql, args)
+        statements.append(display_sql(sql, args))
+        # 对存款按原币分别出数，空币种保留独立行；不会用汇率推算一个未定义的总额。
+        slices = {}
+        for row in raw:
+            currency_key = (str(row[1] or "未标币种").strip() or "未标币种") if code == DEPOSIT_BALANCE else ""
+            values_by_day = slices.setdefault(currency_key, {})
+            values_by_day[str(db.norm_cell(row[0]))[:10]] = row[2:] if code == DEPOSIT_BALANCE else row[1:]
+        if not slices:
+            slices[""] = {}
+        for currency_key in sorted(slices, key=lambda key: (key != "CNY", key)):
+            rows = slices[currency_key]
+            result_code = code if len(slices) == 1 else f"{code}/{currency_key}"
+            result_metric = dict(metric, code=result_code)
+            if currency_key:
+                result_metric.update(source_code=code, name=f"{metric.get('name', code)} · {currency_key}", unit=currency_key)
+            result_metrics.append(result_metric)
+            values, sizes, facts = [], [], []
+            for label, day, partial in observations:
+                row = rows.get(day)
+                fact = {"date": day, "partial": partial, "period": label, "status": "截至所选日" if partial else "自然期末"}
+                if code in RATE_COMPONENTS:
+                    fact.update(numerator=None, denominator=None)
+                result = None
+                if not row or not row[-1]:
+                    fact["status"] = "观察日无数据"
+                elif code in RATE_COMPONENTS:
+                    n, d = Decimal(str(row[0])), Decimal(str(row[1]))
+                    fact.update(numerator=db.norm_cell(n), denominator=db.norm_cell(d))
+                    if d:
+                        result = n * 100 / d
+                    else:
+                        fact["status"] = "分母为零"
+                else:
+                    result = row[0]
+                values.append(db.norm_cell(result))
+                sizes.append(int(row[-1]) if row else 0)
+                facts.append(fact)
+            series[result_code], counts[result_code], evidence[result_code] = values, sizes, facts
+    return {"mode": "group", "group": "data_dt", "group_keys": ["data_dt"], "group_label": "期间",
+            "agg": "PERIOD_END", "gran": p.gran, "metrics": result_metrics, "keys": [v[0] for v in observations],
+            "series": series, "counts": counts, "period_evidence": evidence, "sql": ";\n".join(statements),
+            "elapsed_ms": int((time.time()-started)*1000), "truncated": False}
+
+
 def _run_query_uncached(p: QueryParams) -> dict[str, Any]:
     codes = p.codes()
     metrics = metric_info(codes)
     t0 = time.time()
     gkeys = p.group_keys()
 
+    if p.agg == "PERIOD_END":
+        return _period_end_result(p, metrics, t0)
+    if "data_dt" in gkeys and p.gran != "d" and p.agg == "SUM":
+        non_additive = [m["name"] for m in metrics if m["code"] in PERIOD_END_METRICS or m["unit"] in {"小数", "%", "％", "百分比"}]
+        if non_additive:
+            raise ValueError("、".join(non_additive) + "不能跨日合计。请选择日粒度，或明确选择要比较的平均值、最大值或最小值。")
+
+    if DEPOSIT_BALANCE in codes and gkeys and p.agg != "COUNT" and "curr_cd" not in gkeys:
+        currency = p.filters.get("curr_cd", "")
+        if not currency or currency.startswith("~"):
+            if len(codes) == 1 and len(gkeys) == 1:
+                p = replace(p, group=gkeys[0] + ",curr_cd")
+                gkeys = p.group_keys()
+            else:
+                raise ValueError("存款余额按原币计量。请指定一个币种，或将币种加入分组后比较。")
     # 1. 明细模式(无分组,直接下推筛选与 LIMIT)
     if not gkeys:
         sql, params = build_pushdown_sql(p)
@@ -1630,3 +1801,208 @@ def cube_dt_filter(
         series[code] = s_list
         counts_out[code] = c_list
     return _prune_empty_keys(all_dates, series, counts_out)
+
+
+def run_compare(
+    metric_code: str,
+    start_dt: Optional[str] = None,
+    end_dt: Optional[str] = None,
+    group: str = "",
+    filters: Optional[dict[str, str]] = None,
+    limit: int = 10,
+) -> dict[str, Any]:
+    """两日期通用维度差异拆解与拉动贡献度排序（只读分析，复用 catalog/profile/run_query/码表）。"""
+    codes = norm_codes(metric_code)
+    if not codes:
+        raise ValueError("缺少指标编码(metric_code)")
+    code = codes[0]
+    lim = max(1, min(30, int(limit or 10)))
+
+    cat_items = catalog(refresh=False)
+    meta = next((m for m in cat_items if m.get("metric_code") == code), None)
+    target_dt = (end_dt or (meta or {}).get("max_dt") or "").strip()
+    if not target_dt:
+        raise ValueError("无法确定目标对比日期 end_dt，请显式传入 YYYY-MM-DD")
+
+    active_filters: dict[str, str] = {}
+    for k, v in (filters or {}).items():
+        kl = str(k).strip().lower()
+        if v and is_valid_dim_key(kl):
+            active_filters[kl] = str(v).strip()
+
+    filter_note = ""
+    try:
+        probe_start = (start_dt or (date.fromisoformat(target_dt[:10]) - timedelta(days=14)).isoformat()).strip()
+    except ValueError:
+        probe_start = (start_dt or target_dt).strip()
+
+    def _query_daily_totals(s_dt: str, e_dt: str, flt: dict[str, str]) -> dict[str, Any]:
+        return run_query(QueryParams(
+            metric_codes=(code,),
+            start_dt=s_dt,
+            end_dt=e_dt,
+            group="data_dt",
+            agg="SUM",
+            limit=60,
+            filters=flt,
+            gran="d",
+        ))
+
+    try:
+        tot = _query_daily_totals(probe_start, target_dt, active_filters)
+    except ValueError as exc:
+        if "币种" in str(exc) and "curr_cd" not in active_filters:
+            active_filters["curr_cd"] = "CNY"
+            filter_note = '该指标按原币计量，未指定币种时已默认筛选 curr_cd="CNY" 进行对比（如需其他币种请通过 filters 传入）'
+            tot = _query_daily_totals(probe_start, target_dt, active_filters)
+        else:
+            raise
+
+    if len(tot.get("group_keys") or []) > 1 and "curr_cd" in (tot.get("group_keys") or []) and "curr_cd" not in active_filters:
+        active_filters["curr_cd"] = "CNY"
+        filter_note = '该指标按原币计量，未指定币种时已默认筛选 curr_cd="CNY" 进行对比（如需其他币种请通过 filters 传入）'
+        tot = _query_daily_totals(probe_start, target_dt, active_filters)
+
+    date_vals: dict[str, float] = {}
+    raw_keys = tot.get("keys") or []
+    raw_vals = (tot.get("series") or {}).get(code) or []
+    for k, v in zip(raw_keys, raw_vals):
+        dk = str(k).split("|", 1)[0]
+        date_vals[dk] = date_vals.get(dk, 0.0) + float(v or 0.0)
+    sorted_dts = sorted(date_vals)
+
+    curr_dt = target_dt if target_dt in date_vals else (sorted_dts[-1] if sorted_dts else "")
+    base_dt = (start_dt or "").strip()
+    if not base_dt:
+        prev_dts = [d for d in sorted_dts if d < curr_dt]
+        base_dt = prev_dts[-1] if prev_dts else ""
+    elif base_dt not in date_vals:
+        b_tot = _query_daily_totals(base_dt, base_dt, active_filters)
+        b_vals = (b_tot.get("series") or {}).get(code) or []
+        if b_vals:
+            date_vals[base_dt] = sum(float(v or 0.0) for v in b_vals)
+    if not curr_dt or not base_dt:
+        raise ValueError(f"指标 {code} 在区间内缺少可对比的两个日期（已找到: {', '.join(sorted_dts[-5:])}）")
+
+    base_total = date_vals.get(base_dt, 0.0)
+    curr_total = date_vals.get(curr_dt, 0.0)
+    total_diff = curr_total - base_total
+    total_pct = round((total_diff / abs(base_total)) * 100.0, 4) if base_total != 0 else None
+
+    prof = profile(code)
+    dim_meta: dict[str, dict[str, Any]] = prof.get("dim_meta") or {}
+    req_dims = [d.strip().lower() for d in str(group or "").split(",") if d.strip() and d.strip().lower() != "data_dt"]
+    req_dims = [d for d in req_dims if is_valid_dim_key(d)]
+    if req_dims:
+        dim_keys = req_dims[:3]
+    else:
+        cands = [
+            m for m in dim_meta.values()
+            if isinstance(m, dict) and m.get("key") and m["key"] not in active_filters
+            and 2 <= int(m.get("distinct") or 0) <= 40
+        ]
+        cands.sort(key=lambda m: int(m.get("distinct") or 0))
+        dim_keys = [m["key"] for m in cands[:3]]
+        if not dim_keys:
+            dim_keys = [
+                m["key"] for m in dim_meta.values()
+                if isinstance(m, dict) and m.get("key") and int(m.get("distinct") or 0) >= 2
+            ][:2]
+
+    breakdowns: list[dict[str, Any]] = []
+    for dk in dim_keys:
+        rb = run_query(QueryParams((code,), base_dt, base_dt, dk, "SUM", 200, active_filters, "d"))
+        rc = run_query(QueryParams((code,), curr_dt, curr_dt, dk, "SUM", 200, active_filters, "d"))
+        lbl_map = _lookup_dict_labels(dk)
+        map_b = {str(k): float(v or 0.0) for k, v in zip(rb.get("keys") or [], (rb.get("series") or {}).get(code) or [])}
+        map_c = {str(k): float(v or 0.0) for k, v in zip(rc.get("keys") or [], (rc.get("series") or {}).get(code) or [])}
+        rows: list[dict[str, Any]] = []
+        for val_key in set(map_b) | set(map_c):
+            bv = map_b.get(val_key, 0.0)
+            cv = map_c.get(val_key, 0.0)
+            diff = cv - bv
+            if diff == 0.0 and bv == 0.0 and cv == 0.0:
+                continue
+            row: dict[str, Any] = {
+                "value": val_key,
+                "base_val": round(bv, 4),
+                "curr_val": round(cv, 4),
+                "diff": round(diff, 4),
+                "pct_change": round((diff / abs(bv)) * 100.0, 2) if bv != 0 else None,
+                "share_of_change_pct": round((diff / total_diff) * 100.0, 2) if total_diff != 0 else None,
+            }
+            if lbl_map.get(val_key):
+                row["label"] = lbl_map[val_key]
+            rows.append(row)
+        rows.sort(key=lambda r: abs(r["diff"]), reverse=True)
+        breakdowns.append({
+            "dim_key": dk,
+            "dim_label": (dim_meta.get(dk) or {}).get("label") or dim_label(dk),
+            "total_buckets": len(rows),
+            "top_drivers": rows[:lim],
+        })
+
+    out: dict[str, Any] = {
+        "metric_code": code,
+        "metric_name": (meta or {}).get("metric_name") or (tot.get("metrics") or [{}])[0].get("name") or code,
+        "unit": (meta or {}).get("unit") or (tot.get("metrics") or [{}])[0].get("unit") or "",
+        "base_dt": base_dt,
+        "curr_dt": curr_dt,
+        "summary": {
+            "base_val": round(base_total, 4),
+            "curr_val": round(curr_total, 4),
+            "diff": round(total_diff, 4),
+            "pct_change": total_pct,
+        },
+        "available_dims": [
+            f"{m['key']}({m.get('label') or m['key']},基数{m.get('distinct', 0)})"
+            for m in list(dim_meta.values())[:12]
+            if isinstance(m, dict) and m.get("key")
+        ],
+        "breakdowns": breakdowns,
+    }
+    if active_filters:
+        out["filters"] = active_filters
+    if filter_note:
+        out["note"] = filter_note
+    return out
+
+# 自动巡检和驾驶舱与指标查询共用相同的分组、币种过滤与日期窗口。
+ORG_LABELS = {
+    "DEMO-ORG-1": "总部资金中心",
+    "DEMO-ORG-2": "华东区域分公司",
+    "DEMO-ORG-3": "华北区域分公司",
+    "DEMO-ORG-4": "华南区域分公司",
+    "DEMO-ORG-5": "西南区域分公司",
+    "DEMO-ORG-6": "资金运营部",
+    "HQ-001": "总部资金中心",
+    "EC-002": "华东区域分公司",
+    "NC-003": "华北区域分公司",
+    "SC-004": "华南区域分公司",
+    "SW-005": "西南区域分公司",
+}
+
+BALANCE_CODES = (DEPOSIT_BALANCE, "FC-CRD-02-0001-B")
+
+
+def cny_balances(days: int, extra_codes: tuple[str, ...] = (), *, as_of: str = "") -> dict[str, Any]:
+    codes = BALANCE_CODES + extra_codes
+    metrics = {m["metric_code"]: m for m in catalog()}
+    dates = [str(metrics[code]["max_dt"])[:10] for code in BALANCE_CODES]
+    end = date.fromisoformat(as_of or min(dates))
+    start = end - timedelta(days=days - 1)
+    result = run_query(QueryParams(metric_codes=codes, group="data_dt", filters={"CURR_CD": "CNY"},
+                                   start_dt=start.isoformat(), end_dt=end.isoformat()))
+    if not result["keys"] or result["keys"][-1] != end.isoformat():
+        raise ValueError("缺少基准日的人民币余额")
+    series = {code: [float(v) if v is not None else None for v in result["series"][code]] for code in codes}
+    changes = {}
+    for code in BALANCE_CODES:
+        values = series[code]
+        if values[-1] is None:
+            raise ValueError(f"{metrics[code]['metric_name']}缺少基准日余额")
+        prior = (end - timedelta(days=7)).isoformat()
+        previous = values[result["keys"].index(prior)] if prior in result["keys"] else None
+        changes[code] = (values[-1] - previous) / abs(previous) if previous else None
+    return {"keys": result["keys"], "series": series, "changes": changes, "dates": dates, "metrics": metrics,
+            "start": start.isoformat(), "end": end.isoformat()}

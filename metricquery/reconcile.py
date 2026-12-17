@@ -1,5 +1,17 @@
 # -*- coding: utf-8 -*-
-"""按业务日期核对指标与总账余额，支持规则维护和差异追踪。"""
+"""业财对账自动核验与预警引擎。
+
+核心职责:
+1. 数据来源严格只读:
+   - 指标侧: `dws.dws_metric_val` + `dws.dws_metric_info`
+   - 财务侧: `dwd.dwd_fin_subj_bal`(总账科目余额与年日均) + `dwd.dwd_fin_genr_ldgr_acont_asb`(核心分户账表外余额、日/年发生额与日均) + `dwd.dwd_fin_subj_info`(科目树)
+2. 规则配置与每日对账执行台账仅写入本地 `data/governance.db` (SQLite), 绝不写生产库。
+3. 内置 78 条经生产数据逐项核验的核心常用对标规则(覆盖存款、贷款、表外业务、贴现、中间业务收入、风控合规、同业投资 7 大业务域),
+   支持在线增删改、启停、调阈值、价税分离系数(如 6% 增值税 ÷ 1.06) / 万元折元(÷ 0.0001)、月末快照对标、维度拆解过滤与比率公式。
+4. 每日分别计算指标口径值与财务科目值, 按日生成差额、差异率、预警级别(OK/P1/P0)及智能归因
+   (自动识别「疑似总账错期(+1天)」「疑似指标滞后」「指标断更缺失」「长期固定尾差」「外币未折算」等根因)。
+5. 进程内缓存 + 单飞锁 + 每日定时自动对账(复用 `monitor.start_scheduler`) + 历史执行台账留痕。
+"""
 from __future__ import annotations
 
 import json
@@ -12,7 +24,7 @@ from datetime import date, datetime, timedelta
 from functools import lru_cache
 from typing import Any, Optional
 
-from . import app_config, db, gov_store, monitor
+from . import app_config, db, gov_store, monitor, query
 
 logger = logging.getLogger(__name__)
 
@@ -21,8 +33,8 @@ _SUBJ_PAT_RE = re.compile(r"^[0-9A-Za-z_%]{2,32}$")
 _RULE_ID_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{1,63}$")
 _METRIC_CODE_RE = re.compile(r"^[A-Za-z0-9_-]{3,40}$")
 
-ALLOWED_DOMAINS = ("存款业务", "贷款业务", "表外业务", "贴现业务", "中间业务", "风控合规")
-ALLOWED_METRIC_MODES = ("daily", "ytd")
+ALLOWED_DOMAINS = ("存款业务", "贷款业务", "表外业务", "贴现业务", "中间业务", "风控合规", "同业投资")
+ALLOWED_METRIC_MODES = ("daily", "ytd", "month_end")
 ASB_FIN_FIELDS: frozenset[str] = frozenset({
     "ASB_END_BAL",
     "ASB_DEBIT",
@@ -63,13 +75,7 @@ ALLOWED_FIN_FIELDS = (
 )
 ALLOWED_FILTER_OPS = ("eq", "in", "prefix")
 # 只核对人民币(CNY)口径过滤片段：保留无 CURR_CD 维度、空币种("")或 CNY/RMB/156，剔除 USD/EUR/HKD 等外币原币
-RMB_METRIC_DIM_CLAUSE = (
-    "(dim IS NULL "
-    "OR (dim NOT LIKE '%\"CURR_CD\"%' AND dim NOT LIKE '%\"curr_cd\"%') "
-    "OR dim LIKE '%\"CURR_CD\":\"CNY\"%' OR dim LIKE '%\"curr_cd\":\"CNY\"%' "
-    "OR dim LIKE '%\"CURR_CD\":\"\"%' OR dim LIKE '%\"curr_cd\":\"\"%' "
-    "OR dim LIKE '%\"CURR_CD\":\"RMB\"%' OR dim LIKE '%\"CURR_CD\":\"156\"%')"
-)
+RMB_METRIC_DIM_CLAUSE = f"(COALESCE({query.json_dim_value('CURR_CD')}, '') IN ('', 'CNY', 'RMB', '156'))"
 RMB_ASB_CURR_CLAUSE = "(CURR_CD = 'CNY' OR CURR_CD IS NULL OR CURR_CD = '')"
 
 SEVERITY_RANK = {"P0": 0, "P1": 1, "OK": 2}
@@ -106,51 +112,1788 @@ _ASB_FIELD_TO_KEY = {
 METRIC_MODE_LABELS = {
     "daily": "当日合计",
     "ytd": "本年累计",
+    "month_end": "月末快照",
 }
 
-SEED_V2_RULE_IDS = frozenset()
+# --------------------------------------------------------------- 核心常用对标规则种子(经生产库实测逐条核验)
+# v2 新增细化规则 ID（用于已有 v1 本地库的幂等增量补齐，不覆盖用户修改也不恢复用户已删旧规则）
+SEED_V2_RULE_IDS: frozenset[str] = frozenset({
+    "REC_DEP_AVG_DEMAND",
+    "REC_DEP_AVG_TIME",
+    "REC_DEP_AVG_NOTICE",
+    "REC_DEP_AVG_MARGIN",
+    "REC_DEP_INT_DEMAND",
+    "REC_DEP_INT_TIME",
+    "REC_DEP_INT_NOTICE",
+    "REC_DEP_INT_AGREE",
+    "REC_DEP_INT_MARGIN",
+    "REC_LOAN_BAL_SELF_S",
+    "REC_LOAN_BAL_SELF_ML",
+    "REC_LOAN_AVG_SELF_S",
+    "REC_LOAN_AVG_SELF_ML",
+})
 
 # v3 新增核心分户账(dwd_fin_genr_ldgr_acont_asb)对标规则 ID（表外承兑/保函 + 存贷发生额与收付息，20 条）
-SEED_V3_RULE_IDS = frozenset()
+SEED_V3_RULE_IDS: frozenset[str] = frozenset({
+    "REC_ASB_DEP_IN_DAY",
+    "REC_ASB_DEP_OUT_DAY",
+    "REC_ASB_DEP_PAY_INT_DAY",
+    "REC_ASB_LOAN_DISB_DAY",
+    "REC_ASB_LOAN_DISB_AVG",
+    "REC_ASB_LOAN_REPAY_DAY",
+    "REC_ASB_LOAN_REPAY_AVG",
+    "REC_ASB_LOAN_INT_ACC_DAY",
+    "REC_ASB_LOAN_INT_ACT_DAY",
+    "REC_ASB_LOAN_ENTRUST_INT_YTD",
+    "REC_ASB_ACPT_BAL",
+    "REC_ASB_ACPT_AVG",
+    "REC_ASB_ACPT_ISSUE_YTD",
+    "REC_ASB_ACPT_MATURE_DAY",
+    "REC_ASB_GUART_BAL",
+    "REC_ASB_GUART_AVG",
+    "REC_ASB_GUART_OPEN_YTD",
+    "REC_ASB_GUART_CANCEL_YTD",
+    "REC_ASB_GUART_OPEN_AVG",
+    "REC_ASB_GUART_CANCEL_AVG",
+})
 
-DEFAULT_RECON_RULES = [{'id': 'DEMO_DEP',
-  'name': '存款余额',
-  'domain': '存款业务',
-  'priority': 1,
-  'enabled': 1,
-  'metric_code': 'DEMO-DEP-BAL',
-  'metric_name': '存款余额',
-  'metric_mode': 'daily',
-  'metric_dim_filters': [],
-  'metric_divisor': 1.0,
-  'fin_field': 'BAL_END',
-  'fin_subj_patterns': ['20110101'],
-  'fin_denom_patterns': [],
-  'unit': '元',
-  'abs_tol': 1.0,
-  'p1_pct': 0.01,
-  'p0_pct': 0.05,
-  'p0_abs': 1000.0,
-  'caliber_note': '合成指标按业务日期与演示总账余额核对。'},
- {'id': 'DEMO_LOAN',
-  'name': '贷款余额',
-  'domain': '贷款业务',
-  'priority': 2,
-  'enabled': 1,
-  'metric_code': 'DEMO-LOAN-BAL',
-  'metric_name': '贷款余额',
-  'metric_mode': 'daily',
-  'metric_dim_filters': [],
-  'metric_divisor': 1.0,
-  'fin_field': 'BAL_END',
-  'fin_subj_patterns': ['130301'],
-  'fin_denom_patterns': [],
-  'unit': '元',
-  'abs_tol': 1.0,
-  'p1_pct': 0.01,
-  'p0_pct': 0.05,
-  'p0_abs': 1000.0,
-  'caliber_note': '合成指标按业务日期与演示总账余额核对。'}]
+# v4 指标体系专项治理(Batch 8~10)同步升级新增 24 条核心对标规则（同业投资 16 条 + 贴现 5 条 + 贷款短中长利息 2 条 + 存款年累计结息 1 条）
+SEED_V4_RULE_IDS: frozenset[str] = frozenset({
+    "REC_ASB_DEP_PAY_INT_YTD",
+    "REC_LOAN_INT_INC_S",
+    "REC_LOAN_INT_INC_ML",
+    "REC_DISN_FACE_AVG",
+    "REC_ASB_DISN_NEW_YTD",
+    "REC_ASB_DISN_NEW_AVG",
+    "REC_ASB_DISN_MATURE_YTD",
+    "REC_ASB_DISN_INT_ADJ_YTD",
+    "REC_INV_BOND_BAL",
+    "REC_INV_FUND_BAL",
+    "REC_INV_FUND_COST",
+    "REC_INV_IBK_TIME_BIZ",
+    "REC_INV_NCD_PAR_BIZ",
+    "REC_INV_NCD_NET_BIZ",
+    "REC_INV_IBK_TIME_BAL_D",
+    "REC_INV_IBK_TIME_AVG_D",
+    "REC_INV_IBK_TIME_INC_D",
+    "REC_INV_IBK_DEM_BAL_D",
+    "REC_INV_NCD_BAL_D",
+    "REC_INV_NCD_AVG_D",
+    "REC_INV_NCD_INC_D",
+    "REC_INV_RESV_BAL_D",
+    "REC_INV_BOND_BAL_D",
+    "REC_INV_BOND_INC_D",
+})
+
+DEFAULT_RECON_RULES: list[dict[str, Any]] = [
+    # ---- 存款业务 (19条: 5项余额 + 5项年日均 + 6项计提利息支出 + 3项核心分户账当日发生额/结息) ----
+    {
+        "id": "REC_DEP_BAL_ALL",
+        "name": "存款总余额",
+        "domain": "存款业务",
+        "priority": 10,
+        "enabled": 1,
+        "metric_code": "FC-DEP-02-0001-B",
+        "metric_name": "存款余额",
+        "metric_mode": "daily",
+        "metric_dim_filters": [],
+        "metric_divisor": 1.0,
+        "fin_field": "BAL_END",
+        "fin_subj_patterns": ["2011%", "2002%"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.0001,
+        "p0_pct": 0.001,
+        "p0_abs": 1000000.0,
+        "caliber_note": "业务指标含吸收存款(2011*)与存入保证金(2002*)；正常日人民币口径精确一致，约10~12万元微小尾差源于指标将少量USD/HKD原币直接累加未折算。",
+    },
+    {
+        "id": "REC_DEP_BAL_DEMAND",
+        "name": "活期存款余额",
+        "domain": "存款业务",
+        "priority": 12,
+        "enabled": 1,
+        "metric_code": "FC-DEP-02-0001-B",
+        "metric_name": "存款余额",
+        "metric_mode": "daily",
+        "metric_dim_filters": [{"key": "SUBJ_ID", "op": "prefix", "vals": ["20110101"]}],
+        "metric_divisor": 1.0,
+        "fin_field": "BAL_END",
+        "fin_subj_patterns": ["20110101%"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.0001,
+        "p0_pct": 0.001,
+        "p0_abs": 1000000.0,
+        "caliber_note": "覆盖财务公司直接集中活期(2011010101)及8家合作银行间接集中活期(2011010102~10)；正常日人民币0差额，尾差为外币原币项。",
+    },
+    {
+        "id": "REC_DEP_BAL_TIME",
+        "name": "定期存款余额",
+        "domain": "存款业务",
+        "priority": 14,
+        "enabled": 1,
+        "metric_code": "FC-DEP-02-0001-B",
+        "metric_name": "存款余额",
+        "metric_mode": "daily",
+        "metric_dim_filters": [{"key": "SUBJ_ID", "op": "eq", "vals": ["20110102"]}],
+        "metric_divisor": 1.0,
+        "fin_field": "BAL_END",
+        "fin_subj_patterns": ["20110102"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.0001,
+        "p0_pct": 0.001,
+        "p0_abs": 1000000.0,
+        "caliber_note": "直接集中定期存款，对标科目 20110102；正常跑批日精确到分 0.00 差额。",
+    },
+    {
+        "id": "REC_DEP_BAL_NOTICE",
+        "name": "通知存款余额",
+        "domain": "存款业务",
+        "priority": 16,
+        "enabled": 1,
+        "metric_code": "FC-DEP-02-0001-B",
+        "metric_name": "存款余额",
+        "metric_mode": "daily",
+        "metric_dim_filters": [{"key": "SUBJ_ID", "op": "eq", "vals": ["20110103"]}],
+        "metric_divisor": 1.0,
+        "fin_field": "BAL_END",
+        "fin_subj_patterns": ["20110103"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.0001,
+        "p0_pct": 0.001,
+        "p0_abs": 1000000.0,
+        "caliber_note": "直接集中通知存款，对标科目 20110103；正常跑批日精确到分 0.00 差额。",
+    },
+    {
+        "id": "REC_DEP_BAL_MARGIN",
+        "name": "保证金存款余额",
+        "domain": "存款业务",
+        "priority": 18,
+        "enabled": 1,
+        "metric_code": "FC-DEP-02-0001-B",
+        "metric_name": "存款余额",
+        "metric_mode": "daily",
+        "metric_dim_filters": [{"key": "SUBJ_ID", "op": "prefix", "vals": ["2002"]}],
+        "metric_divisor": 1.0,
+        "fin_field": "BAL_END",
+        "fin_subj_patterns": ["2002%"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.001,
+        "p0_pct": 0.01,
+        "p0_abs": 100000.0,
+        "caliber_note": "含汇票保证金(200201)、保函保证金(200202)、担保保证金(200203)；正常跑批日精确到分 0.00 差额。",
+    },
+    {
+        "id": "REC_DEP_AVG_ALL",
+        "name": "存款余额年日均",
+        "domain": "存款业务",
+        "priority": 20,
+        "enabled": 1,
+        "metric_code": "FC-DEP-02-0010-C",
+        "metric_name": "存款余额年日均",
+        "metric_mode": "daily",
+        "metric_dim_filters": [],
+        "metric_divisor": 1.0,
+        "fin_field": "DAILY_AVG",
+        "fin_subj_patterns": ["2011%", "2002%"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.0001,
+        "p0_pct": 0.001,
+        "p0_abs": 1000000.0,
+        "caliber_note": "对标吸收存款(2011*)与存入保证金(2002*)本年日均余额(DAILY_AVG)；正常日人民币口径精确一致，尾差为外币日均项。",
+    },
+    {
+        "id": "REC_DEP_AVG_DEMAND",
+        "name": "活期存款年日均",
+        "domain": "存款业务",
+        "priority": 21,
+        "enabled": 1,
+        "metric_code": "FC-DEP-02-0010-C",
+        "metric_name": "存款余额年日均",
+        "metric_mode": "daily",
+        "metric_dim_filters": [{"key": "SUBJ_ID", "op": "prefix", "vals": ["20110101"]}],
+        "metric_divisor": 1.0,
+        "fin_field": "DAILY_AVG",
+        "fin_subj_patterns": ["20110101%"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.0001,
+        "p0_pct": 0.001,
+        "p0_abs": 1000000.0,
+        "caliber_note": "覆盖财务公司直接集中活期(含协定)及8家合作银行间接集中活期年日均，对标 20110101* DAILY_AVG；微小尾差为外币日均与归集户跨日微差。",
+    },
+    {
+        "id": "REC_DEP_AVG_TIME",
+        "name": "定期存款年日均",
+        "domain": "存款业务",
+        "priority": 22,
+        "enabled": 1,
+        "metric_code": "FC-DEP-02-0010-C",
+        "metric_name": "存款余额年日均",
+        "metric_mode": "daily",
+        "metric_dim_filters": [{"key": "SUBJ_ID", "op": "eq", "vals": ["20110102"]}],
+        "metric_divisor": 1.0,
+        "fin_field": "DAILY_AVG",
+        "fin_subj_patterns": ["20110102"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.0001,
+        "p0_pct": 0.001,
+        "p0_abs": 1000000.0,
+        "caliber_note": "定期存款年日均对标 20110102 DAILY_AVG，与总账定期年日均高度吻合。",
+    },
+    {
+        "id": "REC_DEP_AVG_NOTICE",
+        "name": "通知存款年日均",
+        "domain": "存款业务",
+        "priority": 23,
+        "enabled": 1,
+        "metric_code": "FC-DEP-02-0010-C",
+        "metric_name": "存款余额年日均",
+        "metric_mode": "daily",
+        "metric_dim_filters": [{"key": "SUBJ_ID", "op": "eq", "vals": ["20110103"]}],
+        "metric_divisor": 1.0,
+        "fin_field": "DAILY_AVG",
+        "fin_subj_patterns": ["20110103"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.0001,
+        "p0_pct": 0.001,
+        "p0_abs": 1000000.0,
+        "caliber_note": "通知存款年日均对标 20110103 DAILY_AVG，与总账通知存款年日均高度吻合。",
+    },
+    {
+        "id": "REC_DEP_AVG_MARGIN",
+        "name": "保证金存款年日均",
+        "domain": "存款业务",
+        "priority": 24,
+        "enabled": 1,
+        "metric_code": "FC-DEP-02-0010-C",
+        "metric_name": "存款余额年日均",
+        "metric_mode": "daily",
+        "metric_dim_filters": [{"key": "SUBJ_ID", "op": "prefix", "vals": ["2002"]}],
+        "metric_divisor": 1.0,
+        "fin_field": "DAILY_AVG",
+        "fin_subj_patterns": ["2002%"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.001,
+        "p0_pct": 0.01,
+        "p0_abs": 100000.0,
+        "caliber_note": "保证金存款年日均对标存入保证金(2002*) DAILY_AVG；正常跑批日精确到分 0.00 差额。",
+    },
+    {
+        "id": "REC_DEP_INT_EXP",
+        "name": "存款计提利息支出 (年累计)",
+        "domain": "存款业务",
+        "priority": 25,
+        "enabled": 1,
+        "metric_code": "FC-DEP-06-0009-B",
+        "metric_name": "存款计提利息",
+        "metric_mode": "ytd",
+        "metric_dim_filters": [],
+        "metric_divisor": 1.0,
+        "fin_field": "BAL_END",
+        "fin_subj_patterns": ["641101%"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 200.0,
+        "p1_pct": 0.0005,
+        "p0_pct": 0.005,
+        "p0_abs": 500000.0,
+        "caliber_note": "指标按本年1月1日至对账日累计汇总，对标损益科目存款利息支出(641101*)；9/10月末差额仅百元级(0.00001%)，可敏锐捕获月末计提错期与漏提。",
+    },
+    {
+        "id": "REC_DEP_INT_DEMAND",
+        "name": "活期存款计提利息支出 (年累计)",
+        "domain": "存款业务",
+        "priority": 26,
+        "enabled": 1,
+        "metric_code": "FC-DEP-06-0009-B",
+        "metric_name": "存款计提利息",
+        "metric_mode": "ytd",
+        "metric_dim_filters": [{"key": "SUBJ_ID", "op": "prefix", "vals": ["2231020101"]}],
+        "metric_divisor": 1.0,
+        "fin_field": "BAL_END",
+        "fin_subj_patterns": ["64110102%"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 100.0,
+        "p1_pct": 0.0005,
+        "p0_pct": 0.005,
+        "p0_abs": 200000.0,
+        "caliber_note": "按应付活期利息科目(2231020101*)切分财务公司及合作行活期计提利息年累计，对标活期存款利息支出(64110102*)。",
+    },
+    {
+        "id": "REC_DEP_INT_TIME",
+        "name": "定期存款计提利息支出 (年累计)",
+        "domain": "存款业务",
+        "priority": 27,
+        "enabled": 1,
+        "metric_code": "FC-DEP-06-0009-B",
+        "metric_name": "存款计提利息",
+        "metric_mode": "ytd",
+        "metric_dim_filters": [{"key": "SUBJ_ID", "op": "eq", "vals": ["2231020102"]}],
+        "metric_divisor": 1.0,
+        "fin_field": "BAL_END",
+        "fin_subj_patterns": ["64110103"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 100.0,
+        "p1_pct": 0.0005,
+        "p0_pct": 0.005,
+        "p0_abs": 300000.0,
+        "caliber_note": "按应付定期利息科目(2231020102)切分定期存款计提利息年累计，对标定期存款利息支出(64110103)。",
+    },
+    {
+        "id": "REC_DEP_INT_NOTICE",
+        "name": "通知存款计提利息支出 (年累计)",
+        "domain": "存款业务",
+        "priority": 28,
+        "enabled": 1,
+        "metric_code": "FC-DEP-06-0009-B",
+        "metric_name": "存款计提利息",
+        "metric_mode": "ytd",
+        "metric_dim_filters": [{"key": "SUBJ_ID", "op": "eq", "vals": ["2231020103"]}],
+        "metric_divisor": 1.0,
+        "fin_field": "BAL_END",
+        "fin_subj_patterns": ["64110104"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 100.0,
+        "p1_pct": 0.0005,
+        "p0_pct": 0.005,
+        "p0_abs": 200000.0,
+        "caliber_note": "按应付通知存款利息科目(2231020103)切分通知存款计提利息年累计，对标通知存款利息支出(64110104)，可直接定位通知存款提前支取或计提冲回差额。",
+    },
+    {
+        "id": "REC_DEP_INT_AGREE",
+        "name": "协定存款计提利息支出 (年累计)",
+        "domain": "存款业务",
+        "priority": 29,
+        "enabled": 1,
+        "metric_code": "FC-DEP-06-0009-B",
+        "metric_name": "存款计提利息",
+        "metric_mode": "ytd",
+        "metric_dim_filters": [{"key": "SUBJ_ID", "op": "eq", "vals": ["2231020104"]}],
+        "metric_divisor": 1.0,
+        "fin_field": "BAL_END",
+        "fin_subj_patterns": ["64110105"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 10.0,
+        "p1_pct": 0.0005,
+        "p0_pct": 0.005,
+        "p0_abs": 200000.0,
+        "caliber_note": "按应付协定利息科目(2231020104)切分协定存款计提利息年累计，对标协定存款利息支出(64110105)；正常日精确到分 0.00 差额。",
+    },
+    {
+        "id": "REC_DEP_INT_MARGIN",
+        "name": "保证金存款计提利息支出 (年累计)",
+        "domain": "存款业务",
+        "priority": 30,
+        "enabled": 1,
+        "metric_code": "FC-DEP-06-0009-B",
+        "metric_name": "存款计提利息",
+        "metric_mode": "ytd",
+        "metric_dim_filters": [{"key": "SUBJ_ID", "op": "eq", "vals": ["223101"]}],
+        "metric_divisor": 1.0,
+        "fin_field": "BAL_END",
+        "fin_subj_patterns": ["64110101"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.001,
+        "p0_pct": 0.01,
+        "p0_abs": 10000.0,
+        "caliber_note": "按应付保证金利息科目(223101)切分保证金计提利息年累计，对标保证金利息支出(64110101)；正常日精确到分 0.00 差额。",
+    },
+    {
+        "id": "REC_ASB_DEP_IN_DAY",
+        "name": "存款存入发生额 (当日)",
+        "domain": "存款业务",
+        "priority": 31,
+        "enabled": 1,
+        "metric_code": "FC-DEP-01-0003-B",
+        "metric_name": "存款存入发生额",
+        "metric_mode": "daily",
+        "metric_dim_filters": [],
+        "metric_divisor": 1.0,
+        "fin_field": "ASB_CRDT",
+        "fin_subj_patterns": ["2011%"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.0001,
+        "p0_pct": 0.005,
+        "p0_abs": 1000000.0,
+        "caliber_note": "对标核心分户账(dwd_fin_genr_ldgr_acont_asb, DATA_SRC=核心)吸收存款科目(2011*)当日贷方发生额(CUR_PRD_CRDT_AMT，含全币种原币)；近60日全程精确到分 0.00 差额。",
+    },
+    {
+        "id": "REC_ASB_DEP_OUT_DAY",
+        "name": "存款支取发生额 (当日)",
+        "domain": "存款业务",
+        "priority": 32,
+        "enabled": 1,
+        "metric_code": "FC-DEP-01-0004-B",
+        "metric_name": "存款支取发生额",
+        "metric_mode": "daily",
+        "metric_dim_filters": [],
+        "metric_divisor": 1.0,
+        "fin_field": "ASB_DEBIT",
+        "fin_subj_patterns": ["2011%"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.0001,
+        "p0_pct": 0.005,
+        "p0_abs": 1000000.0,
+        "caliber_note": "对标核心分户账吸收存款科目(2011*)当日借方发生额(CUR_PRD_DEBIT_AMT，含全币种原币)；近60日全程精确到分 0.00 差额。",
+    },
+    {
+        "id": "REC_ASB_DEP_PAY_INT_DAY",
+        "name": "存款实际支付利息/结息 (当日)",
+        "domain": "存款业务",
+        "priority": 33,
+        "enabled": 1,
+        "metric_code": "FC-DEP-06-0007-B",
+        "metric_name": "存款实际支付利息/存款结息金额",
+        "metric_mode": "daily",
+        "metric_dim_filters": [],
+        "metric_divisor": 1.0,
+        "fin_field": "ASB_DEBIT",
+        "fin_subj_patterns": ["2231%"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.001,
+        "p0_pct": 0.01,
+        "p0_abs": 100000.0,
+        "caliber_note": "对标核心分户账应付存款利息科目(2231*)当日借方发生额(实际结息冲减应付利息)；正常日精确到分 0.00 差额，可精准捕获指标重复写入异常。",
+    },
+    {
+        "id": "REC_ASB_DEP_PAY_INT_YTD",
+        "name": "存款实际支付利息/结息 (年累计)",
+        "domain": "存款业务",
+        "priority": 34,
+        "enabled": 1,
+        "metric_code": "FC-DEP-06-0007-B",
+        "metric_name": "存款实际支付利息",
+        "metric_mode": "ytd",
+        "metric_dim_filters": [],
+        "metric_divisor": 1.0,
+        "fin_field": "ASB_YTD_DEBIT",
+        "fin_subj_patterns": ["2231%"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 200.0,
+        "p1_pct": 0.0005,
+        "p0_pct": 0.005,
+        "p0_abs": 200000.0,
+        "caliber_note": "对标核心分户账应付存款利息科目(2231*)本年累计借方发生额(全年结息总支出)；10.58亿规模下年累计差额仅百元级(0.00001%)，可校验跨日结息累计完整性。",
+    },
+    # ---- 贷款业务 (19条: 5项余额 + 5项年日均 + 2项总账利息 + 7项核心分户账放款/结清/日均/收息) ----
+    {
+        "id": "REC_LOAN_BAL_ALL",
+        "name": "贷款总余额 (自营+委托)",
+        "domain": "贷款业务",
+        "priority": 40,
+        "enabled": 1,
+        "metric_code": "FC-CRD-02-0001-B",
+        "metric_name": "贷款余额",
+        "metric_mode": "daily",
+        "metric_dim_filters": [],
+        "metric_divisor": 1.0,
+        "fin_field": "BAL_END",
+        "fin_subj_patterns": ["1303%", "13210101"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.0001,
+        "p0_pct": 0.001,
+        "p0_abs": 1000000.0,
+        "caliber_note": "业务指标全口径含自营贷款(含银团)与委托贷款，对标贷款本金(1303*) + 受托贷款本金(13210101)；正常日精确到分 0.00 差额。",
+    },
+    {
+        "id": "REC_LOAN_BAL_SELF",
+        "name": "自营贷款余额 (含银团)",
+        "domain": "贷款业务",
+        "priority": 41,
+        "enabled": 1,
+        "metric_code": "FC-CRD-02-0001-B",
+        "metric_name": "贷款余额",
+        "metric_mode": "daily",
+        "metric_dim_filters": [{"key": "LOAN_BIZ_CLASS", "op": "in", "vals": ["LN_ZY", "LN_SDL", "ICF_BLN"]}],
+        "metric_divisor": 1.0,
+        "fin_field": "BAL_END",
+        "fin_subj_patterns": ["1303%"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.0001,
+        "p0_pct": 0.001,
+        "p0_abs": 1000000.0,
+        "caliber_note": "按 LOAN_BIZ_CLASS IN (LN_ZY, LN_SDL, ICF_BLN) 切分自营+银团+历史并购/买方自营贷款，对标贷款科目(1303* 正常短期/中长期/逾期)；2025~2026 全期正常日 0.00 差额。",
+    },
+    {
+        "id": "REC_LOAN_BAL_SELF_S",
+        "name": "自营短期贷款余额",
+        "domain": "贷款业务",
+        "priority": 42,
+        "enabled": 1,
+        "metric_code": "FC-CRD-02-0001-B",
+        "metric_name": "贷款余额",
+        "metric_mode": "daily",
+        "metric_dim_filters": [
+            {"key": "LOAN_BIZ_CLASS", "op": "in", "vals": ["LN_ZY", "LN_SDL"]},
+            {"key": "TLMT_TYPE", "op": "eq", "vals": ["S"]},
+        ],
+        "metric_divisor": 1.0,
+        "fin_field": "BAL_END",
+        "fin_subj_patterns": ["1303010101", "1303020101"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.0001,
+        "p0_pct": 0.001,
+        "p0_abs": 1000000.0,
+        "caliber_note": "自营+银团短期贷款(TLMT_TYPE=S)对标正常短期贷款本金(1303010101) + 逾期短期贷款本金(1303020101)；正常日精确到分 0.00 差额。",
+    },
+    {
+        "id": "REC_LOAN_BAL_SELF_ML",
+        "name": "自营中长期贷款余额",
+        "domain": "贷款业务",
+        "priority": 43,
+        "enabled": 1,
+        "metric_code": "FC-CRD-02-0001-B",
+        "metric_name": "贷款余额",
+        "metric_mode": "daily",
+        "metric_dim_filters": [
+            {"key": "LOAN_BIZ_CLASS", "op": "in", "vals": ["LN_ZY", "LN_SDL", "ICF_BLN"]},
+            {"key": "TLMT_TYPE", "op": "in", "vals": ["M", "L"]},
+        ],
+        "metric_divisor": 1.0,
+        "fin_field": "BAL_END",
+        "fin_subj_patterns": ["1303010201", "1303020201"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.0001,
+        "p0_pct": 0.001,
+        "p0_abs": 1000000.0,
+        "caliber_note": "自营+银团+历史ICF_BLN中长期贷款(TLMT_TYPE IN M/L)对标正常中长期贷款本金(1303010201) + 逾期中长期贷款本金(1303020201)；2025~2026 全期正常日精确到分 0.00 差额。",
+    },
+    {
+        "id": "REC_LOAN_BAL_ENTRUST",
+        "name": "委托贷款余额",
+        "domain": "贷款业务",
+        "priority": 44,
+        "enabled": 1,
+        "metric_code": "FC-CRD-02-0001-B",
+        "metric_name": "贷款余额",
+        "metric_mode": "daily",
+        "metric_dim_filters": [{"key": "LOAN_BIZ_CLASS", "op": "eq", "vals": ["LN_WD"]}],
+        "metric_divisor": 1.0,
+        "fin_field": "BAL_END",
+        "fin_subj_patterns": ["13210101"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.0001,
+        "p0_pct": 0.001,
+        "p0_abs": 1000000.0,
+        "caliber_note": "按 LOAN_BIZ_CLASS = LN_WD 切分委托贷款，对标受托贷款本金(13210101，且与负债端 23140101 镜像相等)；正常日 0.00 差额。",
+    },
+    {
+        "id": "REC_LOAN_AVG_ALL",
+        "name": "贷款年日均 (自营+委托)",
+        "domain": "贷款业务",
+        "priority": 45,
+        "enabled": 1,
+        "metric_code": "FC-CRD-02-0097-C",
+        "metric_name": "贷款年日均",
+        "metric_mode": "daily",
+        "metric_dim_filters": [],
+        "metric_divisor": 1.0,
+        "fin_field": "DAILY_AVG",
+        "fin_subj_patterns": ["1303%", "13210101"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.0001,
+        "p0_pct": 0.001,
+        "p0_abs": 1000000.0,
+        "caliber_note": "对标贷款(1303*)与受托贷款(13210101)本年日均余额(DAILY_AVG)；正常日精确到分 0.00 差额，可及时捕获指标重复写入或分母异常。",
+    },
+    {
+        "id": "REC_LOAN_AVG_SELF",
+        "name": "自营贷款年日均 (含银团)",
+        "domain": "贷款业务",
+        "priority": 46,
+        "enabled": 1,
+        "metric_code": "FC-CRD-02-0097-C",
+        "metric_name": "贷款年日均",
+        "metric_mode": "daily",
+        "metric_dim_filters": [{"key": "LOAN_BIZ_CLASS", "op": "in", "vals": ["LN_ZY", "LN_SDL", "ICF_BLN"]}],
+        "metric_divisor": 1.0,
+        "fin_field": "DAILY_AVG",
+        "fin_subj_patterns": ["1303%"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.0001,
+        "p0_pct": 0.001,
+        "p0_abs": 1000000.0,
+        "caliber_note": "自营+银团+历史ICF_BLN贷款年日均对标 1303* DAILY_AVG；2025~2026 全期正常日 0.00 差额。",
+    },
+    {
+        "id": "REC_LOAN_AVG_SELF_S",
+        "name": "自营短期贷款年日均",
+        "domain": "贷款业务",
+        "priority": 47,
+        "enabled": 1,
+        "metric_code": "FC-CRD-02-0097-C",
+        "metric_name": "贷款年日均",
+        "metric_mode": "daily",
+        "metric_dim_filters": [
+            {"key": "LOAN_BIZ_CLASS", "op": "in", "vals": ["LN_ZY", "LN_SDL"]},
+            {"key": "TLMT_TYPE", "op": "eq", "vals": ["S"]},
+        ],
+        "metric_divisor": 1.0,
+        "fin_field": "DAILY_AVG",
+        "fin_subj_patterns": ["1303010101", "1303020101"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.0001,
+        "p0_pct": 0.001,
+        "p0_abs": 1000000.0,
+        "caliber_note": "自营+银团短期贷款年日均对标短期贷款本金(1303010101 + 1303020101) DAILY_AVG。",
+    },
+    {
+        "id": "REC_LOAN_AVG_SELF_ML",
+        "name": "自营中长期贷款年日均",
+        "domain": "贷款业务",
+        "priority": 48,
+        "enabled": 1,
+        "metric_code": "FC-CRD-02-0097-C",
+        "metric_name": "贷款年日均",
+        "metric_mode": "daily",
+        "metric_dim_filters": [
+            {"key": "LOAN_BIZ_CLASS", "op": "in", "vals": ["LN_ZY", "LN_SDL", "ICF_BLN"]},
+            {"key": "TLMT_TYPE", "op": "in", "vals": ["M", "L"]},
+        ],
+        "metric_divisor": 1.0,
+        "fin_field": "DAILY_AVG",
+        "fin_subj_patterns": ["1303010201", "1303020201"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.0001,
+        "p0_pct": 0.001,
+        "p0_abs": 1000000.0,
+        "caliber_note": "自营+银团+历史ICF_BLN中长期贷款年日均对标中长期贷款本金(1303010201 + 1303020201) DAILY_AVG。",
+    },
+    {
+        "id": "REC_LOAN_AVG_ENTRUST",
+        "name": "委托贷款年日均",
+        "domain": "贷款业务",
+        "priority": 49,
+        "enabled": 1,
+        "metric_code": "FC-CRD-02-0097-C",
+        "metric_name": "贷款年日均",
+        "metric_mode": "daily",
+        "metric_dim_filters": [{"key": "LOAN_BIZ_CLASS", "op": "eq", "vals": ["LN_WD"]}],
+        "metric_divisor": 1.0,
+        "fin_field": "DAILY_AVG",
+        "fin_subj_patterns": ["13210101"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.0001,
+        "p0_pct": 0.001,
+        "p0_abs": 1000000.0,
+        "caliber_note": "委托贷款年日均对标受托贷款本金(13210101) DAILY_AVG；正常日 0.00 差额。",
+    },
+    {
+        "id": "REC_LOAN_INT_INC",
+        "name": "贷款计提利息收入 (年累计·不含税)",
+        "domain": "贷款业务",
+        "priority": 50,
+        "enabled": 1,
+        "metric_code": "FC-CRD-02-0035-B",
+        "metric_name": "贷款计提利息收入",
+        "metric_mode": "ytd",
+        "metric_dim_filters": [],
+        "metric_divisor": 1.06,
+        "fin_field": "BAL_END",
+        "fin_subj_patterns": ["601104%"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 10.0,
+        "p1_pct": 0.0005,
+        "p0_pct": 0.005,
+        "p0_abs": 500000.0,
+        "caliber_note": "业务指标含6%增值税，财务损益科目(601104* 贷款利息收入)按不含税入账；经 ÷1.06 价税分离后正常月末差额低于 1 元(0.0000001%)。",
+    },
+    {
+        "id": "REC_LOAN_REC_INT",
+        "name": "自营贷款应收利息余额",
+        "domain": "贷款业务",
+        "priority": 51,
+        "enabled": 1,
+        "metric_code": "FC-CRD-02-0054-B",
+        "metric_name": "贷款应收利息余额",
+        "metric_mode": "daily",
+        "metric_dim_filters": [{"key": "LOAN_BIZ_CLASS", "op": "in", "vals": ["LN_ZY", "LN_SDL"]}],
+        "metric_divisor": 1.0,
+        "fin_field": "BAL_END",
+        "fin_subj_patterns": ["113203%"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 100.0,
+        "p1_pct": 0.005,
+        "p0_pct": 0.02,
+        "p0_abs": 500000.0,
+        "caliber_note": "剔除委贷(LN_WD)负值记录后，取自营+银团贷款应收利息对标总账 113203*(贷款应收利息)；常态存在约14.8万口径差，用于监控月末计提偏离。",
+    },
+    {
+        "id": "REC_ASB_LOAN_DISB_DAY",
+        "name": "贷款放款金额 (当日)",
+        "domain": "贷款业务",
+        "priority": 52,
+        "enabled": 1,
+        "metric_code": "FC-CRD-02-0003-B",
+        "metric_name": "贷款放款金额",
+        "metric_mode": "daily",
+        "metric_dim_filters": [],
+        "metric_divisor": 1.0,
+        "fin_field": "ASB_DEBIT",
+        "fin_subj_patterns": ["130301%", "13210101"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.0001,
+        "p0_pct": 0.005,
+        "p0_abs": 1000000.0,
+        "caliber_note": "对标核心分户账正常贷款本金(130301*) + 受托贷款本金(13210101)当日借方发生额(放款投放)；近60日全程 100% 精确到分 0.00 差额。",
+    },
+    {
+        "id": "REC_ASB_LOAN_DISB_AVG",
+        "name": "贷款放款金额日均",
+        "domain": "贷款业务",
+        "priority": 53,
+        "enabled": 1,
+        "metric_code": "FC-CRD-02-0022-C",
+        "metric_name": "贷款放款金额日均",
+        "metric_mode": "daily",
+        "metric_dim_filters": [],
+        "metric_divisor": 1.0,
+        "fin_field": "ASB_YTD_AVG_DEBIT",
+        "fin_subj_patterns": ["130301%", "13210101"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.0001,
+        "p0_pct": 0.005,
+        "p0_abs": 500000.0,
+        "caliber_note": "对标核心分户账正常贷款本金(130301*) + 受托贷款本金(13210101)本年日均借方发生额(本年累计借方÷当年已过自然天数)；2026年342/344天精确0.00差额，仅8/25(39.81万)与9/18(1.50万)逾期科目(1303020101)当日借贷抵销致年日均微差+1,200.95元(0.0009%)。",
+    },
+    {
+        "id": "REC_ASB_LOAN_REPAY_DAY",
+        "name": "贷款结清/还款金额 (当日)",
+        "domain": "贷款业务",
+        "priority": 54,
+        "enabled": 1,
+        "metric_code": "FC-CRD-02-0056-B",
+        "metric_name": "贷款结清金额",
+        "metric_mode": "daily",
+        "metric_dim_filters": [],
+        "metric_divisor": 1.0,
+        "fin_field": "ASB_CRDT",
+        "fin_subj_patterns": ["1303%", "13210101"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.0001,
+        "p0_pct": 0.005,
+        "p0_abs": 1000000.0,
+        "caliber_note": "对标核心分户账贷款本金(1303*) + 受托贷款本金(13210101)当日贷方发生额(还本结清)；正常日精确到分 0.00 差额，可敏锐捕获跨日冲正差异。",
+    },
+    {
+        "id": "REC_ASB_LOAN_REPAY_AVG",
+        "name": "贷款还款金额日均",
+        "domain": "贷款业务",
+        "priority": 55,
+        "enabled": 1,
+        "metric_code": "FC-CRD-02-0020-C",
+        "metric_name": "贷款还款金额日均",
+        "metric_mode": "daily",
+        "metric_dim_filters": [],
+        "metric_divisor": 1.0,
+        "fin_field": "ASB_YTD_AVG_CRDT",
+        "fin_subj_patterns": ["130301%", "13210101"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.0001,
+        "p0_pct": 0.005,
+        "p0_abs": 500000.0,
+        "caliber_note": "对标核心分户账正常贷款本金(130301*) + 受托贷款本金(13210101)本年日均贷方发生额(本年累计贷方÷当年已过自然天数)。注：FC-CRD-02-0020-C 源自 FC-CRD-02-0019-B(仅含正常还款 DGXD02，不含提前/到期结清 DGXD10/11)，故在发生大额结清日(如 6/22 4000万、11/25 500万)后呈现约 -12.9万元可解释口径差，而全量结清指标 FC-CRD-02-0056-B 与分户账精确一致。",
+    },
+    {
+        "id": "REC_ASB_LOAN_INT_ACC_DAY",
+        "name": "贷款计提利息收入 (当日)",
+        "domain": "贷款业务",
+        "priority": 56,
+        "enabled": 1,
+        "metric_code": "FC-CRD-02-0035-B",
+        "metric_name": "贷款计提利息收入",
+        "metric_mode": "daily",
+        "metric_dim_filters": [],
+        "metric_divisor": 1.0,
+        "fin_field": "ASB_DEBIT",
+        "fin_subj_patterns": ["11320301%"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.001,
+        "p0_pct": 0.01,
+        "p0_abs": 100000.0,
+        "caliber_note": "对标核心分户账正常贷款应收利息(11320301*)当日借方发生额(当日计提入账，含税口径)；近60日全程 100% 精确到分 0.00 差额。",
+    },
+    {
+        "id": "REC_ASB_LOAN_INT_ACT_DAY",
+        "name": "贷款实际利息收入/结息 (当日)",
+        "domain": "贷款业务",
+        "priority": 57,
+        "enabled": 1,
+        "metric_code": "FC-CRD-02-0055-B",
+        "metric_name": "贷款实际利息收入/贷款结息金额",
+        "metric_mode": "daily",
+        "metric_dim_filters": [],
+        "metric_divisor": 1.0,
+        "fin_field": "ASB_CRDT",
+        "fin_subj_patterns": ["11320301%"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.001,
+        "p0_pct": 0.01,
+        "p0_abs": 100000.0,
+        "caliber_note": "对标核心分户账正常贷款应收利息(11320301*)当日贷方发生额(实际收息冲销应收利息)；近60日全程 100% 精确到分 0.00 差额。",
+    },
+    {
+        "id": "REC_ASB_LOAN_ENTRUST_INT_YTD",
+        "name": "委托贷款利息收入 (年累计)",
+        "domain": "贷款业务",
+        "priority": 58,
+        "enabled": 1,
+        "metric_code": "FC-CRD-02-0063-B",
+        "metric_name": "委托贷款利息收入",
+        "metric_mode": "ytd",
+        "metric_dim_filters": [],
+        "metric_divisor": 1.0,
+        "fin_field": "ASB_YTD_DEBIT",
+        "fin_subj_patterns": ["13210102"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.0005,
+        "p0_pct": 0.005,
+        "p0_abs": 200000.0,
+        "caliber_note": "对标核心分户账受托贷款已实现未结算损益(13210102)本年累计借方发生额；近60日全程 100% 精确到分 0.00 差额。",
+    },
+    {
+        "id": "REC_LOAN_INT_INC_S",
+        "name": "短期贷款计提利息收入 (年累计·不含税)",
+        "domain": "贷款业务",
+        "priority": 59,
+        "enabled": 1,
+        "metric_code": "FC-CRD-02-0035-B",
+        "metric_name": "贷款计提利息收入",
+        "metric_mode": "ytd",
+        "metric_dim_filters": [{"key": "LOAN_BIZ_SUB_CLASS", "op": "eq", "vals": ["LN_ZY000117"]}],
+        "metric_divisor": 1.06,
+        "fin_field": "BAL_END",
+        "fin_subj_patterns": ["6011040101", "6011040201"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 10.0,
+        "p1_pct": 0.0005,
+        "p0_pct": 0.005,
+        "p0_abs": 200000.0,
+        "caliber_note": "按 LOAN_BIZ_SUB_CLASS=LN_ZY000117 切分短期流动资金贷款计提利息收入，经 ÷1.06 价税分离后对标短期贷款利息收入(6011040101 + 6011040201)，4.52亿规模下差额低于 1 元。",
+    },
+    {
+        "id": "REC_LOAN_INT_INC_ML",
+        "name": "中长期贷款计提利息收入 (年累计·不含税)",
+        "domain": "贷款业务",
+        "priority": 60,
+        "enabled": 1,
+        "metric_code": "FC-CRD-02-0035-B",
+        "metric_name": "贷款计提利息收入",
+        "metric_mode": "ytd",
+        "metric_dim_filters": [{"key": "LOAN_BIZ_SUB_CLASS", "op": "in", "vals": ["LN_SDL000006", "LN_ZY000004", "LN_ZY000119", "LN_ZY000120", "ICF_BLN000226"]}],
+        "metric_divisor": 1.06,
+        "fin_field": "BAL_END",
+        "fin_subj_patterns": ["6011040102"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 10.0,
+        "p1_pct": 0.0005,
+        "p0_pct": 0.005,
+        "p0_abs": 200000.0,
+        "caliber_note": "按中长期/银团/固贷及2025年买方信贷(ICF_BLN000226)子类切分贷款计提利息收入，经 ÷1.06 价税分离后对标中长期贷款利息收入(6011040102)，全期差额低于 1 元。",
+    },
+    # ---- 表外业务 (10条: 票据承兑 4项 + 保函 6项，源 dwd_fin_genr_ldgr_acont_asb 核心表外 990102*) ----
+    {
+        "id": "REC_ASB_ACPT_BAL",
+        "name": "票据承兑余额 (表外)",
+        "domain": "表外业务",
+        "priority": 62,
+        "enabled": 1,
+        "metric_code": "FC-CRD-03-0017-B",
+        "metric_name": "票据承兑余额",
+        "metric_mode": "daily",
+        "metric_dim_filters": [],
+        "metric_divisor": 1.0,
+        "fin_field": "ASB_END_BAL",
+        "fin_subj_patterns": ["99010201%"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.0005,
+        "p0_pct": 0.005,
+        "p0_abs": 500000.0,
+        "caliber_note": "对标核心分户账表外已承兑商业汇票(99010201*，含电票 9901020102)期末余额；正常跑批日精确到分 0.00 差额，指标断更立即触发 P0。",
+    },
+    {
+        "id": "REC_ASB_ACPT_AVG",
+        "name": "票据承兑余额年日均 (表外)",
+        "domain": "表外业务",
+        "priority": 63,
+        "enabled": 1,
+        "metric_code": "FC-CRD-03-0012-C",
+        "metric_name": "票据承兑余额年日均",
+        "metric_mode": "daily",
+        "metric_dim_filters": [],
+        "metric_divisor": 1.0,
+        "fin_field": "ASB_YTD_AVG_BAL",
+        "fin_subj_patterns": ["99010201%"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.0005,
+        "p0_pct": 0.01,
+        "p0_abs": 2000000.0,
+        "caliber_note": "对标核心分户账表外已承兑商业汇票(99010201*)本年日均余额(年初至今每日余额累加÷当年已过自然天数)；2026年340/344天精确0.00差额，仅1/16~18(-1,810.34万/日)与11/26(+785.97万)因票据到期与核心分户账核销跨日时差致净差-4,645.04万(年日均-13.50万/-0.0607%)。",
+    },
+    {
+        "id": "REC_ASB_ACPT_ISSUE_YTD",
+        "name": "承兑出票金额 (年累计·表外)",
+        "domain": "表外业务",
+        "priority": 64,
+        "enabled": 1,
+        "metric_code": "FC-CRD-03-0002-B",
+        "metric_name": "承兑出票金额",
+        "metric_mode": "ytd",
+        "metric_dim_filters": [],
+        "metric_divisor": 1.0,
+        "fin_field": "ASB_YTD_DEBIT",
+        "fin_subj_patterns": ["99010201%"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.0005,
+        "p0_pct": 0.005,
+        "p0_abs": 500000.0,
+        "caliber_note": "对标核心分户账表外已承兑汇票(99010201*)本年累计借方发生额(承兑签发出票)；正常日精确到分 0.00 差额，可定位出票漏记。",
+    },
+    {
+        "id": "REC_ASB_ACPT_MATURE_DAY",
+        "name": "票据承兑兑付/到期金额 (当日·表外)",
+        "domain": "表外业务",
+        "priority": 65,
+        "enabled": 1,
+        "metric_code": "FC-CRD-03-0001-B",
+        "metric_name": "票据承兑金额",
+        "metric_mode": "daily",
+        "metric_dim_filters": [],
+        "metric_divisor": 1.0,
+        "fin_field": "ASB_CRDT",
+        "fin_subj_patterns": ["99010201%"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.001,
+        "p0_pct": 0.01,
+        "p0_abs": 500000.0,
+        "caliber_note": "对标核心分户账表外已承兑汇票(99010201*)当日贷方发生额(承兑到期解付)；近60日 59 天精确到分 0.00 差额。",
+    },
+    {
+        "id": "REC_ASB_GUART_BAL",
+        "name": "保函余额 (表外)",
+        "domain": "表外业务",
+        "priority": 66,
+        "enabled": 1,
+        "metric_code": "FC-CRD-05-0050-B",
+        "metric_name": "保函余额",
+        "metric_mode": "daily",
+        "metric_dim_filters": [],
+        "metric_divisor": 1.0,
+        "fin_field": "ASB_END_BAL",
+        "fin_subj_patterns": ["99010202"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.0005,
+        "p0_pct": 0.005,
+        "p0_abs": 500000.0,
+        "caliber_note": "对标核心分户账表外担保余额科目(99010202)期末余额；近60日全程 100% 精确到分 0.00 差额。",
+    },
+    {
+        "id": "REC_ASB_GUART_AVG",
+        "name": "保函余额年日均 (表外)",
+        "domain": "表外业务",
+        "priority": 67,
+        "enabled": 1,
+        "metric_code": "FC-CRD-05-0040-C",
+        "metric_name": "保函余额年日均",
+        "metric_mode": "daily",
+        "metric_dim_filters": [],
+        "metric_divisor": 1.0,
+        "fin_field": "ASB_YTD_AVG_BAL",
+        "fin_subj_patterns": ["99010202"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.0005,
+        "p0_pct": 0.005,
+        "p0_abs": 500000.0,
+        "caliber_note": "对标核心分户账表外担保余额(99010202)本年日均余额；正常日精确到分 0.00 差额。",
+    },
+    {
+        "id": "REC_ASB_GUART_OPEN_YTD",
+        "name": "开立保函金额 (年累计·表外)",
+        "domain": "表外业务",
+        "priority": 68,
+        "enabled": 1,
+        "metric_code": "FC-CRD-05-0018-B",
+        "metric_name": "开立保函金额",
+        "metric_mode": "ytd",
+        "metric_dim_filters": [],
+        "metric_divisor": 1.0,
+        "fin_field": "ASB_YTD_DEBIT",
+        "fin_subj_patterns": ["99010202"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.0005,
+        "p0_pct": 0.005,
+        "p0_abs": 200000.0,
+        "caliber_note": "对标核心分户账表外担保余额(99010202)本年累计借方发生额(开立保函)；近60日全程 100% 精确到分 0.00 差额。",
+    },
+    {
+        "id": "REC_ASB_GUART_CANCEL_YTD",
+        "name": "注销保函金额 (年累计·表外)",
+        "domain": "表外业务",
+        "priority": 69,
+        "enabled": 1,
+        "metric_code": "FC-CRD-05-0019-B",
+        "metric_name": "注销保函金额",
+        "metric_mode": "ytd",
+        "metric_dim_filters": [],
+        "metric_divisor": 1.0,
+        "fin_field": "ASB_YTD_CRDT",
+        "fin_subj_patterns": ["99010202"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.0005,
+        "p0_pct": 0.005,
+        "p0_abs": 200000.0,
+        "caliber_note": "对标核心分户账表外担保余额(99010202)本年累计贷方发生额(保函到期注销)；近60日全程 100% 精确到分 0.00 差额。",
+    },
+    {
+        "id": "REC_ASB_GUART_OPEN_AVG",
+        "name": "保函开立年日均 (表外)",
+        "domain": "表外业务",
+        "priority": 70,
+        "enabled": 1,
+        "metric_code": "FC-CRD-05-0043-C",
+        "metric_name": "保函开立年日均",
+        "metric_mode": "daily",
+        "metric_dim_filters": [],
+        "metric_divisor": 1.0,
+        "fin_field": "ASB_YTD_AVG_DEBIT",
+        "fin_subj_patterns": ["99010202"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.0005,
+        "p0_pct": 0.005,
+        "p0_abs": 100000.0,
+        "caliber_note": "对标核心分户账表外担保余额(99010202)本年日均借方发生额；正常日精确到分 0.00 差额。",
+    },
+    {
+        "id": "REC_ASB_GUART_CANCEL_AVG",
+        "name": "注销保函年日均 (表外)",
+        "domain": "表外业务",
+        "priority": 71,
+        "enabled": 1,
+        "metric_code": "FC-CRD-05-0051-C",
+        "metric_name": "注销保函年日均",
+        "metric_mode": "daily",
+        "metric_dim_filters": [],
+        "metric_divisor": 1.0,
+        "fin_field": "ASB_YTD_AVG_CRDT",
+        "fin_subj_patterns": ["99010202"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.0005,
+        "p0_pct": 0.005,
+        "p0_abs": 100000.0,
+        "caliber_note": "对标核心分户账表外担保余额(99010202)本年日均贷方发生额；正常日精确到分 0.00 差额。",
+    },
+    # ---- 贴现业务 (6条: 余额 + 日均 + 新增年累计 + 新增年日均 + 解付年累计 + 贴现利息调整) ----
+    {
+        "id": "REC_DISN_FACE_BAL",
+        "name": "票据贴现面值余额",
+        "domain": "贴现业务",
+        "priority": 75,
+        "enabled": 1,
+        "metric_code": "FC-CRD-04-0010-B",
+        "metric_name": "票据贴现面值余额",
+        "metric_mode": "daily",
+        "metric_dim_filters": [],
+        "metric_divisor": 1.0,
+        "fin_field": "BAL_END",
+        "fin_subj_patterns": ["1301%01"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.001,
+        "p0_pct": 0.005,
+        "p0_abs": 100000.0,
+        "caliber_note": "对标贴现资产面值科目(1301*01，不含利息调整项 1301*02)；正常日 0.00 差额。若指标断更而科目仍有余额将立即触发 P0 高危预警。",
+    },
+    {
+        "id": "REC_DISN_FACE_AVG",
+        "name": "票据贴现面值余额年日均",
+        "domain": "贴现业务",
+        "priority": 76,
+        "enabled": 1,
+        "metric_code": "FC-CRD-04-0029-C",
+        "metric_name": "票据贴现面值余额日均",
+        "metric_mode": "daily",
+        "metric_dim_filters": [],
+        "metric_divisor": 1.0,
+        "fin_field": "DAILY_AVG",
+        "fin_subj_patterns": ["1301%01"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.005,
+        "p0_pct": 0.05,
+        "p0_abs": 100000.0,
+        "caliber_note": "对标贴现资产面值科目(1301*01)本年日均余额(DAILY_AVG)；若放款业务日与总账入账日存在跨日时差(如 2026-11-10 当日放款次日入总账，相差 1/345≈1.80万元)，将在本规则精准留痕暴露。",
+    },
+    {
+        "id": "REC_ASB_DISN_NEW_YTD",
+        "name": "票据贴现新增金额 (年累计)",
+        "domain": "贴现业务",
+        "priority": 77,
+        "enabled": 1,
+        "metric_code": "FC-CRD-04-0002-B",
+        "metric_name": "票据贴现新增金额",
+        "metric_mode": "ytd",
+        "metric_dim_filters": [],
+        "metric_divisor": 1.0,
+        "fin_field": "ASB_YTD_DEBIT",
+        "fin_subj_patterns": ["1301%01"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.001,
+        "p0_pct": 0.01,
+        "p0_abs": 100000.0,
+        "caliber_note": "对标核心分户账贴现资产面值(1301*01)本年累计借方发生额(新增贴现面值投放)；正常日精确到分 0.00 差额。",
+    },
+    {
+        "id": "REC_ASB_DISN_NEW_AVG",
+        "name": "票据贴现新增金额年日均",
+        "domain": "贴现业务",
+        "priority": 78,
+        "enabled": 1,
+        "metric_code": "FC-CRD-04-0046-C",
+        "metric_name": "票据贴现新增金额年日均",
+        "metric_mode": "daily",
+        "metric_dim_filters": [],
+        "metric_divisor": 1.0,
+        "fin_field": "ASB_YTD_AVG_DEBIT",
+        "fin_subj_patterns": ["1301%01"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.001,
+        "p0_pct": 0.01,
+        "p0_abs": 50000.0,
+        "caliber_note": "对标核心分户账贴现资产面值(1301*01)本年日均借方发生额(本年累计新增贴现÷当年已过自然天数)；精确到分 0.00 差额。",
+    },
+    {
+        "id": "REC_ASB_DISN_MATURE_YTD",
+        "name": "票据贴现解付金额 (年累计)",
+        "domain": "贴现业务",
+        "priority": 79,
+        "enabled": 1,
+        "metric_code": "FC-CRD-04-0047-B",
+        "metric_name": "票据贴现解付金额",
+        "metric_mode": "ytd",
+        "metric_dim_filters": [],
+        "metric_divisor": 1.0,
+        "fin_field": "ASB_YTD_CRDT",
+        "fin_subj_patterns": ["1301%01"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.001,
+        "p0_pct": 0.01,
+        "p0_abs": 100000.0,
+        "caliber_note": "对标核心分户账贴现资产面值(1301*01)本年累计贷方发生额(贴现到期解付回收)；2025/2026 年度均精确 0.00 差额。",
+    },
+    {
+        "id": "REC_ASB_DISN_INT_ADJ_YTD",
+        "name": "票据贴现利息收入/利息调整 (年累计·不含税)",
+        "domain": "贴现业务",
+        "priority": 80,
+        "enabled": 1,
+        "metric_code": "FC-CRD-04-0042-B",
+        "metric_name": "票据贴现利息收入",
+        "metric_mode": "ytd",
+        "metric_dim_filters": [],
+        "metric_divisor": 1.06,
+        "fin_field": "ASB_YTD_CRDT",
+        "fin_subj_patterns": ["1301%02"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.001,
+        "p0_pct": 0.01,
+        "p0_abs": 50000.0,
+        "caliber_note": "贴现发放当日扣收含税贴现息，财务扣除 6% 增值税后计入贴现资产-利息调整(1301*02)贷方并在存续期摊销；指标经 ÷1.06 价税分离后与 1301*02 年累计贷方精确 0.00 差额。",
+    },
+    # ---- 中间业务 (3条) ----
+    {
+        "id": "REC_FEE_ENTRUST",
+        "name": "委托贷款手续费收入 (年累计·不含税)",
+        "domain": "中间业务",
+        "priority": 84,
+        "enabled": 1,
+        "metric_code": "FC-CRD-02-0053-B",
+        "metric_name": "委托贷款手续费收入",
+        "metric_mode": "ytd",
+        "metric_dim_filters": [],
+        "metric_divisor": 1.06,
+        "fin_field": "BAL_END",
+        "fin_subj_patterns": ["60210101"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.001,
+        "p0_pct": 0.01,
+        "p0_abs": 10000.0,
+        "caliber_note": "业务指标含6%增值税，财务科目 60210101(受托贷款手续费收入)不含税；经 ÷1.06 价税分离后持续精确到 0.01 元。",
+    },
+    {
+        "id": "REC_FEE_ACPT",
+        "name": "票据承兑手续费收入 (年累计)",
+        "domain": "中间业务",
+        "priority": 86,
+        "enabled": 1,
+        "metric_code": "FC-CRD-03-0019-B",
+        "metric_name": "票据承兑手续费",
+        "metric_mode": "ytd",
+        "metric_dim_filters": [],
+        "metric_divisor": 1.0,
+        "fin_field": "BAL_END",
+        "fin_subj_patterns": ["60210104"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.001,
+        "p0_pct": 0.01,
+        "p0_abs": 10000.0,
+        "caliber_note": "对标票据承兑手续费收入(60210104)，指标已按不含税口径入库，全程精确到分 0.00 差额。",
+    },
+    {
+        "id": "REC_FEE_GUART",
+        "name": "保函手续费收入 (年累计)",
+        "domain": "中间业务",
+        "priority": 88,
+        "enabled": 1,
+        "metric_code": "FC-CRD-05-0056-B",
+        "metric_name": "保函手续费",
+        "metric_mode": "ytd",
+        "metric_dim_filters": [],
+        "metric_divisor": 1.0,
+        "fin_field": "BAL_END",
+        "fin_subj_patterns": ["60210106"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.001,
+        "p0_pct": 0.01,
+        "p0_abs": 10000.0,
+        "caliber_note": "对标保函手续费收入(60210106)；正常日 0.00 差额，用于监控保函收费漏记或滞后。",
+    },
+    # ---- 风控合规 (2条) ----
+    {
+        "id": "REC_RSK_OVERDUE",
+        "name": "贷款逾期本金余额",
+        "domain": "风控合规",
+        "priority": 92,
+        "enabled": 1,
+        "metric_code": "FC-RSK-01-0001-B",
+        "metric_name": "贷款逾期金额",
+        "metric_mode": "daily",
+        "metric_dim_filters": [],
+        "metric_divisor": 1.0,
+        "fin_field": "BAL_END",
+        "fin_subj_patterns": ["130302%"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.001,
+        "p0_pct": 0.01,
+        "p0_abs": 100000.0,
+        "caliber_note": "对标逾期贷款本金科目(130302*)；若指标未扣减部分归还本金而总账已冲减，将持续暴露固定尾差。",
+    },
+    {
+        "id": "REC_RSK_LDR",
+        "name": "存贷款比例 (%)",
+        "domain": "风控合规",
+        "priority": 94,
+        "enabled": 1,
+        "metric_code": "FC-RSK-06-0002-C",
+        "metric_name": "存贷款比例",
+        "metric_mode": "daily",
+        "metric_dim_filters": [],
+        "metric_divisor": 1.0,
+        "fin_field": "RATIO_BAL_END",
+        "fin_subj_patterns": ["1303%", "13210101"],
+        "fin_denom_patterns": ["2011%", "2002%"],
+        "unit": "%",
+        "abs_tol": 0.01,
+        "p1_pct": 0.002,
+        "p0_pct": 0.02,
+        "p0_abs": 0.5,
+        "caliber_note": "综合监管风控复核：业务存贷款比例(%) vs 财务总账 (贷款1303*+受托贷款13210101) ÷ (吸收存款2011*+保证金2002*) × 100；正常日精确到 0.0001%。",
+    },
+    # ---- 同业投资 (16条: 6项独立业务台账月末快照真·业财对账 + 10项日频资金运作余额/日均/收益核对) ----
+    {
+        "id": "REC_INV_BOND_BAL",
+        "name": "债券持仓账面余额 (月末·独立台账)",
+        "domain": "同业投资",
+        "priority": 100,
+        "enabled": 1,
+        "metric_code": "FC-INV-01-0001-B",
+        "metric_name": "金融投资账面余额",
+        "metric_mode": "month_end",
+        "metric_dim_filters": [{"key": "INV_TYPE", "op": "eq", "vals": ["债券"]}],
+        "metric_divisor": 1.0,
+        "fin_field": "BAL_END",
+        "fin_subj_patterns": ["15010101", "15010201"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.0001,
+        "p0_pct": 0.001,
+        "p0_abs": 1000000.0,
+        "caliber_note": "源自独立投资台账(ods_jds_bl_zqcyqk_sn)按 INV_TYPE=债券 切片，月末对标债权投资-债券成本(15010101) + 利息调整(15010201)；2025-01 至 2026-11 连续 23 个月末全程精确到分 0.00 差额。",
+    },
+    {
+        "id": "REC_INV_FUND_BAL",
+        "name": "公募基金账面余额 (月末·独立台账)",
+        "domain": "同业投资",
+        "priority": 101,
+        "enabled": 1,
+        "metric_code": "FC-INV-01-0001-B",
+        "metric_name": "金融投资账面余额",
+        "metric_mode": "month_end",
+        "metric_dim_filters": [{"key": "INV_TYPE", "op": "eq", "vals": ["基金"]}],
+        "metric_divisor": 1.0,
+        "fin_field": "BAL_END",
+        "fin_subj_patterns": ["11010103", "11010203"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.0001,
+        "p0_pct": 0.001,
+        "p0_abs": 500000.0,
+        "caliber_note": "源自独立基金持仓台账(ods_jds_bl_gmjj_sn)按 INV_TYPE=基金 切片，月末对标交易性金融资产-基金成本(11010103) + 公允价值变动(11010203)；连续 23 个月末精确 0.00 差额。",
+    },
+    {
+        "id": "REC_INV_FUND_COST",
+        "name": "公募基金历史成本 (月末·独立台账)",
+        "domain": "同业投资",
+        "priority": 102,
+        "enabled": 1,
+        "metric_code": "FC-INV-01-0002-B",
+        "metric_name": "金融投资历史成本",
+        "metric_mode": "month_end",
+        "metric_dim_filters": [{"key": "INV_TYPE", "op": "eq", "vals": ["基金"]}],
+        "metric_divisor": 1.0,
+        "fin_field": "BAL_END",
+        "fin_subj_patterns": ["11010103"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.0001,
+        "p0_pct": 0.001,
+        "p0_abs": 500000.0,
+        "caliber_note": "源自独立基金持仓台账历史成本，月末对标交易性金融资产-基金成本(11010103)；连续 23 个月末精确 0.00 差额。",
+    },
+    {
+        "id": "REC_INV_IBK_TIME_BIZ",
+        "name": "存放同业定期业务余额 (月末·独立台账)",
+        "domain": "同业投资",
+        "priority": 103,
+        "enabled": 1,
+        "metric_code": "FC-INV-02-0001-B",
+        "metric_name": "存放同业定期余额",
+        "metric_mode": "month_end",
+        "metric_dim_filters": [],
+        "metric_divisor": 1.0,
+        "fin_field": "BAL_END",
+        "fin_subj_patterns": ["10110102"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.0001,
+        "p0_pct": 0.001,
+        "p0_abs": 1000000.0,
+        "caliber_note": "源自独立同业存款台账(ods_jds_bl_tycfye_sn，T-1到数)，月末对标存放同业款项-定期(10110102，500+亿元规模)；月末精确到分 0.00 差额。",
+    },
+    {
+        "id": "REC_INV_NCD_PAR_BIZ",
+        "name": "同业存单持仓面值 (月末·独立台账)",
+        "domain": "同业投资",
+        "priority": 104,
+        "enabled": 1,
+        "metric_code": "FC-INV-02-0002-B",
+        "metric_name": "同业存单持仓面值",
+        "metric_mode": "month_end",
+        "metric_dim_filters": [],
+        "metric_divisor": 1.0,
+        "fin_field": "BAL_END",
+        "fin_subj_patterns": ["15030102"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.0001,
+        "p0_pct": 0.001,
+        "p0_abs": 1000000.0,
+        "caliber_note": "源自独立同业存单台账(ods_jds_bl_tycdcyqk_sn)持仓面值，月末对标其他债权投资-同业存单成本/面值(15030102，336亿元规模)；月末精确到分 0.00 差额。",
+    },
+    {
+        "id": "REC_INV_NCD_NET_BIZ",
+        "name": "同业存单账面净值 (月末·独立台账)",
+        "domain": "同业投资",
+        "priority": 105,
+        "enabled": 1,
+        "metric_code": "FC-INV-02-0003-B",
+        "metric_name": "同业存单账面净值",
+        "metric_mode": "month_end",
+        "metric_dim_filters": [],
+        "metric_divisor": 1.0,
+        "fin_field": "BAL_END",
+        "fin_subj_patterns": ["15030102", "15030202", "15030302"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 1.0,
+        "p1_pct": 0.0001,
+        "p0_pct": 0.001,
+        "p0_abs": 1000000.0,
+        "caliber_note": "源自独立同业存单台账摊余净值，月末对标其他债权投资-同业存单面值(15030102)+公允价值变动(15030202)+利息调整(15030302)；月末精确到分 0.00 差额。",
+    },
+    {
+        "id": "REC_INV_IBK_TIME_BAL_D",
+        "name": "存放同业定期余额 (日频)",
+        "domain": "同业投资",
+        "priority": 106,
+        "enabled": 1,
+        "metric_code": "FC-OPR-04-0002-B",
+        "metric_name": "经营预算期末规模",
+        "metric_mode": "daily",
+        "metric_dim_filters": [
+            {"key": "BIZ_MODULE", "op": "eq", "vals": ["存放同业"]},
+            {"key": "BIZ_TYPE", "op": "eq", "vals": ["明细"]},
+            {"key": "DETAIL_CAT", "op": "eq", "vals": ["存放同业款项——定期"]},
+            {"key": "PERIOD_FLAG", "op": "eq", "vals": ["CY"]},
+        ],
+        "metric_divisor": 0.0001,
+        "fin_field": "BAL_END",
+        "fin_subj_patterns": ["10110102"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 100.0,
+        "p1_pct": 0.0001,
+        "p0_pct": 0.001,
+        "p0_abs": 1000000.0,
+        "caliber_note": "资金运作预算指标(万元口径，÷0.0001 折元，容差 100 元覆盖 0.01 万元舍入)日频对标存放同业定期(10110102)，用于捕获日间跑批错期与口径偏离。",
+    },
+    {
+        "id": "REC_INV_IBK_TIME_AVG_D",
+        "name": "存放同业定期年日均 (日频)",
+        "domain": "同业投资",
+        "priority": 107,
+        "enabled": 1,
+        "metric_code": "FC-OPR-04-0001-B",
+        "metric_name": "经营预算日均规模",
+        "metric_mode": "daily",
+        "metric_dim_filters": [
+            {"key": "BIZ_MODULE", "op": "eq", "vals": ["存放同业"]},
+            {"key": "BIZ_TYPE", "op": "eq", "vals": ["明细"]},
+            {"key": "DETAIL_CAT", "op": "eq", "vals": ["存放同业款项——定期"]},
+            {"key": "PERIOD_FLAG", "op": "eq", "vals": ["CY"]},
+        ],
+        "metric_divisor": 0.0001,
+        "fin_field": "DAILY_AVG",
+        "fin_subj_patterns": ["10110102"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 100.0,
+        "p1_pct": 0.0001,
+        "p0_pct": 0.001,
+        "p0_abs": 1000000.0,
+        "caliber_note": "存放同业定期年日均规模(万元折元)日频对标 10110102 DAILY_AVG，573亿规模下差额低于 50 元。",
+    },
+    {
+        "id": "REC_INV_IBK_TIME_INC_D",
+        "name": "存放同业定期利息收入 (日频)",
+        "domain": "同业投资",
+        "priority": 108,
+        "enabled": 1,
+        "metric_code": "FC-OPR-04-0004-B",
+        "metric_name": "经营预算损益金额",
+        "metric_mode": "daily",
+        "metric_dim_filters": [
+            {"key": "BIZ_MODULE", "op": "eq", "vals": ["存放同业"]},
+            {"key": "BIZ_TYPE", "op": "eq", "vals": ["明细"]},
+            {"key": "DETAIL_CAT", "op": "eq", "vals": ["存放同业款项——定期"]},
+            {"key": "PERIOD_FLAG", "op": "eq", "vals": ["CY"]},
+        ],
+        "metric_divisor": 0.0001,
+        "fin_field": "BAL_END",
+        "fin_subj_patterns": ["6011020102"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 100.0,
+        "p1_pct": 0.0005,
+        "p0_pct": 0.005,
+        "p0_abs": 500000.0,
+        "caliber_note": "存放同业定期损益金额(万元折元)日频对标存放同业定期利息收入(6011020102)，8.80亿规模下差额低于 50 元。",
+    },
+    {
+        "id": "REC_INV_IBK_DEM_BAL_D",
+        "name": "存放同业活期余额 (日频)",
+        "domain": "同业投资",
+        "priority": 109,
+        "enabled": 1,
+        "metric_code": "FC-OPR-04-0002-B",
+        "metric_name": "经营预算期末规模",
+        "metric_mode": "daily",
+        "metric_dim_filters": [
+            {"key": "BIZ_MODULE", "op": "eq", "vals": ["存放同业"]},
+            {"key": "BIZ_TYPE", "op": "eq", "vals": ["明细"]},
+            {"key": "DETAIL_CAT", "op": "eq", "vals": ["存放同业款项——活期"]},
+            {"key": "PERIOD_FLAG", "op": "eq", "vals": ["CY"]},
+        ],
+        "metric_divisor": 0.0001,
+        "fin_field": "BAL_END",
+        "fin_subj_patterns": ["10110101", "100201", "1012%"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 100.0,
+        "p1_pct": 0.0001,
+        "p0_pct": 0.001,
+        "p0_abs": 1000000.0,
+        "caliber_note": "存放同业活期规模(万元折元)日频对标纯人民币存放同业活期(10110101) + 银行存款活期(100201) + 结算备付金/存出资金(1012*)；注意指标源 dws_bal_fetch 含月末「外币存放同业款项」手工调整，而 dwd_fin_subj_bal 仅含人民币，外币余额非零期间差额即对应外币折人民币金额。",
+    },
+    {
+        "id": "REC_INV_NCD_BAL_D",
+        "name": "同业存单账面余额 (日频)",
+        "domain": "同业投资",
+        "priority": 110,
+        "enabled": 1,
+        "metric_code": "FC-OPR-04-0002-B",
+        "metric_name": "经营预算期末规模",
+        "metric_mode": "daily",
+        "metric_dim_filters": [
+            {"key": "BIZ_MODULE", "op": "eq", "vals": ["存放同业"]},
+            {"key": "BIZ_TYPE", "op": "eq", "vals": ["明细"]},
+            {"key": "DETAIL_CAT", "op": "eq", "vals": ["同业存单"]},
+            {"key": "PERIOD_FLAG", "op": "eq", "vals": ["CY"]},
+        ],
+        "metric_divisor": 0.0001,
+        "fin_field": "BAL_END",
+        "fin_subj_patterns": ["15030102", "15030302"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 100.0,
+        "p1_pct": 0.0001,
+        "p0_pct": 0.001,
+        "p0_abs": 1000000.0,
+        "caliber_note": "同业存单期末规模(万元折元)日频对标其他债权投资-同业存单面值(15030102) + 利息调整(15030302)，363亿规模下差额低于 50 元。",
+    },
+    {
+        "id": "REC_INV_NCD_AVG_D",
+        "name": "同业存单年日均 (日频)",
+        "domain": "同业投资",
+        "priority": 111,
+        "enabled": 1,
+        "metric_code": "FC-OPR-04-0001-B",
+        "metric_name": "经营预算日均规模",
+        "metric_mode": "daily",
+        "metric_dim_filters": [
+            {"key": "BIZ_MODULE", "op": "eq", "vals": ["存放同业"]},
+            {"key": "BIZ_TYPE", "op": "eq", "vals": ["明细"]},
+            {"key": "DETAIL_CAT", "op": "eq", "vals": ["同业存单"]},
+            {"key": "PERIOD_FLAG", "op": "eq", "vals": ["CY"]},
+        ],
+        "metric_divisor": 0.0001,
+        "fin_field": "DAILY_AVG",
+        "fin_subj_patterns": ["15030102", "15030302"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 100.0,
+        "p1_pct": 0.0001,
+        "p0_pct": 0.001,
+        "p0_abs": 1000000.0,
+        "caliber_note": "同业存单年日均规模(万元折元)日频对标 15030102 + 15030302 DAILY_AVG，288亿规模下差额低于 50 元。",
+    },
+    {
+        "id": "REC_INV_NCD_INC_D",
+        "name": "同业存单投资收益 (日频)",
+        "domain": "同业投资",
+        "priority": 112,
+        "enabled": 1,
+        "metric_code": "FC-OPR-04-0004-B",
+        "metric_name": "经营预算损益金额",
+        "metric_mode": "daily",
+        "metric_dim_filters": [
+            {"key": "BIZ_MODULE", "op": "eq", "vals": ["存放同业"]},
+            {"key": "BIZ_TYPE", "op": "eq", "vals": ["明细"]},
+            {"key": "DETAIL_CAT", "op": "eq", "vals": ["同业存单"]},
+            {"key": "PERIOD_FLAG", "op": "eq", "vals": ["CY"]},
+        ],
+        "metric_divisor": 0.0001,
+        "fin_field": "BAL_END",
+        "fin_subj_patterns": ["60111302", "61110304"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 100.0,
+        "p1_pct": 0.0005,
+        "p0_pct": 0.005,
+        "p0_abs": 500000.0,
+        "caliber_note": "同业存单损益金额(万元折元)日频对标其他债权投资利息收入(60111302) + 同业存单差价收入(61110304)，4.26亿规模下差额低于 50 元。",
+    },
+    {
+        "id": "REC_INV_RESV_BAL_D",
+        "name": "存放央行准备金余额 (日频)",
+        "domain": "同业投资",
+        "priority": 113,
+        "enabled": 1,
+        "metric_code": "FC-OPR-04-0002-B",
+        "metric_name": "经营预算期末规模",
+        "metric_mode": "daily",
+        "metric_dim_filters": [
+            {"key": "BIZ_MODULE", "op": "eq", "vals": ["存款准备金"]},
+            {"key": "BIZ_TYPE", "op": "eq", "vals": ["明细"]},
+            {"key": "DETAIL_CAT", "op": "eq", "vals": ["存款准备金"]},
+            {"key": "PERIOD_FLAG", "op": "eq", "vals": ["CY"]},
+        ],
+        "metric_divisor": 0.0001,
+        "fin_field": "BAL_END",
+        "fin_subj_patterns": ["100301"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 100.0,
+        "p1_pct": 0.0001,
+        "p0_pct": 0.001,
+        "p0_abs": 1000000.0,
+        "caliber_note": "存款准备金期末规模(万元折元)日频对标纯人民币存放央行款项(100301 人行营业管理部)；注意指标源 dws_bal_fetch 含月末「外币存款准备金」手工调整，而 dwd_fin_subj_bal 仅含人民币，外币余额非零期间差额即对应美元/外币准备金折人民币金额。",
+    },
+    {
+        "id": "REC_INV_BOND_BAL_D",
+        "name": "债券投资账面余额 (日频)",
+        "domain": "同业投资",
+        "priority": 114,
+        "enabled": 1,
+        "metric_code": "FC-OPR-04-0002-B",
+        "metric_name": "经营预算期末规模",
+        "metric_mode": "daily",
+        "metric_dim_filters": [
+            {"key": "BIZ_MODULE", "op": "eq", "vals": ["证券投资"]},
+            {"key": "BIZ_TYPE", "op": "eq", "vals": ["明细"]},
+            {"key": "DETAIL_CAT", "op": "eq", "vals": ["债券"]},
+            {"key": "PERIOD_FLAG", "op": "eq", "vals": ["CY"]},
+        ],
+        "metric_divisor": 0.0001,
+        "fin_field": "BAL_END",
+        "fin_subj_patterns": ["15010101", "15010201"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 100.0,
+        "p1_pct": 0.0001,
+        "p0_pct": 0.001,
+        "p0_abs": 1000000.0,
+        "caliber_note": "债券投资日频余额(万元折元)对标债权投资-债券成本(15010101) + 利息调整(15010201)，与月末独立台账 REC_INV_BOND_BAL 形成日/月双轨校验。",
+    },
+    {
+        "id": "REC_INV_BOND_INC_D",
+        "name": "债券投资收益 (日频)",
+        "domain": "同业投资",
+        "priority": 115,
+        "enabled": 1,
+        "metric_code": "FC-OPR-04-0004-B",
+        "metric_name": "经营预算损益金额",
+        "metric_mode": "daily",
+        "metric_dim_filters": [
+            {"key": "BIZ_MODULE", "op": "eq", "vals": ["证券投资"]},
+            {"key": "BIZ_TYPE", "op": "eq", "vals": ["明细"]},
+            {"key": "DETAIL_CAT", "op": "eq", "vals": ["债券"]},
+            {"key": "PERIOD_FLAG", "op": "eq", "vals": ["CY"]},
+        ],
+        "metric_divisor": 0.0001,
+        "fin_field": "BAL_END",
+        "fin_subj_patterns": ["60111201", "61110201"],
+        "fin_denom_patterns": [],
+        "unit": "元",
+        "abs_tol": 100.0,
+        "p1_pct": 0.0005,
+        "p0_pct": 0.005,
+        "p0_abs": 500000.0,
+        "caliber_note": "债券投资损益金额(万元折元)日频对标债权投资利息收入(60111201) + 债券差价收入(61110201)，3.66亿规模下差额低于 50 元。",
+    },
+]
 
 # 说明为何其余活跃指标未纳入总账对标(在前端「对标范围说明」弹窗中清晰展示)
 EXCLUDED_SCOPE_NOTES: list[dict[str, Any]] = [
@@ -248,24 +1991,14 @@ def build_dim_filter_sql(filters: list[dict[str, Any]]) -> tuple[str, list[str]]
     clauses: list[str] = []
     params: list[str] = []
     for f in norm:
-        key_u = f["key"].upper()
-        key_l = f["key"].lower()
-        op = f["op"]
-        or_parts: list[str] = []
-        for v in f["vals"]:
-            if op == "prefix":
-                pat_u = f'%"{key_u}":"{v}%'
-                pat_l = f'%"{key_l}":"{v}%'
-            else:  # eq / in
-                pat_u = f'%"{key_u}":"{v}"%'
-                pat_l = f'%"{key_l}":"{v}"%'
-            if key_u != key_l:
-                or_parts.append("(dim LIKE ? OR dim LIKE ?)")
-                params.extend([pat_u, pat_l])
-            else:
-                or_parts.append("dim LIKE ?")
-                params.append(pat_u)
-        clauses.append("(" + " OR ".join(or_parts) + ")")
+        expr = query.json_dim_value(f["key"])
+        vals = f["vals"]
+        if f["op"] == "prefix":
+            clauses.append("(" + " OR ".join(f"{expr} LIKE ?" for _ in vals) + ")")
+            params.extend(query.escape_like(v) + "%" for v in vals)
+        else:
+            clauses.append(f"{expr} IN ({', '.join('?' for _ in vals)})")
+            params.extend(vals)
     return " AND ".join(clauses), params
 
 
@@ -307,14 +2040,17 @@ def _now_str() -> str:
 
 
 def ensure_rules_seeded() -> None:
-    """幂等写入内置核心对标规则(支持 v1 -> v2 -> v3 增量补齐, 绝不覆盖用户修改或恢复用户已删规则)。"""
+    """幂等写入内置核心对标规则(支持 v1 -> v2 -> v3 -> v4 增量补齐, 绝不覆盖用户修改或恢复用户已删规则)。"""
     gov_store.ensure_initialized()
     conn = gov_store._connect()
     try:
         hit_v1 = conn.execute("SELECT v FROM kv_meta WHERE k = 'seeded_recon_rules_v1'").fetchone()
         hit_v2 = conn.execute("SELECT v FROM kv_meta WHERE k = 'seeded_recon_rules_v2'").fetchone()
         hit_v3 = conn.execute("SELECT v FROM kv_meta WHERE k = 'seeded_recon_rules_v3'").fetchone()
-        if hit_v1 and hit_v2 and hit_v3:
+        hit_v4 = conn.execute("SELECT v FROM kv_meta WHERE k = 'seeded_recon_rules_v4'").fetchone()
+        hit_v5 = conn.execute("SELECT v FROM kv_meta WHERE k = 'seeded_recon_rules_v5'").fetchone()
+        hit_v6 = conn.execute("SELECT v FROM kv_meta WHERE k = 'seeded_recon_rules_v6'").fetchone()
+        if hit_v1 and hit_v2 and hit_v3 and hit_v4 and hit_v5 and hit_v6:
             return
         now = _now_str()
         insert_sql = """
@@ -333,6 +2069,8 @@ def ensure_rules_seeded() -> None:
                 need_ids |= set(SEED_V2_RULE_IDS)
             if not hit_v3:
                 need_ids |= set(SEED_V3_RULE_IDS)
+            if not hit_v4:
+                need_ids |= set(SEED_V4_RULE_IDS)
             to_insert = [r for r in DEFAULT_RECON_RULES if r["id"] in need_ids]
         conn.executemany(
             insert_sql,
@@ -349,17 +2087,47 @@ def ensure_rules_seeded() -> None:
                 for r in to_insert
             ],
         )
-        # 已有旧库升级时，仅微调内置种子规则排序位，让各业务域母项与细项紧凑相邻
-        if hit_v1 and (not hit_v2 or not hit_v3):
+        # 已有旧库升级时，仅微调内置种子规则排序位与口径备注，让各业务域母项与细项紧凑相邻
+        if hit_v1 and (not hit_v2 or not hit_v3 or not hit_v4):
             conn.executemany(
                 "UPDATE recon_rules SET priority = ? WHERE id = ? AND origin = 'seed'",
                 [(int(r["priority"]), r["id"]) for r in DEFAULT_RECON_RULES],
+            )
+        # v5 升级：为自营贷款 4 条内置规则补齐历史 ICF_BLN 业务分类（2025-01~08 计入 1303 科目）
+        if hit_v1 and not hit_v5:
+            v5_ids = {"REC_LOAN_BAL_SELF", "REC_LOAN_BAL_SELF_ML", "REC_LOAN_AVG_SELF", "REC_LOAN_AVG_SELF_ML"}
+            conn.executemany(
+                "UPDATE recon_rules SET metric_dim_filters_json = ?, caliber_note = ?, updated_at = ? "
+                "WHERE id = ? AND origin = 'seed'",
+                [
+                    (json.dumps(r["metric_dim_filters"], ensure_ascii=False), r["caliber_note"], now, r["id"])
+                    for r in DEFAULT_RECON_RULES
+                    if r["id"] in v5_ids
+                ],
+            )
+        # v6 升级：为中长期贷款计提利息规则补齐 2025 买方信贷子类 ICF_BLN000226，并明晰外币手工调整对账口径说明
+        if hit_v1 and not hit_v6:
+            v6_ids = {"REC_LOAN_INT_INC_ML", "REC_INV_IBK_DEM_BAL_D", "REC_INV_RESV_BAL_D"}
+            conn.executemany(
+                "UPDATE recon_rules SET metric_dim_filters_json = ?, caliber_note = ?, updated_at = ? "
+                "WHERE id = ? AND origin = 'seed'",
+                [
+                    (json.dumps(r["metric_dim_filters"], ensure_ascii=False), r["caliber_note"], now, r["id"])
+                    for r in DEFAULT_RECON_RULES
+                    if r["id"] in v6_ids
+                ],
             )
         if not hit_v1:
             conn.execute("INSERT OR REPLACE INTO kv_meta(k, v) VALUES('seeded_recon_rules_v1', ?)", (now,))
         if not hit_v2:
             conn.execute("INSERT OR REPLACE INTO kv_meta(k, v) VALUES('seeded_recon_rules_v2', ?)", (now,))
-        conn.execute("INSERT OR REPLACE INTO kv_meta(k, v) VALUES('seeded_recon_rules_v3', ?)", (now,))
+        if not hit_v3:
+            conn.execute("INSERT OR REPLACE INTO kv_meta(k, v) VALUES('seeded_recon_rules_v3', ?)", (now,))
+        if not hit_v4:
+            conn.execute("INSERT OR REPLACE INTO kv_meta(k, v) VALUES('seeded_recon_rules_v4', ?)", (now,))
+        if not hit_v5:
+            conn.execute("INSERT OR REPLACE INTO kv_meta(k, v) VALUES('seeded_recon_rules_v5', ?)", (now,))
+        conn.execute("INSERT OR REPLACE INTO kv_meta(k, v) VALUES('seeded_recon_rules_v6', ?)", (now,))
         conn.commit()
     finally:
         conn.close()
@@ -399,7 +2167,7 @@ def validate_rule_payload(body: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("指标编码格式不合法")
     metric_mode = str(body.get("metric_mode") or "daily").strip().lower()
     if metric_mode not in ALLOWED_METRIC_MODES:
-        raise ValueError("指标计算方式仅支持 daily(当日合计) 或 ytd(本年累计)")
+        raise ValueError("指标计算方式仅支持 daily(当日合计) / ytd(本年累计) / month_end(月末快照)")
     fin_field = str(body.get("fin_field") or "BAL_END").strip().upper()
     if fin_field not in ALLOWED_FIN_FIELDS:
         raise ValueError(f"财务科目字段仅支持 {' / '.join(ALLOWED_FIN_FIELDS)}")
@@ -684,12 +2452,21 @@ def evaluate_day(
     }
 
 
+def _is_month_end_str(d_str: str) -> bool:
+    try:
+        dd = date.fromisoformat(d_str)
+        return (dd + timedelta(days=1)).day == 1
+    except ValueError:
+        return False
+
+
 def detect_rule_diagnostic(
     target_dt: str,
     dates: list[str],
     eval_by_dt: dict[str, dict[str, Any]],
     rule: dict[str, Any],
     rmb_only: bool = True,
+    snap_date: Optional[str] = None,
 ) -> dict[str, Any]:
     """针对当前对账日与近窗口序列进行智能根因归因。"""
     cur = eval_by_dt.get(target_dt) or {}
@@ -698,9 +2475,11 @@ def detect_rule_diagnostic(
     unit = rule.get("unit") or "元"
     abs_tol = float(rule.get("abs_tol") or 1.0)
     divisor = float(rule.get("metric_divisor") or 1.0)
+    is_me = rule.get("metric_mode") == "month_end"
+    me_tag = f"（月末快照 {snap_date}）" if (is_me and snap_date) else ""
 
     if status == "no_data":
-        return {"kind": "no_data", "label": "双边无数据", "detail": "当日指标与财务科目均无记录"}
+        return {"kind": "no_data", "label": "双边无数据", "detail": f"当日指标与财务科目均无记录{me_tag}"}
 
     if status == "missing_metric":
         last_m = next(
@@ -711,17 +2490,32 @@ def detect_rule_diagnostic(
         return {
             "kind": "missing_metric",
             "label": "指标断更/缺失",
-            "detail": f"当日财务科目有余额 {_fmt_amt(cur.get('fin_val'), unit)}，但指标侧无记录{tail}",
+            "detail": f"财务科目有余额 {_fmt_amt(cur.get('fin_val'), unit)}，但指标侧无记录{me_tag}{tail}",
         }
 
     if status == "missing_fin":
         return {
             "kind": "missing_fin",
             "label": "财务科目缺失",
-            "detail": f"当日指标有值 {_fmt_amt(cur.get('metric_adj'), unit)}，但财务科目侧无记录",
+            "detail": f"指标有值 {_fmt_amt(cur.get('metric_adj'), unit)}，但财务科目侧无记录{me_tag}",
         }
 
     if status == "matched":
+        if is_me and snap_date:
+            lbl = "月末快照一致" if snap_date == target_dt else f"上月末({snap_date})一致"
+            return {
+                "kind": "matched_month_end",
+                "label": lbl,
+                "detail": f"月末快照口径：截至最新已完成月末 {snap_date}，独立业务台账指标与财务总账科目完全一致",
+            }
+        if abs(divisor - 0.0001) < 1e-8:
+            mraw = cur.get("metric_raw")
+            mraw_txt = f"{mraw:,.2f}万元" if mraw is not None else "NULL"
+            return {
+                "kind": "matched_unit",
+                "label": "万元折元一致",
+                "detail": f"指标原值 {mraw_txt} 折算为 {_fmt_amt(cur.get('metric_adj'), unit)} 后与总账科目在容差({abs_tol:g}元)内一致",
+            }
         if abs(divisor - 1.0) > 1e-6:
             tax_pct = (divisor - 1.0) * 100
             return {
@@ -991,6 +2785,15 @@ def compute_reconciliation(
         )
 
         # 计算该规则在窗口内每一天的财务科目值
+        is_month_end_mode = (rule.get("metric_mode") == "month_end")
+        me_dates = [d for d in active_dates if _is_month_end_str(d)] if is_month_end_mode else []
+        eff_me_for_target = (
+            (eff_target if _is_month_end_str(eff_target) else max((md for md in me_dates if md <= eff_target), default=None))
+            if is_month_end_mode
+            else None
+        )
+        subj_collect_dt = eff_me_for_target if (is_month_end_mode and eff_me_for_target) else eff_target
+
         f_map: dict[str, Optional[float]] = {}
         target_subjects: list[dict[str, Any]] = []
         src_by_dt = asb_map if is_asb else fin_rows_by_dt
@@ -1006,7 +2809,7 @@ def compute_reconciliation(
             den_sum = 0.0
             den_hit = False
             sub_list: list[dict[str, Any]] = []
-            is_tgt = (d == eff_target)
+            is_tgt = (d == subj_collect_dt)
 
             for sr in day_rows:
                 sid = sr["subj_id"]
@@ -1039,7 +2842,7 @@ def compute_reconciliation(
             else:
                 f_map[d] = None
 
-            if d == eff_target:
+            if d == subj_collect_dt:
                 for entry in sub_list:
                     sr = entry["row"]
                     sid = sr["subj_id"]
@@ -1058,18 +2861,27 @@ def compute_reconciliation(
                     })
                 target_subjects.sort(key=lambda x: (0 if x["role"] == "numerator" else 1, -abs(x["val"]), x["subj_id"]))
 
-        # 逐日评估
+        # 逐日评估（month_end 模式按最新已完成月末快照评估，杜绝月中误报指标断更）
         eval_by_dt: dict[str, dict[str, Any]] = {}
         series: list[list[Any]] = []
         p0_days = p1_days = matched_days = mismatch_days = 0
         latest_matched_dt = ""
+        last_me_dt: Optional[str] = None
 
         for d in active_dates:
-            ev = evaluate_day(m_map.get(d), f_map.get(d), rule)
+            if is_month_end_mode:
+                if _is_month_end_str(d):
+                    last_me_dt = d
+                if last_me_dt is not None:
+                    ev = evaluate_day(m_map.get(last_me_dt), f_map.get(last_me_dt), rule)
+                else:
+                    ev = evaluate_day(None, None, rule)
+            else:
+                ev = evaluate_day(m_map.get(d), f_map.get(d), rule)
             eval_by_dt[d] = ev
             if ev["status"] == "matched":
                 matched_days += 1
-                latest_matched_dt = d
+                latest_matched_dt = last_me_dt if (is_month_end_mode and last_me_dt) else d
             elif ev["status"] != "no_data":
                 mismatch_days += 1
                 if ev["severity"] == "P0":
@@ -1079,7 +2891,7 @@ def compute_reconciliation(
             series.append([d, ev["metric_adj"], ev["fin_val"], ev["diff"], ev["diff_pct"], ev["severity"]])
 
         cur = eval_by_dt.get(eff_target) or evaluate_day(None, None, rule)
-        diag = detect_rule_diagnostic(eff_target, active_dates, eval_by_dt, rule, rmb_only=rmb_only)
+        diag = detect_rule_diagnostic(eff_target, active_dates, eval_by_dt, rule, rmb_only=rmb_only, snap_date=eff_me_for_target)
 
         # 构造透明 SQL 口径摘要(仅展示用途)
         dim_desc = "、".join(
@@ -1117,6 +2929,7 @@ def compute_reconciliation(
             "p0_abs": rule.get("p0_abs", 1000000.0),
             "caliber_note": rule.get("caliber_note") or "",
             "target_date": eff_target,
+            "finance_snapshot_date": eff_me_for_target if is_month_end_mode else eff_target,
             "metric_raw": cur["metric_raw"],
             "metric_adj": cur["metric_adj"],
             "fin_val": cur["fin_val"],
@@ -1147,6 +2960,7 @@ def compute_reconciliation(
     missing_cnt = sum(1 for x in items if x["status"] in ("missing_metric", "missing_fin"))
     shift_cnt = sum(1 for x in items if x["diagnostic"]["kind"] in ("fin_lag_1d", "metric_lag_1d"))
     mismatch_total = p0 + p1
+    comparable = matched + mismatch_total
     pass_rate = round(matched / total_rules * 100.0, 1) if total_rules else 0.0
 
     # 按业务域汇总
@@ -1203,6 +3017,8 @@ def compute_reconciliation(
             "p0": p0,
             "p1": p1,
             "mismatch_total": mismatch_total,
+            "comparable": comparable,
+            "agreement_rate": round(matched / comparable * 100, 1) if comparable else None,
             "missing_cnt": missing_cnt,
             "shift_suspected_cnt": shift_cnt,
             "pass_rate": pass_rate,
@@ -1283,14 +3099,15 @@ def _collect_reconcile_inputs(
     asb_rules = [r for r in enabled if (r.get("fin_field") or "") in ASB_FIN_FIELDS]
     bal_rules = [r for r in enabled if (r.get("fin_field") or "BAL_END") not in ASB_FIN_FIELDS]
 
-    unfiltered_daily = [r for r in enabled if not r.get("metric_dim_filters") and r["metric_mode"] == "daily"]
+    unfiltered_daily = [r for r in enabled if not r.get("metric_dim_filters") and r["metric_mode"] in ("daily", "month_end")]
     unfiltered_ytd = [r for r in enabled if not r.get("metric_dim_filters") and r["metric_mode"] == "ytd"]
     filtered_rules = [r for r in enabled if r.get("metric_dim_filters")]
 
-    # 按 (metric_code, metric_mode) 归并维度过滤规则，每个指标单遍扫描 SQL 一次完成全部切片
+    # 按 (metric_code, metric_mode_group) 归并维度过滤规则，每个指标单遍扫描 SQL 一次完成全部切片
     filtered_groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for r in filtered_rules:
-        filtered_groups.setdefault((r["metric_code"], r["metric_mode"]), []).append(r)
+        mgrp = "ytd" if r["metric_mode"] == "ytd" else "daily"
+        filtered_groups.setdefault((r["metric_code"], mgrp), []).append(r)
 
     def _add_err(msg: str) -> None:
         with err_lock:
@@ -1438,19 +3255,12 @@ def _collect_reconcile_inputs(
                         fin_by_dt.setdefault(str(db.norm_cell(dt_v)), [])
 
                 # 2. 按规则涉及的科目模式 SQL 下推筛选，2 年窗口传输行数减少 ~87%
-                pat_clauses: list[str] = []
-                pat_params: list[Any] = [start_str, end_str]
-                for p in bal_pats:
-                    _compile_subj_regex(p)
-                    if "%" in p or "_" in p:
-                        pat_clauses.append("SUBJ_ID LIKE ?")
-                    else:
-                        pat_clauses.append("SUBJ_ID = ?")
-                    pat_params.append(p)
+                subject_sql, patterns = _subject_condition(bal_pats)
+                pat_params = [start_str, end_str, *patterns]
                 bal_rows = db.fetch_all(
                     "SELECT DATA_DT, SUBJ_ID, SUBJ_TYPE, SUBJ_NAME, BAL_END, DAILY_AVG "
                     "FROM dwd.dwd_fin_subj_bal "
-                    f"WHERE DATA_DT >= ? AND DATA_DT <= ? AND ({' OR '.join(pat_clauses)}) "
+                    f"WHERE DATA_DT >= ? AND DATA_DT <= ? AND {subject_sql} "
                     "ORDER BY DATA_DT, SUBJ_ID",
                     pat_params,
                 )
@@ -1507,20 +3317,13 @@ def _collect_reconcile_inputs(
                 return
             need_ytd = any((r.get("fin_field") or "") in ASB_YTD_FIELDS for r in asb_rules)
             q_start = ytd_start_str if need_ytd else start_str
-            pat_clauses: list[str] = []
-            pat_params: list[Any] = ["核心", q_start, end_str]
-            for p in pats:
-                _compile_subj_regex(p)
-                if "%" in p or "_" in p:
-                    pat_clauses.append("SUBJ_ID LIKE ?")
-                else:
-                    pat_clauses.append("SUBJ_ID = ?")
-                pat_params.append(p)
+            subject_sql, patterns = _subject_condition(pats)
+            pat_params = ["核心", q_start, end_str, *patterns]
             sql = (
                 "SELECT ACONT_DT, SUBJ_ID, MAX(SUBJ_NAME), "
                 "SUM(CUR_PRD_DEBIT_AMT), SUM(CUR_PRD_CRDT_AMT), SUM(END_BAL) "
                 "FROM dwd.dwd_fin_genr_ldgr_acont_asb "
-                f"WHERE DATA_SRC = ? AND ACONT_DT >= ? AND ACONT_DT <= ?{rmb_asb_cond} AND ({' OR '.join(pat_clauses)}) "
+                f"WHERE DATA_SRC = ? AND ACONT_DT >= ? AND ACONT_DT <= ?{rmb_asb_cond} AND {subject_sql} "
                 "GROUP BY ACONT_DT, SUBJ_ID ORDER BY ACONT_DT, SUBJ_ID"
             )
             raw_rows: list[tuple[str, str, str, float, float, float]] = []
@@ -1862,6 +3665,94 @@ def get_reconciliation(
             ev.set()
             with _lock:
                 _inflight.pop(cache_key, None)
+
+
+def _subject_condition(patterns: list[str]) -> tuple[str, list[str]]:
+    if not patterns:
+        raise ValueError("规则缺少财务科目")
+    clauses = []
+    for pattern in patterns:
+        _compile_subj_regex(pattern)
+        clauses.append("SUBJ_ID LIKE ?" if "%" in pattern or "_" in pattern else "SUBJ_ID = ?")
+    return "(" + " OR ".join(clauses) + ")", list(patterns)
+
+
+def finance_scope(item: dict, rmb_only: bool) -> dict:
+    field = item["fin_field"]
+    asb = field in ASB_FIN_FIELDS
+    observed = item["finance_snapshot_date"]
+    if not observed:
+        raise ValueError("所选日期之前没有已完成的月末快照")
+    end = date.fromisoformat(observed)
+    start = end.replace(month=1, day=1) if field in ASB_YTD_FIELDS else end
+    if field in ("BAL_END", "RATIO_BAL_END"):
+        amount = "BAL_END"
+    elif field == "DAILY_AVG":
+        amount = "DAILY_AVG"
+    else:
+        amount = "CUR_PRD_DEBIT_AMT" if "DEBIT" in field else "CUR_PRD_CRDT_AMT" if "CRDT" in field else "END_BAL"
+    return {"table": item["fin_source"], "date_col": "ACONT_DT" if asb else "DATA_DT",
+            "start": start.isoformat(), "end": end.isoformat(), "amount": amount,
+            "divide_days": (end - start).days + 1 if field.startswith("ASB_YTD_AVG") else 1,
+            "numerator": item["fin_subj_patterns"], "denominator": item["fin_denom_patterns"] if field == "RATIO_BAL_END" else [],
+            "core": asb, "flow": field in ASB_FLOW_FIELDS, "rmb": bool(rmb_only and asb), "label": item["fin_field_label"],
+            "rule_name": item["name"], "reference": item["fin_val"]}
+
+
+def finance_conditions(scope: dict) -> tuple[str, list]:
+    pats = list(dict.fromkeys(scope["numerator"] + scope["denominator"]))
+    cond, args = _subject_condition(pats)
+    where = f"{scope['date_col']} >= ? AND {scope['date_col']} <= ? AND {cond}"
+    if scope["core"]:
+        where += " AND DATA_SRC = '核心'"
+    if scope["rmb"]:
+        where += " AND " + RMB_ASB_CURR_CLAUSE
+    return where, [scope["start"], scope["end"], *args]
+
+
+def source_proof(scope: dict) -> dict:
+    """独立从真实源表全量汇总；明细区的分页上限不参与计算。"""
+    from decimal import Decimal
+    where, args = finance_conditions(scope)
+    sql = f"SELECT SUBJ_ID, SUM({scope['amount']}), COUNT(*) FROM dwd.{scope['table']} WHERE {where} GROUP BY SUBJ_ID"
+    rows = db.fetch_all(sql, args)
+    num, den = Decimal(0), Decimal(0)
+    count = 0
+    numerator_present = False
+    for sid, value, n in rows:
+        amount = Decimal(str(value or 0))
+        count += int(n)
+        if match_subj_patterns(str(sid).strip(), scope["numerator"]):
+            num += amount
+            numerator_present = True
+        if scope["denominator"] and match_subj_patterns(str(sid).strip(), scope["denominator"]):
+            den += amount
+    if scope["denominator"]:
+        result = num * 100 / den if den and numerator_present else None
+    elif rows:
+        result = num / scope["divide_days"]
+    elif scope["flow"]:
+        base = f"SELECT 1 FROM dwd.{scope['table']} WHERE {scope['date_col']} = ? AND DATA_SRC = '核心'"
+        if scope["rmb"]:
+            base += " AND " + RMB_ASB_CURR_CLAUSE
+        result = Decimal(0) if db.fetch_all(base + " LIMIT 1", [scope["end"]]) else None
+    else:
+        result = None
+    return {"rows": count, "sum": str(num), "denominator_sum": str(den) if scope["denominator"] else None,
+            "value": str(result) if result is not None else None}
+
+
+def resolve_finance_context(context: dict) -> dict:
+    desired = str(context.get("date") or "")
+    date.fromisoformat(desired)
+    rmb = context.get("rmb_only", True)
+    if not isinstance(rmb, bool):
+        raise ValueError("币种条件无效")
+    item = get_rule_detail(str(context.get("id") or ""), days=int(context.get("days") or 60),
+                           target_date=desired, rmb_only=rmb)
+    if item["target_date"] != desired:
+        raise ValueError("所选对账日没有核查结果，请重新选择日期")
+    return finance_scope(item, rmb)
 
 
 def get_rule_detail(

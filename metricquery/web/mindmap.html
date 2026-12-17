@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-product="business">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>指标体系树 · 企业数据资产与智能体平台</title>
+<link rel="icon" href="brand.svg" type="image/svg+xml">
+<link rel="stylesheet" href="platform.css?v=5.1.0">
+<script src="echarts.min.js"></script>
+<script src="platform.js?v=5.1.0"></script>
+<style>
+.mm-wrap{display:grid;grid-template-columns:minmax(0,1fr) 390px;height:calc(100vh - 134px);min-height:560px;overflow:hidden}
+@media(max-width:1100px){.mm-wrap{grid-template-columns:1fr}.mm-side{display:none}}
+.mm-left{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--bg)}
+.mm-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 16px;border-bottom:1px solid var(--line);background:var(--card);flex-wrap:wrap}
+.mm-bar-l,.mm-bar-r{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mm-bar input,.mm-bar select{height:30px;border:1px solid var(--line);border-radius:7px;padding:0 9px;background:var(--bg);color:var(--txt);font-size:12px}
+.mm-canvas{flex:1;overflow:auto;padding:24px 28px;position:relative;background-image:radial-gradient(color-mix(in srgb,var(--line) 85%,transparent) 1px, transparent 1px);background-size:20px 20px}
+.mm-tree-stage{position:relative;display:inline-flex;align-items:center;gap:48px;min-width:100%;transform-origin:top left;transition:transform .16s}
+.mm-svg{position:absolute;inset:0;pointer-events:none;overflow:visible}
+
+/* Root Node */
+.mm-root{flex-shrink:0;width:196px;padding:16px 15px;border-radius:13px;background:linear-gradient(135deg,#1d4ed8,#3b82f6);color:#fff;box-shadow:0 10px 26px rgba(37,99,235,.28);position:relative;z-index:2}
+.mm-root b{display:block;font-size:15px;line-height:1.35}
+.mm-root small{display:block;font-size:11px;opacity:.88;margin-top:6px;line-height:1.45}
+
+/* Branches & Leaves */
+.mm-branches{display:flex;flex-direction:column;gap:16px;position:relative;z-index:2;flex:1}
+.mm-branch-row{display:flex;align-items:center;gap:38px}
+.mm-branch-node{flex-shrink:0;width:168px;padding:10px 12px;border-radius:10px;background:var(--card);border:1.5px solid var(--line);border-left:4px solid var(--accent);box-shadow:0 3px 10px rgba(15,23,42,.04);cursor:pointer;text-align:left;color:var(--txt)}
+.mm-branch-node b{display:block;font-size:13px}
+.mm-branch-node small{display:block;font-size:11px;color:var(--muted);margin-top:3px;font-variant-numeric:tabular-nums}
+.mm-leaves{display:grid;grid-template-columns:repeat(2,minmax(215px,245px));gap:9px 12px}
+@media(max-width:1360px){.mm-leaves{grid-template-columns:minmax(220px,260px)}}
+.mm-leaf{padding:9px 11px;border-radius:9px;background:var(--card);border:1px solid var(--line);cursor:pointer;text-align:left;color:var(--txt);display:flex;flex-direction:column;gap:3px;transition:all .14s;position:relative}
+.mm-leaf:hover{border-color:var(--accent);transform:translateY(-1px);box-shadow:0 5px 14px rgba(15,23,42,.08)}
+.mm-leaf.sel{border-color:var(--accent);background:var(--pri-bg);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 22%,transparent)}
+.mm-leaf.dimmed{opacity:.28}
+.mm-leaf-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.mm-leaf-nm{font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mm-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.st-ok{background:#10b981;box-shadow:0 0 0 3px rgba(16,185,129,.18)}
+.st-warn{background:#f59e0b;box-shadow:0 0 0 3px rgba(245,158,11,.22)}
+.st-err{background:#ef4444;box-shadow:0 0 0 3px rgba(239,68,68,.24)}
+.mm-leaf-val{font-size:15.5px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--txt)}
+.mm-leaf.st-err-card{border-color:rgba(239,68,68,.45)}
+.mm-leaf-sub{font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Right Detail Inspector */
+.mm-side{border-left:1px solid var(--line);background:var(--card);padding:16px 18px;overflow:auto;display:flex;flex-direction:column;gap:12px}
+.mm-d-hd{border-bottom:1px solid var(--line2);padding-bottom:10px}
+.mm-d-hd h3{margin:4px 0 4px;font-size:16px;font-weight:750}
+.mm-d-val{font-size:26px;font-weight:800;color:var(--accent);font-variant-numeric:tabular-nums;margin-top:4px}
+.mm-kv{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mm-kv > div{padding:8px 10px;border-radius:8px;background:var(--subtle);border:1px solid var(--line)}
+.mm-kv .k{font-size:11px;color:var(--muted)}
+.mm-kv .v{font-size:12.5px;font-weight:650;margin-top:3px;word-break:break-all}
+.mm-chart-box{border:1px solid var(--line);border-radius:9px;padding:10px 12px;background:var(--card)}
+.mm-chart{width:100%;height:210px}
+.mm-acts{display:flex;flex-wrap:wrap;gap:7px}
+</style>
+</head>
+<body class="app-shell">
+<aside class="app-rail" id="app-rail" aria-label="平台导航">
+  <nav aria-label="主导航">
+    <div class="nav-group" role="group" aria-label="决策与协作">
+      <a class="navtab" href="portal.html" data-product="shared"><span class="nav-label">智能工作台</span></a>
+      <a class="navtab" href="cockpit.html" data-product="business"><span class="nav-label">经营驾驶舱</span></a>
+      <a class="navtab" href="reports.html" data-product="shared"><span class="nav-label">经营报告</span></a>
+      <a class="navtab" href="kb.html" data-product="shared"><span class="nav-label">团队知识库</span></a>
+      <a class="navtab" href="agent.html" data-product="shared"><span class="nav-label">源启智能体</span></a>
+    </div>
+    <div class="nav-group" role="group" aria-label="分析与业务">
+      <a class="navtab" href="index.html" data-product="business"><span class="nav-label">指标查询</span></a>
+      <div class="nav-branch active">
+        <a class="navtab" href="metrics.html" data-product="shared"><span class="nav-label">指标体系</span></a>
+        <button type="button" class="nav-expand" aria-label="指标体系子菜单" aria-expanded="true" aria-controls="sub-metrics"></button>
+        <div class="nav-children" id="sub-metrics">
+          <a href="metrics.html" data-product="shared">指标目录与口径</a>
+          <a href="mindmap.html" aria-current="page" data-product="business">指标体系树</a>
+          <a href="dimensions.html" data-product="warehouse">维度管理</a>
+        </div>
+      </div>
+      <a class="navtab" href="explore.html" data-product="business"><span class="nav-label">明细分析</span></a>
+      <a class="navtab" href="reconcile.html" data-product="business"><span class="nav-label">业财对账</span><span class="navbadge" id="recon-badge" style="display:none"></span></a>
+      <a class="navtab" href="bulu.html" data-product="business"><span class="nav-label">数据补录</span></a>
+    </div>
+    <div class="nav-group" role="group" aria-label="治理与运维">
+      <div class="nav-branch">
+        <a class="navtab" href="catalog.html" data-product="warehouse"><span class="nav-label">资产与标准</span></a>
+        <button type="button" class="nav-expand" aria-label="资产与标准子菜单" aria-expanded="false" aria-controls="sub-catalog"></button>
+        <div class="nav-children" id="sub-catalog" hidden>
+          <a href="catalog.html" data-product="warehouse">资产目录</a>
+          <a href="mdm.html" data-product="warehouse">主数据</a>
+          <a href="standards.html" data-product="warehouse">数据标准与码表</a>
+        </div>
+      </div>
+      <div class="nav-branch">
+        <a class="navtab" href="lineage.html" data-product="warehouse"><span class="nav-label">血缘与研发</span></a>
+        <button type="button" class="nav-expand" aria-label="血缘与研发子菜单" aria-expanded="false" aria-controls="sub-lineage"></button>
+        <div class="nav-children" id="sub-lineage" hidden>
+          <a href="lineage.html" data-product="warehouse">数据血缘</a>
+          <a href="ontology.html" data-product="warehouse">本体图谱</a>
+          <a href="devstudio.html" data-product="warehouse">数仓研发</a>
+        </div>
+      </div>
+      <div class="nav-branch">
+        <a class="navtab" href="alerts.html" data-product="warehouse"><span class="nav-label">数据质量</span><span class="navbadge" id="alert-badge" style="display:none"></span></a>
+        <button type="button" class="nav-expand" aria-label="数据质量子菜单" aria-expanded="false" aria-controls="sub-alerts"></button>
+        <div class="nav-children" id="sub-alerts" hidden>
+          <a href="alerts.html" data-product="warehouse">质量预警</a>
+          <a href="rules.html" data-product="warehouse">检核规则</a>
+          <a href="quality-report.html" data-product="warehouse">质量月报</a>
+        </div>
+      </div>
+      <a class="navtab" href="ops.html" data-product="warehouse"><span class="nav-label">自动运维</span><span class="navbadge" id="ops-badge" style="display:none"></span></a>
+    </div>
+  </nav>
+</aside>
+<div class="rail-scrim" hidden></div>
+
+<header class="work-heading">
+  <div class="work-title"><h1>指标体系树</h1></div>
+  <div class="heading-actions">
+    <a class="btn ghost sm" href="reports.html" style="text-decoration:none">动态活报告 ↗</a>
+    <a class="btn sm" href="index.html" style="text-decoration:none">进入指标查询</a>
+  </div>
+</header>
+
+<div class="mm-wrap">
+  <div class="mm-left">
+    <div class="mm-bar">
+      <div class="mm-bar-l">
+        <span style="font-size:12px;color:var(--muted)">基准日：</span>
+        <select id="mm-asof" aria-label="基准日期"></select>
+        <input id="mm-kw" placeholder="定位指标名称或编码…" style="width:190px">
+        <label style="font-size:12px;color:var(--sub);display:inline-flex;align-items:center;gap:4px;cursor:pointer">
+          <input type="checkbox" id="mm-only-warn"> 仅高亮预警/差异节点
+        </label>
+      </div>
+      <div class="mm-bar-r">
+        <span style="font-size:11.5px;color:var(--muted)">● 正常　<span style="color:#d97706">● 关注</span>　<span style="color:#dc2626">● 异常差异</span></span>
+        <button type="button" class="btn ghost sm" id="btn-z-out">－</button>
+        <span class="mono" id="z-lbl" style="font-size:11.5px">100%</span>
+        <button type="button" class="btn ghost sm" id="btn-z-in">＋</button>
+      </div>
+    </div>
+
+    <div class="mm-canvas" id="mm-canvas">
+      <div class="mm-tree-stage" id="mm-stage"></div>
+    </div>
+  </div>
+
+  <aside class="mm-side" id="mm-side">
+    <div style="padding:36px 12px;text-align:center;color:var(--muted)">点击左侧任意指标节点查看走势、阈值参考线与血缘穿透</div>
+  </aside>
+</div>
+
+<script>
+(function(){
+  const { esc, toast, apiGet, openCopilot, setChartOption } = window.Platform;
+  let DATA = null, SELECTED_ID = '', ZOOM = 1.0, CHART = null, COLLAPSED = new Set();
+
+  function allNodes() {
+    const out = [];
+    ((DATA && DATA.branches) || []).forEach(b => (b.children || []).forEach(n => out.push({ ...n, branch: b })));
+    return out;
+  }
+
+  function drawConnectors() {
+    const stage = document.getElementById('mm-stage');
+    const svg = stage.querySelector('svg.mm-svg');
+    const rootEl = stage.querySelector('.mm-root');
+    if (!svg || !rootEl) return;
+    const sRect = stage.getBoundingClientRect();
+    const scale = ZOOM || 1;
+    const rel = el => {
+      const r = el.getBoundingClientRect();
+      return {
+        x1: (r.left - sRect.left) / scale,
+        x2: (r.right - sRect.left) / scale,
+        cy: (r.top + r.height / 2 - sRect.top) / scale,
+      };
+    };
+    const rr = rel(rootEl);
+    let paths = '';
+    stage.querySelectorAll('.mm-branch-row').forEach(row => {
+      const bEl = row.querySelector('.mm-branch-node');
+      if (!bEl) return;
+      const br = rel(bEl);
+      const color = bEl.dataset.color || '#315efb';
+      const mx = (rr.x2 + br.x1) / 2;
+      paths += `<path d="M ${rr.x2} ${rr.cy} C ${mx} ${rr.cy}, ${mx} ${br.cy}, ${br.x1} ${br.cy}" fill="none" stroke="${color}" stroke-opacity="0.45" stroke-width="2"/>`;
+      row.querySelectorAll('.mm-leaf').forEach(lEl => {
+        const lr = rel(lEl);
+        const mx2 = (br.x2 + lr.x1) / 2;
+        paths += `<path d="M ${br.x2} ${br.cy} C ${mx2} ${br.cy}, ${mx2} ${lr.cy}, ${lr.x1} ${lr.cy}" fill="none" stroke="${color}" stroke-opacity="0.30" stroke-width="1.5"/>`;
+      });
+    });
+    svg.innerHTML = paths;
+  }
+
+  function renderTree() {
+    if (!DATA) return;
+    const kw = (document.getElementById('mm-kw').value || '').trim().toLowerCase();
+    const onlyWarn = document.getElementById('mm-only-warn').checked;
+    const stage = document.getElementById('mm-stage');
+    stage.style.transform = `scale(${ZOOM})`;
+
+    stage.innerHTML = `
+      <svg class="mm-svg"></svg>
+      <div class="mm-root">
+        <b>${esc(DATA.root.name)}</b>
+        <small>${esc(DATA.root.subtitle)}</small>
+      </div>
+      <div class="mm-branches">
+        ${(DATA.branches || []).map(b => {
+          const isCol = COLLAPSED.has(b.id);
+          return `<div class="mm-branch-row">
+            <button type="button" class="mm-branch-node" data-br="${esc(b.id)}" data-color="${esc(b.color)}" style="border-left-color:${esc(b.color)}">
+              <b>${esc(b.name)} ${isCol ? '▸' : '▾'}</b>
+              <small>${esc(b.summary)} · ${(b.children || []).length} 项</small>
+            </button>
+            ${isCol ? '' : `<div class="mm-leaves">
+              ${(b.children || []).map(n => {
+                const hitKw = !kw || n.name.toLowerCase().includes(kw) || (n.code || '').toLowerCase().includes(kw);
+                const hitWarn = !onlyWarn || n.status !== 'ok';
+                const dim = !(hitKw && hitWarn);
+                return `<button type="button" class="mm-leaf ${n.id === SELECTED_ID ? 'sel' : ''} ${n.status === 'err' ? 'st-err-card' : ''} ${dim ? 'dimmed' : ''}" data-nid="${esc(n.id)}">
+                  <div class="mm-leaf-top"><span class="mm-leaf-nm">${esc(n.name)}</span><span class="mm-dot st-${esc(n.status)}"></span></div>
+                  <div class="mm-leaf-val">${esc(n.display)}</div>
+                  <div class="mm-leaf-sub">${esc(n.delta || n.code || '')}</div>
+                </button>`;
+              }).join('')}
+            </div>`}
+          </div>`;
+        }).join('')}
+      </div>`;
+
+    requestAnimationFrame(drawConnectors);
+  }
+
+  function renderInspector(nid) {
+    SELECTED_ID = nid;
+    const node = allNodes().find(x => x.id === nid) || allNodes()[0];
+    if (!node) return;
+    SELECTED_ID = node.id;
+    document.querySelectorAll('.mm-leaf').forEach(el => el.classList.toggle('sel', el.dataset.nid === SELECTED_ID));
+
+    const stLabel = { ok: '运行健康', warn: '关注待处理', err: '存在业财差异' }[node.status] || node.status;
+    const stColor = { ok: '#059669', warn: '#d97706', err: '#dc2626' }[node.status] || 'var(--accent)';
+    const linHref = node.code ? `lineage.html#node=${encodeURIComponent('metric.' + node.code)}` : 'lineage.html';
+    const side = document.getElementById('mm-side');
+    side.innerHTML = `
+      <div class="mm-d-hd">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+          <span style="font-size:11.5px;font-weight:700;color:${esc(node.branch.color)}">${esc(node.branch.name)}</span>
+          <span style="font-size:11px;font-weight:700;color:${stColor}">● ${stLabel}</span>
+        </div>
+        <h3>${esc(node.name)}</h3>
+        <div class="mm-d-val">${esc(node.display)}</div>
+        <div style="font-size:12px;color:var(--muted);margin-top:3px">${esc(node.delta || '基准日 ' + DATA.as_of)}</div>
+      </div>
+
+      <div class="mm-kv">
+        <div><div class="k">指标编码</div><div class="v mono">${esc(node.code || '平台治理指标')}</div></div>
+        <div><div class="k">权威物理源</div><div class="v mono">${esc(node.table || 'dws.dws_metric_val')}</div></div>
+      </div>
+
+      <div style="font-size:12.5px;line-height:1.6;color:var(--sub);padding:9px 11px;border-radius:8px;background:var(--subtle);border:1px solid var(--line)">
+        <b>业务口径与监测说明：</b>${esc(node.caliber)}
+      </div>
+
+      ${node.series && (node.series.dates || []).length ? `
+        <div class="mm-chart-box">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px">
+            <span style="font-size:12px;font-weight:650;color:var(--muted)">近 30 期走势（${esc(node.series.unit_label || '')}）</span>
+            <label style="font-size:11px;color:var(--muted);display:inline-flex;align-items:center;gap:4px">
+              阈值线 <input id="mm-ref-inp" type="number" value="${node.threshold ?? ''}" placeholder="无" style="width:74px;height:23px;border:1px solid var(--line);border-radius:5px;padding:0 5px;background:var(--bg);color:var(--txt);font-size:11px">
+            </label>
+          </div>
+          <div class="mm-chart" id="mm-chart"></div>
+        </div>` : ''}
+
+      <div class="mm-acts">
+        <button type="button" class="btn sm" id="btn-mm-ai">✨ 副驾驶深度解读</button>
+        <a class="btn ghost sm" href="${esc(node.href)}" style="text-decoration:none">进入明细/业务页 ↗</a>
+        <a class="btn ghost sm" href="${esc(linHref)}" style="text-decoration:none">7 层血缘溯源 ↗</a>
+      </div>`;
+
+    document.getElementById('btn-mm-ai').onclick = () => openCopilot({
+      prompt: node.status === 'err'
+        ? `诊断指标「${node.name}（${node.code || ''}）」当前异常差异的根因与处置建议`
+        : `深度解读指标「${node.name}（当前 ${node.display}）」的走势与业务含义`,
+      context: { focus_label: node.name, metric_code: node.code || '' },
+      autoSend: true,
+    });
+
+    if (CHART) { try { CHART.dispose(); } catch {} CHART = null; }
+    if (node.series && (node.series.dates || []).length) {
+      requestAnimationFrame(() => {
+        const dom = document.getElementById('mm-chart');
+        if (!dom || !window.echarts) return;
+        CHART = echarts.init(dom);
+        const draw = refVal => {
+          const markLine = Number.isFinite(refVal) ? {
+            symbol: 'none',
+            lineStyle: { color: '#ef4444', type: 'dashed', width: 1.8 },
+            label: { formatter: '阈值 ' + refVal, color: '#ef4444', fontSize: 10.5 },
+            data: [{ yAxis: refVal }],
+          } : undefined;
+          setChartOption(CHART, {
+            tooltip: { trigger: 'axis' },
+            grid: { left: 48, right: 16, top: 18, bottom: 24 },
+            xAxis: { type: 'category', data: node.series.dates.map(d => d.length > 5 ? d.slice(5) : d) },
+            yAxis: { type: 'value' },
+            series: [{
+              name: node.name, type: 'line', smooth: true, symbol: 'none',
+              lineStyle: { width: 2.2, color: node.branch.color },
+              areaStyle: { opacity: 0.14, color: node.branch.color },
+              data: node.series.values, markLine,
+            }],
+          }, true);
+        };
+        draw(node.threshold != null ? Number(node.threshold) : NaN);
+        const ri = document.getElementById('mm-ref-inp');
+        if (ri) ri.addEventListener('input', () => draw(ri.value === '' ? NaN : Number(ri.value)));
+      });
+    }
+  }
+
+  async function loadMindmap(asOf = '') {
+    DATA = await apiGet('studio/mindmap' + (asOf ? '?as_of=' + encodeURIComponent(asOf) : ''));
+    const sel = document.getElementById('mm-asof');
+    if (!sel.options.length || sel.value !== DATA.as_of) {
+      sel.innerHTML = (DATA.available_dates || [DATA.as_of]).map(d => `<option value="${esc(d)}" ${d === DATA.as_of ? 'selected' : ''}>${esc(d)}</option>`).join('');
+    }
+    renderTree();
+    renderInspector(SELECTED_ID || 'm-resv');
+  }
+
+  document.body.addEventListener('click', e => {
+    const lf = e.target.closest('[data-nid]');
+    if (lf) return renderInspector(lf.dataset.nid);
+    const br = e.target.closest('[data-br]');
+    if (br) {
+      const id = br.dataset.br;
+      if (COLLAPSED.has(id)) COLLAPSED.delete(id); else COLLAPSED.add(id);
+      renderTree();
+    }
+  });
+
+  document.getElementById('mm-asof').addEventListener('change', e => {
+    loadMindmap(e.target.value);
+    toast(`指标体系树已切换至基准日 ${e.target.value}`, true);
+  });
+  document.getElementById('mm-kw').addEventListener('input', renderTree);
+  document.getElementById('mm-only-warn').addEventListener('change', renderTree);
+  document.getElementById('btn-z-in').onclick = () => { ZOOM = Math.min(1.25, +(ZOOM + 0.1).toFixed(2)); document.getElementById('z-lbl').textContent = Math.round(ZOOM * 100) + '%'; renderTree(); };
+  document.getElementById('btn-z-out').onclick = () => { ZOOM = Math.max(0.75, +(ZOOM - 0.1).toFixed(2)); document.getElementById('z-lbl').textContent = Math.round(ZOOM * 100) + '%'; renderTree(); };
+  window.addEventListener('resize', () => { drawConnectors(); if (CHART) try { CHART.resize(); } catch {} });
+
+  Platform.loadAlertBadge();
+  loadMindmap();
+})();
+</script>
+</body>
+</html>

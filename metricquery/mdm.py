@@ -1,11 +1,22 @@
 # -*- coding: utf-8 -*-
-"""主数据查询、层级树和字段脱敏。"""
+"""集团主数据在线浏览、层级树穿透与数据服务平台转发接口联动引擎。
+
+设计原则:
+1. 严格只读 + 复用既有连接池 (`db.fetch_all` / `db.fetch_one` / `db.norm_cell`), 绝不写生产库。
+2. 全量标识白名单校验 + `?` 参数化绑定 (兼容 GBase 8a JDBC 与 pymysql, 无标量子查询)。
+3. 人员敏感字段 (`htemployee_papernumber` / `htemployee_mobile` / `htemployee_emailperson`) 在明细、详情、导出与在线接口调测中默认脱敏。
+4. 关联源启 DAS V4.2「中台常用服务-集团主数据转发」12 个已发布接口规格, 支持一键复制请求报文与只读在线调测 (白名单端点, 严防 SSRF)。
+5. 生产 GBase 8a 不可达时优雅降级展示静态目录与转发接口文档。
+"""
 from __future__ import annotations
 
 import json
 import logging
+import os
 import threading
 import time
+import urllib.error
+import urllib.request
 from collections import Counter, defaultdict
 from datetime import datetime
 from pathlib import Path
@@ -16,9 +27,12 @@ from . import db, governance
 logger = logging.getLogger(__name__)
 
 DATA_FILE = Path(__file__).resolve().parent / "data" / "mdm_services.json"
+DEFAULT_DAS_TOKENS_FILE = Path(__file__).resolve().parent.parent / "config" / "mdm_das_tokens.json"
+TOKEN_PLACEHOLDER = "<请从服务端 config/mdm_das_tokens.json 获取授权 Token>"
 
 _lock = threading.Lock()
 _services_cache: Optional[dict[str, Any]] = None
+_das_tokens_cache: Optional[dict[str, str]] = None
 _overview_cache: Optional[tuple[float, dict[str, Any]]] = None
 _lookup_cache: Optional[tuple[float, dict[str, dict[str, str]]]] = None
 _facet_cache: dict[tuple[str, str], tuple[float, list[dict[str, Any]]]] = {}
@@ -32,6 +46,12 @@ DEFAULT_PAGE_SIZE = 50
 MAX_EXPORT_ROWS = 10000
 MAX_TREE_ROWS = 5000
 
+_DEFAULT_DAS_URLS = (
+    "https://api.data-platform.local/das/apiCallByWorkFlow",
+    "https://api-standby.data-platform.local/das/apiCallByWorkFlow",
+)
+
+# 小体量外键译码规则: (entity_code, col_name) -> (lookup_bucket, label_title)
 _FK_ENRICH_RULES: dict[tuple[str, str], tuple[str, str]] = {
     ("HTEMPLOYEE", "htemployee_unitid"): ("org", "所属单位"),
     ("HTEMPLOYEE", "htemployee_departmentid"): ("org", "所属部门"),
@@ -61,11 +81,69 @@ _STATUS_VALUE_LABELS: dict[str, dict[str, str]] = {
 
 
 def clear_caches() -> None:
-    global _overview_cache, _lookup_cache
+    global _overview_cache, _lookup_cache, _das_tokens_cache
     with _lock:
         _overview_cache = None
         _lookup_cache = None
+        _das_tokens_cache = None
         _facet_cache.clear()
+
+
+def _das_tokens_path() -> Path:
+    custom = os.environ.get("MQ_MDM_TOKENS_FILE", "").strip()
+    return Path(custom) if custom else DEFAULT_DAS_TOKENS_FILE
+
+
+def _load_das_tokens() -> dict[str, str]:
+    """从服务端 0600 配置文件读取 DAS 转发接口授权 Token（按 api_id 或 entity_code 索引）。"""
+    global _das_tokens_cache
+    with _lock:
+        if _das_tokens_cache is not None:
+            return _das_tokens_cache
+        tokens: dict[str, str] = {}
+        p = _das_tokens_path()
+        if p.is_file():
+            try:
+                raw = p.read_text(encoding="utf-8").strip()
+                if raw.startswith("{"):
+                    obj = json.loads(raw)
+                    if isinstance(obj, dict):
+                        for k, v in obj.items():
+                            if str(k).startswith("_") or not isinstance(v, str):
+                                continue
+                            sv = v.strip()
+                            if sv and not (sv.startswith("<") and sv.endswith(">")):
+                                tokens[str(k).strip()] = sv
+                else:
+                    for ln in raw.splitlines():
+                        line = ln.strip()
+                        if not line or line.startswith("#") or "=" not in line:
+                            continue
+                        k, v = line.split("=", 1)
+                        k, v = k.strip(), v.strip().strip("'\"")
+                        if k and v:
+                            tokens[k] = v
+            except (OSError, ValueError) as e:
+                logger.warning("读取 DAS Token 配置文件失败 (%s): %s", p, e)
+        _das_tokens_cache = tokens
+        return _das_tokens_cache
+
+
+def _resolve_das_token(ent: dict[str, Any]) -> tuple[str, bool]:
+    das = ent.get("das_api") or {}
+    api_id = str(das.get("api_id") or "").strip()
+    ec = str(ent.get("entity_code") or "").strip().upper()
+    tokens = _load_das_tokens()
+    tok = (
+        tokens.get(api_id)
+        or tokens.get(ec)
+        or tokens.get(ec.lower())
+        or os.environ.get(f"MQ_DAS_TOKEN_{ec}", "").strip()
+        or str(das.get("token") or "").strip()
+    )
+    if tok and not (tok.startswith("<") and tok.endswith(">")):
+        return tok, True
+    return TOKEN_PLACEHOLDER, False
 
 
 def _load_services() -> dict[str, Any]:
@@ -301,6 +379,7 @@ def get_overview(refresh: bool = False) -> dict[str, Any]:
 
         domain = ent["domain"]
         domain_counts[domain] += 1
+        das = ent["das_api"]
         prof = ent["profile"]
 
         entities_out.append({
@@ -321,6 +400,15 @@ def get_overview(refresh: bool = False) -> dict[str, Any]:
             "facet_label": prof.get("facet_label") or "",
             "notes": prof.get("notes") or "",
             "stats": stats,
+            "das_api": {
+                "api_id": das["api_id"],
+                "api_name": das["api_name"],
+                "api_version": das["api_version"],
+                "catalogue_name": das["catalogue_name"],
+                "system_code": das["system_code"],
+                "param_count": len(das["params"]),
+                "required_params": [p["name"] for p in das["params"] if p.get("required")],
+            },
         })
 
     pending_out: list[dict[str, Any]] = []
@@ -341,12 +429,14 @@ def get_overview(refresh: bool = False) -> dict[str, Any]:
         "scan_ms": int((time.time() - t0) * 1000),
         "schedule_job": svc.get("schedule_job", ""),
         "schedule_cron": svc.get("schedule_cron", ""),
+        "das_portal": svc.get("das_portal", ""),
+        "das_catalogue": svc.get("das_catalogue", {}),
         "summary": {
             "ready_entities": len(entities_out),
             "pending_entities": sum(1 for x in pending_out if x["status"] != "recovered"),
             "total_entities": len(entities_out) + len(pending_out),
             "total_rows": total_latest_rows,
-            "api_count": len(entities_out),
+            "das_api_count": len(entities_out),
             "latest_etl_date": latest_etl_global,
             "domain_count": len(domain_counts),
             "domains": [{"name": k, "count": v} for k, v in domain_counts.items()],
@@ -366,6 +456,35 @@ def _get_entity_or_raise(entity_code: str) -> dict[str, Any]:
     if not ent:
         raise ValueError(f"未知主数据实体编码: {entity_code}")
     return ent
+
+
+def _build_curl_sample(das: dict[str, Any], etl_date: str = "") -> str:
+    sample_params: dict[str, str] = {}
+    for p in das.get("params") or []:
+        val = etl_date if (p["name"] == "etl_date" and etl_date) else (p.get("sample") or "")
+        if val:
+            sample_params[p["name"]] = val
+    req = {
+        "HnaTransRequest": {
+            "apiId": das["api_id"],
+            "apiVersion": das["api_version"],
+            "systemCode": das["system_code"],
+            "token": das["token"],
+            "requestSerialNumber": "6666662026121111200000000001",
+            "body": {
+                "page_no": "1",
+                "page_size": "100",
+                "params": sample_params,
+            },
+        }
+    }
+    body_str = json.dumps(req, ensure_ascii=False, indent=2)
+    ep = das.get("endpoint_standby") or das.get("endpoint")
+    return (
+        f'curl -X POST "{ep}" \\\n'
+        f'  -H "Content-Type: application/json" \\\n'
+        f"  -d '{body_str}'"
+    )
 
 
 def _get_facets(ent: dict[str, Any], etl_date: str) -> list[dict[str, Any]]:
@@ -418,6 +537,7 @@ def get_entity_meta(entity_code: str) -> dict[str, Any]:
     """返回单个主数据实体的字段元数据、批次列表、切片枚举及 DAS 转发接口详情。"""
     ent = _get_entity_or_raise(entity_code)
     prof = ent["profile"]
+    das = ent["das_api"]
 
     stats = {
         "live": False,
@@ -437,6 +557,14 @@ def get_entity_meta(entity_code: str) -> dict[str, Any]:
     latest_etl = stats.get("latest_etl_date") or ""
     facets = _get_facets(ent, latest_etl) if stats.get("live") else []
 
+    _, das_token_configured = _resolve_das_token(ent)
+    das_out = {
+        **das,
+        "token": "<调用方授权 Token>",
+        "token_configured": das_token_configured,
+    }
+    das_out["curl_example"] = _build_curl_sample(das_out, latest_etl or "20261211")
+
     return {
         "entity_code": ent["entity_code"],
         "entity_cn": ent["entity_cn"],
@@ -455,6 +583,7 @@ def get_entity_meta(entity_code: str) -> dict[str, Any]:
         "notes": prof.get("notes") or "",
         "stats": stats,
         "columns": ent["columns"],
+        "das_api": das_out,
     }
 
 
@@ -872,3 +1001,94 @@ def get_entity_tree(
         "selected_scope": selected_scope,
         "roots": roots,
     }
+
+
+def _das_core_urls() -> tuple[str, ...]:
+    raw = os.environ.get("DAS_CORE_URLS", "").strip()
+    if raw:
+        urls = tuple(u.strip() for u in raw.split(",") if u.strip().startswith(("http://", "https://")))
+        if urls:
+            return urls
+    return _DEFAULT_DAS_URLS
+
+
+def test_das_forwarding_api(
+    entity_code: str,
+    params: Optional[dict[str, Any]] = None,
+    page_size: int = 5,
+) -> dict[str, Any]:
+    """服务端只读代理调测对应的源启 DAS V4.2 转发接口（严格白名单防 SSRF，人员敏感字段自动脱敏）。"""
+    ent = _get_entity_or_raise(entity_code)
+    das = ent["das_api"]
+    pii_set = set(ent["profile"].get("pii_cols") or [])
+    allowed_param_names = {p["name"] for p in das.get("params") or []}
+
+    req_params: dict[str, str] = {}
+    if isinstance(params, dict):
+        for k, v in params.items():
+            if k in allowed_param_names and v not in (None, ""):
+                req_params[k] = str(v).strip()
+
+    # 若未传参且 etl_date 为必填，自动填充最新样本日期
+    for p in das.get("params") or []:
+        if p.get("required") and p["name"] not in req_params:
+            req_params[p["name"]] = p.get("sample") or "20261211"
+
+    p_sz = max(1, min(20, int(page_size)))
+    payload = {
+        "HnaTransRequest": {
+            "apiId": das["api_id"],
+            "apiVersion": das["api_version"],
+            "systemCode": das["system_code"],
+            "body": {
+                "page_no": "1",
+                "page_size": str(p_sz),
+                "params": req_params,
+                "test": "test",
+            },
+        }
+    }
+
+    errors: list[str] = []
+    for url in _das_core_urls():
+        t0 = time.time()
+        try:
+            req = urllib.request.Request(
+                url,
+                data=json.dumps(payload).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                raw = resp.read().decode("utf-8")
+            ms = int((time.time() - t0) * 1000)
+            obj = json.loads(raw)
+            r = obj.get("HnaTransResponse", obj)
+            res = (r.get("head") or {}).get("result") or {}
+            body = r.get("body") or {}
+            rows = body.get("rows") or body.get("data") or body.get("list") or []
+            if not rows and isinstance(body, dict):
+                for v in body.values():
+                    if isinstance(v, list):
+                        rows = v
+                        break
+            if pii_set and isinstance(rows, list):
+                rows = [_mask_row(x, pii_set) if isinstance(x, dict) else x for x in rows]
+            return {
+                "ok": str(res.get("retCode", "")) == "000200",
+                "endpoint": url,
+                "api_id": das["api_id"],
+                "api_name": das["api_name"],
+                "request_params": req_params,
+                "ret_code": str(res.get("retCode", "")),
+                "ret_msg": str(res.get("retMsg", "")),
+                "total": body.get("total"),
+                "sample_count": len(rows) if isinstance(rows, list) else 0,
+                "sample_rows": rows[:p_sz] if isinstance(rows, list) else [],
+                "masked_fields": sorted(pii_set),
+                "elapsed_ms": ms,
+            }
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
+            errors.append(f"{url}: {e}")
+
+    raise RuntimeError("DAS 执行引擎暂不可达（" + "；".join(errors) + "）")

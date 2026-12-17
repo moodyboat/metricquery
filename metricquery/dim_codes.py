@@ -18,12 +18,17 @@ TABLES = {
     "dwd": ("dim_dwd_standard_map", ("dwd_table","dwd_table_name","dwd_column","dwd_column_name","standard_no")),
     "ods": ("dim_code_ods2dw", ("standard_no","standard_name","ods_sys","ods_table","ods_table_name","ods_column","ods_code","ods_comment","dwd_code","dwd_comment","etl_date")),
     "values": ("dim_dwd_field_enum", ("dwd_table","dwd_column","field_code","field_label","ref_standard","ref_code","evidence")),
+    "ods_values": ("dim_ods_field_enum", ("ods_table","ods_column","field_code","field_label","ref_standard","ref_code","evidence")),
     "dws": ("dim_dws_standard_map", ("dim","dim_name","standard_no")),
 }
 KEYS = {"standard": ("standard_no","dw_code"), "dwd": ("dwd_table","dwd_column"),
-        "ods": ("ods_sys","ods_table","ods_column","ods_code"), "dws": ("dim",), "values": ("dwd_table","dwd_column","field_code")}
+        "ods": ("ods_sys","ods_table","ods_column","ods_code"), "dws": ("dim",),
+        "values": ("dwd_table","dwd_column","field_code"),
+        "ods_values": ("ods_table","ods_column","field_code")}
 LIMITS = {"standard": (50,50,50,50,50,50), "dwd": (60,60,60,60,60),
-          "ods": (60,500,10,60,60,60,60,100,60,100,10), "dws": (60,60,60), "values": (60,60,120,240,60,120,500)}
+          "ods": (60,500,10,60,60,60,60,100,60,100,10), "dws": (60,60,60),
+          "values": (60,60,120,240,60,120,500),
+          "ods_values": (80,60,120,240,60,120,500)}
 _lock = RLock()
 _cached = None
 _loaded = 0.0
@@ -48,7 +53,13 @@ def snapshot(refresh=False):
             return _cached
         records = {}
         for kind, (table, columns) in TABLES.items():
-            rows = db.fetch_all("SELECT " + ",".join(columns) + " FROM " + SCHEMA + "." + table)
+            try:
+                rows = db.fetch_all("SELECT " + ",".join(columns) + " FROM " + SCHEMA + "." + table)
+            except Exception:
+                if kind == "ods_values":
+                    rows = []
+                else:
+                    raise
             records[kind] = [dict(zip(columns,(None if v is None else str(v) for v in row))) for row in rows]
         standard = defaultdict(lambda: defaultdict(set))
         dwd = defaultdict(set)
@@ -71,7 +82,10 @@ def snapshot(refresh=False):
         field_values = defaultdict(list)
         for r in records["values"]:
             field_values[((r["dwd_table"] or "").upper(),(r["dwd_column"] or "").upper())].append(r)
-        _cached = {"field_values": field_values, "records": records, "standard": standard, "dwd": dwd, "ods": ods, "by_name": by_name}
+        ods_field_values = defaultdict(list)
+        for r in records["ods_values"]:
+            ods_field_values[((r["ods_table"] or "").upper(),(r["ods_column"] or "").upper())].append(r)
+        _cached = {"field_values": field_values, "ods_field_values": ods_field_values, "records": records, "standard": standard, "dwd": dwd, "ods": ods, "by_name": by_name}
         _loaded = monotonic()
         return _cached
 
@@ -100,7 +114,7 @@ def problems(kind, row, idx, physical=None):
             return "同码多义：" + " / ".join(sorted(labels))
         if not any(re.search(r"[\u3400-\u9fff]", s) for s in labels):
             return "缺少中文释义"
-    elif kind == "values":
+    elif kind in ("values", "ods_values"):
         ref = row["ref_standard"]
         if ref and row["ref_code"] not in idx["standard"].get(ref, {}):
             return "引用标准码未登记"
@@ -108,6 +122,8 @@ def problems(kind, row, idx, physical=None):
         if physical is None or ((row["dwd_table"] or "").upper(),(row["dwd_column"] or "").upper()) in physical:
             return "已标记码值，待引用标准"
         return "绑定找不到当前物理字段"
+    elif kind == "dws" and not no:
+        return ""
     elif no not in idx["standard"]:
         return "标准编号未登记或包含多个编号"
     elif kind == "ods":
@@ -117,8 +133,13 @@ def problems(kind, row, idx, physical=None):
         if row["dwd_comment"] and row["dwd_comment"] not in codes[target]:
             return "目标释义与标准码表不同"
     if physical is not None:
-        table = ods_table(row["ods_sys"],row["ods_table"]) if kind == "ods" else (row["dwd_table"] or "").upper()
-        if (table, (row["dwd_column" if kind == "values" else kind + "_column"] or "").upper()) not in physical:
+        if kind == "ods":
+            table, col = ods_table(row["ods_sys"], row["ods_table"]), (row["ods_column"] or "").upper()
+        elif kind == "ods_values":
+            table, col = (row["ods_table"] or "").upper(), (row["ods_column"] or "").upper()
+        else:
+            table, col = (row["dwd_table"] or "").upper(), (row["dwd_column"] or "").upper()
+        if (table, col) not in physical:
             return "绑定找不到当前物理字段"
     return ""
 
@@ -130,7 +151,8 @@ def list_records(kind, query="", page=1, page_size=40, refresh=False, issues=Fal
     all_rows = snapshot_data["records"][kind]
     words = query.casefold().split()
     rows = [r for r in all_rows if all(w in " ".join(v or "" for v in r.values()).casefold() for w in words)]
-    physical = _physical_fields("dwd" if kind == "values" else kind, refresh) if kind in ("dwd", "ods", "values") else None
+    phys_schema = "dwd" if kind in ("dwd", "values") else ("ods" if kind in ("ods", "ods_values") else None)
+    physical = _physical_fields(phys_schema, refresh) if phys_schema else None
     if kind == "dwd" and binding != "all":
         rows = [r for r in rows if _key(kind, r) in physical]
         if binding in ("bound", "pending"):
@@ -148,7 +170,7 @@ def list_records(kind, query="", page=1, page_size=40, refresh=False, issues=Fal
 def _key(kind, row):
     if kind == "ods":
         return (ods_table(row["ods_sys"], row["ods_table"]), (row["ods_column"] or "").upper(), row["ods_code"])
-    return tuple((row[k] or "").strip().upper() if k in {"standard_no","dwd_table","dwd_column","dim"} else row[k]
+    return tuple((row[k] or "").strip().upper() if k in {"standard_no","dwd_table","dwd_column","ods_table","ods_column","dim"} else row[k]
                  for k in KEYS[kind])
 
 
@@ -161,7 +183,8 @@ def _validate(kind, row, index):
     required = {"standard": ("standard_no","standard_name","dw_code","dw_comment"),
                 "ods": ("standard_no","ods_sys","ods_table","ods_column","ods_code","ods_comment","dwd_code"),
                 "values": ("dwd_table","dwd_column","field_code","field_label","evidence"),
-                "dwd": ("dwd_table","dwd_column"), "dws": ("standard_no","dim")}[kind]
+                "ods_values": ("ods_table","ods_column","field_code","field_label","evidence"),
+                "dwd": ("dwd_table","dwd_column"), "dws": ("dim","dim_name")}[kind]
     if any(not (row[k] or "").strip() for k in required):
         raise ValueError("请填写所有必填字段")
     no = row.get("standard_no") or row.get("ref_standard") or ""
@@ -171,16 +194,16 @@ def _validate(kind, row, index):
         raise ValueError("标准编号未在 dim_dw_standard_code 登记")
     if kind == "ods" and row["dwd_code"] not in index["standard"][no]:
         raise ValueError("目标码不在该标准的 DIM 标准码表中")
-    if kind == "values":
+    if kind in ("values", "ods_values"):
         if bool(no) != bool(row["ref_code"]) or no and row["ref_code"] not in index["standard"][no]:
             raise ValueError("引用标准和目标码须同时填写并存在于标准码表")
-        if (row["dwd_table"].upper(),row["dwd_column"].upper()) not in index["dwd"]:
+        if kind == "values" and (row["dwd_table"].upper(),row["dwd_column"].upper()) not in index["dwd"]:
             raise ValueError("请先把字段标记为 DWD 码值")
         if not re.search(r"[\u3400-\u9fff]",row["field_label"]):
             raise ValueError("请填写中文释义")
-    if kind in ("dwd","ods","values"):
-        schema = "dwd" if kind == "values" else kind
-        table = row["dwd_table"] if schema == "dwd" else ods_table(row["ods_sys"],row["ods_table"])
+    if kind in ("dwd","ods","values","ods_values"):
+        schema = "dwd" if kind in ("dwd", "values") else "ods"
+        table = row["dwd_table"] if schema == "dwd" else (row["ods_table"] if kind == "ods_values" else ods_table(row["ods_sys"],row["ods_table"]))
         col = row[schema+"_column"]
         exists = db.fetch_all("SELECT column_name FROM information_schema.columns WHERE table_schema=? "
                               "AND UPPER(table_name)=? AND UPPER(column_name)=?", (schema,table.upper(),col.upper()))
@@ -290,8 +313,8 @@ def save_record(kind, before, after):
         if kind=="standard" and before and (after is None or _key(kind,before)!=_key(kind,after)):
             no, code = _key(kind,before)
             if sum(_key(kind,r)==(no,code) for r in rows)==1:
-                if any(r["ref_standard"]==no and r["ref_code"]==code for r in idx["records"]["values"]):
-                    raise ValueError("此标准码已被 DWD 字段枚举引用")
+                if any(r["ref_standard"]==no and r["ref_code"]==code for r in idx["records"]["values"] + idx["records"]["ods_values"]):
+                    raise ValueError("此标准码已被 DWD/ODS 字段枚举引用")
                 if any(r["standard_no"]==no and r["dwd_code"]==code for r in idx["records"]["ods"]):
                     raise ValueError("此标准码已被 ODS 转码引用，请先调整引用")
                 if len(idx["standard"].get(no,{}))==1 and (any(no in v for v in idx["dwd"].values()) or
@@ -301,7 +324,7 @@ def save_record(kind, before, after):
                                   "before": before, "after": after}, ensure_ascii=False) + "\n")
         journal.flush()
         os.fsync(journal.fileno())
-        shard_key = {"ods": "standard_no", "dwd": "dwd_table", "values": "dwd_table"}.get(kind)
+        shard_key = {"ods": "standard_no", "dwd": "dwd_table", "values": "dwd_table", "ods_values": "ods_table"}.get(kind)
         if before and after and shard_key and before[shard_key] != after[shard_key]:
             draft = pending.with_suffix(".new")
             with draft.open("w", encoding="utf-8") as f:

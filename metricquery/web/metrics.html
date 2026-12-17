@@ -1,16 +1,57 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-product="shared">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>指标信息 · 数据资产管理与应用平台</title>
+<title>指标目录与口径 · 企业数据资产与智能体平台</title>
 <link rel="icon" href="brand.svg" type="image/svg+xml">
-<link rel="stylesheet" href="platform.css?v=2.7.1">
-<script src="platform.js?v=2.7.1"></script>
+<link rel="stylesheet" href="platform.css?v=5.1.0">
+<script src="platform.js?v=5.1.0"></script>
 <style>
-.ws-side{width:clamp(350px,32%,500px)}
+.ws-side{width:clamp(420px,41%,620px)}
 .tbl-scroll{max-height:calc(100vh - 268px);overflow:auto;overscroll-behavior:contain}
 .ws-cnt{margin-left:auto;font-size:12px;color:var(--faint);font-variant-numeric:tabular-nums}
+
+/* 可视化加工逻辑流水线样式 */
+.pipe-wrap{display:flex;flex-direction:column;gap:0}
+.pipe-stage{border:1px solid var(--line);border-radius:7px;background:var(--card);padding:10px 12px;display:flex;flex-direction:column;gap:7px}
+.pipe-stage-hd{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:600;color:var(--txt)}
+.pipe-step{width:19px;height:19px;border-radius:50%;background:var(--accent);color:var(--on-accent);font:600 10.5px/19px var(--mono);text-align:center;flex:none}
+.pipe-arrow{height:16px;display:flex;align-items:center;justify-content:center;color:var(--faint);font-size:11px;position:relative}
+.pipe-arrow::before{content:"";width:1.5px;height:100%;background:var(--line);position:absolute}
+.pipe-arrow span{background:var(--card);padding:0 5px;z-index:1;font-size:10px;color:var(--muted)}
+.pipe-nodes{display:flex;flex-wrap:wrap;gap:6px}
+.pipe-node{display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:5px;border:1px solid var(--line);background:var(--subtle);font-size:11.5px;color:var(--txt);text-decoration:none}
+.pipe-node:hover{border-color:var(--accent)}
+.pipe-node.bad{border-color:var(--red-bd);background:var(--red-bg);color:var(--red)}
+.pipe-node.warn{border-color:var(--amber-bd);background:var(--amber-bg);color:var(--amber)}
+.pipe-formula{background:var(--code-bg);color:var(--code-fg);padding:8px 11px;border-radius:6px;font-family:var(--mono);font-size:11.5px;line-height:1.5;word-break:break-all;white-space:pre-wrap}
+.lint-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 12px;border-radius:7px;border:1px solid var(--line);background:var(--subtle);font-size:12px}
+.lint-score{font:700 18px/1 var(--mono);padding:3px 8px;border-radius:5px}
+.lint-score.A{background:var(--ok-bg);color:var(--ok);border:1px solid var(--ok-bd)}
+.lint-score.B{background:var(--pri-bg);color:var(--accent);border:1px solid var(--line)}
+.lint-score.C,.lint-score.D{background:var(--red-bg);color:var(--red);border:1px solid var(--red-bd)}
+.lint-list{display:flex;flex-direction:column;gap:6px}
+.lint-item{padding:7px 10px;border-radius:6px;border:1px solid var(--line2);background:var(--card);font-size:11.5px}
+.lint-item.P0{border-color:var(--red-bd);background:var(--red-bg)}
+.lint-item.P1{border-color:var(--amber-bd);background:var(--amber-bg)}
+.sql-box{background:var(--code-bg);color:var(--code-fg);padding:10px 12px;border-radius:6px;font-family:var(--mono);font-size:11px;line-height:1.5;max-height:260px;overflow:auto;white-space:pre;tab-size:2}
+.sync-card{border:1px solid var(--line);border-radius:7px;padding:11px 12px;background:var(--subtle);display:flex;flex-direction:column;gap:9px}
+.diff-tbl td,.diff-tbl th{padding:6.5px 8px;font-size:11.5px;vertical-align:top}
+.studio-grid{display:grid;grid-template-columns:1.05fr 0.95fr;gap:14px;align-items:start}
+@media(max-width:960px){.studio-grid{grid-template-columns:1fr}}
+.studio-pane{display:flex;flex-direction:column;gap:10px;border:1px solid var(--line);border-radius:7px;padding:12px;background:var(--card)}
+.dyn-row{display:flex;gap:6px;align-items:center;margin-bottom:6px;flex-wrap:wrap}
+.dyn-row input,.dyn-row select{height:28px;padding:0 7px;border:1px solid var(--line);border-radius:4px;background:var(--card);color:var(--txt);font-size:12px}
+.parity-box{padding:10px 12px;border-radius:6px;border:1px solid var(--line);background:var(--subtle);font-size:12px;display:flex;flex-direction:column;gap:6px}
+.parity-box.ok{background:var(--ok-bg);border-color:var(--ok-bd);color:var(--ok)}
+.parity-box.warn{background:var(--amber-bg);border-color:var(--amber-bd);color:var(--amber)}
+.parity-box.err{background:var(--red-bg);border-color:var(--red-bd);color:var(--red)}
+.chk-lbl{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--sub);cursor:pointer;user-select:none}
+.audit-kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:10px}
+.audit-kpi .ak{padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--subtle)}
+.audit-kpi .ak .k{font-size:11px;color:var(--muted)}
+.audit-kpi .ak .v{font:650 18px/1.3 var(--mono);color:var(--txt)}
 
 .m-name{font-weight:500;color:var(--txt);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .m-cat{font-size:12px;color:var(--sub);white-space:nowrap}
@@ -63,7 +104,7 @@
 .metric-filter .fld{gap:5px}
 .metric-filter .fld select{max-width:150px}
 .metric-list-head .ws-cnt{margin-left:0}
-.record-page .stat-item :is(.sv,.ss){display:block}
+.record-page .stat-item .sv,.record-page .stat-item .ss{display:block}
 #tblwrap table{min-width:900px}
 #tblwrap td:first-child{min-width:155px;max-width:200px}
 .m-consol-tip{overflow-wrap:anywhere}
@@ -76,47 +117,94 @@
   .metric-filter summary{display:list-item}
   .metric-filter[open] .flt-row{padding-block:9px 3px}
   #tblwrap table{min-width:0}
-  #tblwrap :is(td,th):nth-child(n+4){display:none}
-  #tblwrap :is(td,th):nth-child(2){display:none}
+  #tblwrap td:nth-child(n+4),#tblwrap th:nth-child(n+4){display:none}
+  #tblwrap td:nth-child(2),#tblwrap th:nth-child(2){display:none}
   #tblwrap td:first-child{max-width:56vw}
 }
 @media(min-width:761px){
   .metric-filter:not([open]) summary{display:list-item}
 }
+/* 经营用户只查看口径、可用维度和替代指标。数仓端才加载加工逻辑。 */
+html[data-space="business"] :is(#btn-generic-engines,#btn-script-audit,#btn-attach-engine,#btn-open-studio,#btn-edit-mgmt,
+  #btn-reprobe,[data-dt=logic],[data-dt=sync],[data-dt=lineage],[data-quick=drift],[data-quick=has_bi],#k-tbl-sub,
+  .record-page a[href^="dimensions.html"],.record-page a[href^="alerts.html"],.record-page a[href^="lineage.html"]),
+html[data-space="warehouse"] .record-page a[href^="index.html"]{display:none!important}
+html[data-space="business"] .stat-strip .stat-items{grid-template-columns:repeat(3,minmax(0,1fr))}
 </style>
+<link rel="stylesheet" href="inspections.css?v=5.1.0">
+<script defer src="inspections.js?v=5.1.0"></script>
 </head>
 <body>
 <aside class="app-rail" id="app-rail" aria-label="平台导航">
   <nav aria-label="主导航">
-    <div class="nav-group" role="group" aria-label="数据分析">
-      <a class="navtab" href="index.html"><span class="nav-label">指标查询</span></a>
-      <a class="navtab" href="metrics.html" aria-current="page"><span class="nav-label">指标信息</span></a>
-      <a class="navtab" href="explore.html"><span class="nav-label">明细分析</span></a>
+    <div class="nav-group" role="group" aria-label="决策与协作">
+      <a class="navtab" href="portal.html" data-product="shared"><span class="nav-label">智能工作台</span></a>
+      <a class="navtab" href="cockpit.html" data-product="business"><span class="nav-label">经营驾驶舱</span></a>
+      <a class="navtab" href="reports.html" data-product="shared"><span class="nav-label">经营报告</span></a>
+      <a class="navtab" href="kb.html" data-product="shared"><span class="nav-label">团队知识库</span></a>
+      <a class="navtab" href="agent.html" data-product="shared"><span class="nav-label">源启智能体</span></a>
     </div>
-    <div class="nav-group" role="group" aria-label="资产治理">
-      <a class="navtab" href="catalog.html"><span class="nav-label">资产目录</span></a>
-      <a class="navtab" href="mdm.html"><span class="nav-label">主数据</span></a>
-      <a class="navtab" href="standards.html"><span class="nav-label">数据标准</span></a>
-      <a class="navtab" href="ontology.html"><span class="nav-label">本体图谱</span></a>
-      <a class="navtab" href="lineage.html"><span class="nav-label">元数据与血缘</span></a>
+    <div class="nav-group" role="group" aria-label="分析与业务">
+      <a class="navtab" href="index.html" data-product="business"><span class="nav-label">指标查询</span></a>
+      <div class="nav-branch active">
+        <a class="navtab" href="metrics.html" data-product="shared"><span class="nav-label">指标体系</span></a>
+        <button type="button" class="nav-expand" aria-label="指标体系子菜单" aria-expanded="true" aria-controls="sub-metrics"></button>
+        <div class="nav-children" id="sub-metrics">
+          <a href="metrics.html" aria-current="page" data-product="shared">指标目录与口径</a>
+          <a href="mindmap.html" data-product="business">指标体系树</a>
+          <a href="dimensions.html" data-product="warehouse">维度管理</a>
+        </div>
+      </div>
+      <a class="navtab" href="explore.html" data-product="business"><span class="nav-label">明细分析</span></a>
+      <a class="navtab" href="reconcile.html" data-product="business"><span class="nav-label">业财对账</span><span class="navbadge" id="recon-badge" style="display:none"></span></a>
+      <a class="navtab" href="bulu.html" data-product="business"><span class="nav-label">数据补录</span></a>
     </div>
-    <div class="nav-group" role="group" aria-label="质量管控">
-      <a class="navtab" href="alerts.html"><span class="nav-label">质量预警</span><span class="navbadge" id="alert-badge" style="display:none"></span></a>
-      <a class="navtab" href="reconcile.html"><span class="nav-label">业财对账</span><span class="navbadge" id="recon-badge" style="display:none"></span></a>
+    <div class="nav-group" role="group" aria-label="治理与运维">
+      <div class="nav-branch">
+        <a class="navtab" href="catalog.html" data-product="warehouse"><span class="nav-label">资产与标准</span></a>
+        <button type="button" class="nav-expand" aria-label="资产与标准子菜单" aria-expanded="false" aria-controls="sub-catalog"></button>
+        <div class="nav-children" id="sub-catalog" hidden>
+          <a href="catalog.html" data-product="warehouse">资产目录</a>
+          <a href="mdm.html" data-product="warehouse">主数据</a>
+          <a href="standards.html" data-product="warehouse">数据标准与码表</a>
+        </div>
+      </div>
+      <div class="nav-branch">
+        <a class="navtab" href="lineage.html" data-product="warehouse"><span class="nav-label">血缘与研发</span></a>
+        <button type="button" class="nav-expand" aria-label="血缘与研发子菜单" aria-expanded="false" aria-controls="sub-lineage"></button>
+        <div class="nav-children" id="sub-lineage" hidden>
+          <a href="lineage.html" data-product="warehouse">数据血缘</a>
+          <a href="ontology.html" data-product="warehouse">本体图谱</a>
+          <a href="devstudio.html" data-product="warehouse">数仓研发</a>
+        </div>
+      </div>
+      <div class="nav-branch">
+        <a class="navtab" href="alerts.html" data-product="warehouse"><span class="nav-label">数据质量</span><span class="navbadge" id="alert-badge" style="display:none"></span></a>
+        <button type="button" class="nav-expand" aria-label="数据质量子菜单" aria-expanded="false" aria-controls="sub-alerts"></button>
+        <div class="nav-children" id="sub-alerts" hidden>
+          <a href="alerts.html" data-product="warehouse">质量预警</a>
+          <a href="rules.html" data-product="warehouse">检核规则</a>
+          <a href="quality-report.html" data-product="warehouse">质量月报</a>
+        </div>
+      </div>
+      <a class="navtab" href="ops.html" data-product="warehouse"><span class="nav-label">自动运维</span><span class="navbadge" id="ops-badge" style="display:none"></span></a>
     </div>
   </nav>
 </aside>
 <div class="rail-scrim" hidden></div>
 <header class="work-heading">
-  <div class="work-title"><div class="work-group">数据分析</div><h1>指标信息</h1></div>
+  <div class="work-title"><h1>指标目录与口径</h1></div>
   <div class="heading-actions">
       <span class="sync-meta"><span class="sync-dot" id="live-dot"></span><span id="livetxt">检测中…</span></span>
-      <button type="button" class="btn ghost sm" id="btn-refresh" title="重新读取 dws.dws_metric_info 与四张结果表统计">刷新指标</button>
-      <a class="btn ghost sm" id="btn-csv" href="../api/metric-info.csv">导出 CSV</a>
+      <button type="button" class="btn ghost sm" id="btn-generic-engines" title="将任意原子指标可视化一键挂接至年日均 / 时点同比 / 时点环比 / 年累计同比通用批引擎">衍生批引擎</button>
+      <button type="button" class="btn ghost sm" id="btn-script-audit" title="检查全部指标加工脚本的 14 项规范性与红线合规分">脚本体检</button>
+      <button type="button" class="btn ghost sm" id="btn-refresh" title="重新读取 dws.dws_metric_info 与两张权威结果表统计">刷新</button>
+      <a class="btn ghost sm" id="btn-csv" href="../api/metric-info.csv">导出</a>
   </div>
 </header>
 
 <div class="page record-page">
+  <section class="iw" data-inspections="inline" data-role="analyst" aria-label="智能体巡检">正在读取巡检记录…</section>
   <section class="stat-strip">
     <div class="stat-items">
       <button type="button" class="stat-item click active" data-quick="active">
@@ -157,7 +245,7 @@
           <button type="button" data-st="unregistered">实库未注册</button>
           <button type="button" data-st="all">全部</button>
         </div>
-        <div class="fld"><input id="f-kw" class="search-inp" aria-label="搜索指标信息" placeholder="搜索编码、名称、维度、来源表、责任人" autocomplete="off"></div>
+        <div class="fld"><input id="f-kw" class="search-inp" aria-label="搜索指标信息" placeholder="搜索编码、名称、维度、来源表、来源指标、脚本名" autocomplete="off"></div>
         <span class="ws-cnt" id="list-cnt"></span>
       </div>
       <details class="metric-filter" open><summary>筛选条件</summary>
@@ -171,8 +259,6 @@
             <option value="all">全部</option>
             <option value="main">dws_metric_val (主表)</option>
             <option value="st">dws_metric_val_st (司库表)</option>
-            <option value="cx">dws_metric_val_cx (风控表)</option>
-            <option value="zpx">dws_metric_val_zpx (保险表)</option>
             <option value="none">未落库</option>
           </select>
         </div>
@@ -184,6 +270,17 @@
             <option value="no_data">实库无数据</option>
             <option value="has_bi">有 BI 引用</option>
             <option value="drift">状态异常</option>
+          </select>
+        </div>
+        <div class="fld">
+          <span>脚本形态</span>
+          <select id="f-sm">
+            <option value="all">全部</option>
+            <option value="batch">批量/复合脚本</option>
+            <option value="generic_engine">通用衍生引擎</option>
+            <option value="multi_metric_batch">多指标复合</option>
+            <option value="single">单指标独立</option>
+            <option value="unmapped">未匹配脚本</option>
           </select>
         </div>
         <div class="fld">
@@ -218,8 +315,8 @@
 </div>
 
 <footer>
-  <span>数据源：GBase 8a <code>dws.dws_metric_info</code> + <code>dws_metric_val</code> / <code>_st</code> / <code>_cx</code> / <code>_zpx</code>（生产严格只读）</span>
-  <span>管理标注持久化于本地 <code>data/governance.db</code></span>
+  <span>数据源：数仓 <code>dws.dws_metric_info</code> + <code>dws.dws_metric_val</code> / <code>dws.dws_metric_val_st</code> · 研发 / 调度 / 加工三端对齐脚本</span>
+  <span>口径同步与调度发布均执行 14 项红线校验 + 实库只读对数试跑 + 审计流水留痕</span>
 </footer>
 
 <script>
@@ -234,6 +331,9 @@ const state = {
   items: [],
   selectedCode: '',
   detail: null,
+  logic: null,
+  logicLoading: false,
+  dimCatalog: null,
   dTab: 'dims',
   activeDimKey: '',
   dimDrillCache: {},
@@ -267,6 +367,7 @@ function currentParams(page = 1) {
     val_table: $('#f-vt').value,
     data_state: $('#f-ds').value,
     gov_status: $('#f-gs').value,
+    script_mode: $('#f-sm') ? $('#f-sm').value : 'all',
     kw: $('#f-kw').value.trim(),
     page: String(page),
     page_size: String(state.pageSize),
@@ -330,7 +431,8 @@ function renderSummary(d) {
   const s = d.summary || {};
   state.liveVal = d.live_val === true;
   $('#k-active').textContent = fmtInt(s.active_count);
-  $('#k-reg-sub').textContent = `注册总计 ${fmtInt(s.total_registered)} · 已实现 ${fmtInt(s.active_achieved)}`;
+  const scriptPart = s.with_script_count ? ` · 脚本 ${fmtInt(s.with_script_count)}` : '';
+  $('#k-reg-sub').textContent = `总计 ${fmtInt(s.total_registered)} · 已实现 ${fmtInt(s.active_achieved)}${scriptPart}`;
   $('#k-hasdata').textContent = state.liveVal ? fmtInt(s.active_has_data) : '—';
   const extraTbl = (s.val_cx_count || 0) + (s.val_zpx_count || 0);
   $('#k-tbl-sub').textContent = extraTbl > 0
@@ -346,10 +448,12 @@ function renderSummary(d) {
   const dot = $('#live-dot');
   if (d.live_info) {
     dot.classList.remove('off');
-    $('#livetxt').textContent = `dws_metric_info 实时直连 · ${d.loaded_at || ''}`;
+    $('#livetxt').textContent = 'dws_metric_info 实时直连';
+    $('#livetxt').title = `dws_metric_info 实时直连 · ${d.loaded_at || ''}`;
   } else {
     dot.classList.add('off');
-    $('#livetxt').textContent = `本地缓存 · ${d.loaded_at || ''}`;
+    $('#livetxt').textContent = '本地缓存';
+    $('#livetxt').title = `本地缓存 · ${d.loaded_at || ''}`;
   }
 }
 
@@ -391,6 +495,7 @@ async function loadList(page = 1, autoSelect = true) {
 
     if (!state.items.length) {
       state.selectedCode = '';
+      document.querySelector('[data-inspections]').dataset.selected = '';
       state.detail = null;
       $('#detail').innerHTML = '<div class="empty">当前筛选下没有可查看的指标</div>';
       $('#tblwrap').innerHTML = unavailable
@@ -422,7 +527,15 @@ async function loadList(page = 1, autoSelect = true) {
           : '');
       const dimPreview = x.declared_dims && x.declared_dims.length
         ? `<div style="display:flex;flex-wrap:wrap;gap:3px;max-width:190px">${x.declared_dims.slice(0, 3).map(dm => `<span class="tag">${esc(dm.label || dm.raw)}</span>`).join('')}${x.declared_dims.length > 3 ? `<span class="tag muted">+${x.declared_dims.length - 3}</span>` : ''}</div>`
-        : '<span class="void">未登记</span>';
+        : '<span class="void">标量(无维度)</span>';
+      const scriptTag = x.script_mode === 'generic_engine'
+        ? `<span class="tag pri" title="${esc(x.script_proc_name)}">批引擎×${x.script_batch_size || 1}</span>`
+        : (x.script_mode === 'multi_metric_batch'
+          ? `<span class="tag ok" title="${esc(x.script_proc_name)}">复合×${x.script_batch_size || 1}</span>`
+          : (x.script_proc_name ? `<span class="tag muted" title="${esc(x.script_proc_name)}">独立脚本</span>` : ''));
+      const srcMetricTip = (x.source_metric_codes && x.source_metric_codes.length)
+        ? `<div style="font-size:10.5px;color:var(--muted);margin-top:2px" class="mono">← ${esc(x.source_metric_codes.slice(0, 2).join(', '))}${x.source_metric_codes.length > 2 ? ' +' + (x.source_metric_codes.length - 2) : ''}</div>`
+        : '';
       const govCell = (x.gov_status || x.owner_dept || x.owner_person)
         ? `<div>${x.gov_status ? `<span class="tag ${x.gov_status === '已核定' ? 'ok' : (x.gov_status === '整改中' ? 'amber' : '')}">${esc(x.gov_status)}</span>` : ''}</div>
            <div style="font-size:11px;color:var(--faint);margin-top:2px">${esc([x.owner_dept, x.owner_person].filter(Boolean).join(' · '))}</div>`
@@ -435,7 +548,8 @@ async function loadList(page = 1, autoSelect = true) {
             ${x.metric_unit ? `<span class="tag muted">${esc(x.metric_unit)}</span>` : ''}
             ${driftInfo ? `<span class="tag ${driftInfo[1]}">${esc(driftInfo[0])}</span>` : ''}
           </div>
-          <div class="record-code">${esc(x.metric_code)}</div>
+          <div class="record-code">${esc(x.metric_code)} ${scriptTag}</div>
+          ${srcMetricTip}
           ${consolLine}
         </td>
         <td>
@@ -456,7 +570,10 @@ async function loadList(page = 1, autoSelect = true) {
     }).join('') + '</tbody></table>';
 
     document.querySelectorAll('#tblwrap tbody tr').forEach(tr => {
-      tr.onclick = () => selectMetric(tr.dataset.code);
+      tr.onclick = () => {
+        if (state.selectedCode !== tr.dataset.code || state.detailError || state.logicError) selectMetric(tr.dataset.code);
+        Platform.openRecord($('#detail'));
+      };
     });
 
     const pages = Math.max(1, Math.ceil(d.total / d.page_size));
@@ -477,28 +594,48 @@ async function loadList(page = 1, autoSelect = true) {
   }
 }
 
+let detailRequest = 0;
 async function selectMetric(code, refreshDims = false) {
   if (!code) return;
+  const request = ++detailRequest;
+  const current = () => request === detailRequest && state.selectedCode === code;
+  const listed = state.items.find(m => m.metric_code === code);
   state.selectedCode = code;
+  const inspection = document.querySelector('[data-inspections]');
+  if (inspection.dataset.selected !== code) inspection.dataset.selected = code;
   state.activeDimKey = '';
   state.dimDrillCache = {};
+  state.detail = listed ? {metric:listed} : null;
+  state.logic = null;
+  state.detailLoading = true;
+  state.logicLoading = Platform.warehouse;
+  state.detailError = state.logicError = '';
+  if (!refreshDims && !['logic','sync'].includes(state.dTab)) state.dTab = listed?.has_data === false ? 'basic' : 'dims';
   document.querySelectorAll('#tblwrap tbody tr').forEach(tr => {
-    tr.classList.toggle('sel', (tr.dataset.code || '').toUpperCase() === code.toUpperCase());
+    tr.classList.toggle('sel', tr.dataset.code === code);
   });
-  $('#detail').innerHTML = '<div class="loading-box"><div class="spinner"></div>正在探测指标详情与实库真实维度…</div>';
-  try {
-    const d = await apiGet(`metric-info/${encodeURIComponent(code)}${refreshDims ? '?refresh=1' : ''}`);
-    if (state.selectedCode !== code) return;
-    state.detail = d;
-    // 无数据时优先看基本信息，有数据时优先看真实维度
-    if (!refreshDims) {
-      state.dTab = d.metric.has_data ? 'dims' : 'basic';
+  if (listed) renderDetail();
+  else $('#detail').innerHTML = '<div class="loading-box"><div class="spinner"></div>加载指标详情…</div>';
+
+  async function loadPart(kind, path) {
+    try {
+      const data = await apiGet(path);
+      if (current()) state[kind] = data;
+    } catch (e) {
+      if (current()) state[kind+'Error'] = e.message;
+    } finally {
+      if (current()) {
+        state[kind+'Loading'] = false;
+        if (state.detail) renderDetail();
+        else if (state.detailError) {
+          $('#detail').innerHTML = `<div class="empty">指标详情加载失败 · ${esc(state.detailError)} <button type="button" class="link-sm" id="retry-detail">重试</button></div>`;
+          $('#retry-detail').onclick = () => selectMetric(code, refreshDims);
+        }
+      }
     }
-    renderDetail();
-  } catch (e) {
-    if (state.selectedCode !== code) return;
-    $('#detail').innerHTML = `<div class="empty" style="color:var(--red)">${esc(e.message)}</div>`;
   }
+  await Promise.all([loadPart('detail', `metric-info/${encodeURIComponent(code)}${refreshDims ? '?refresh=1' : ''}`),
+                     Platform.warehouse && loadPart('logic', `metric-logic/${encodeURIComponent(code)}`)]);
 }
 
 function renderDetail() {
@@ -526,10 +663,19 @@ function renderDetail() {
   }
 
   let tabHtml = '';
-  if (state.dTab === 'dims') {
+  const part = ['logic','sync'].includes(state.dTab) ? 'logic' : state.dTab === 'basic' ? '' : 'detail';
+  if (part && state[part+'Loading']) {
+    tabHtml = '<div class="loading-box"><div class="spinner"></div>' + (part === 'logic' ? '加载加工脚本与口径比对…' : '读取实库维度与血缘…') + '</div>';
+  } else if (part && state[part+'Error']) {
+    tabHtml = `<div class="empty">${esc(state[part+'Error'])} <button type="button" class="link-sm" id="retry-detail">重新加载</button></div>`;
+  } else if (state.dTab === 'dims') {
     tabHtml = renderDimsTab(m, dims, diff);
+  } else if (state.dTab === 'logic') {
+    tabHtml = renderLogicTab(m, state.logic);
+  } else if (state.dTab === 'sync') {
+    tabHtml = renderSyncTab(m, state.logic);
   } else if (state.dTab === 'basic') {
-    tabHtml = renderBasicTab(m);
+    tabHtml = renderBasicTab(m, d);
   } else if (state.dTab === 'lineage') {
     tabHtml = renderLineageTab(d);
   } else {
@@ -538,6 +684,13 @@ function renderDetail() {
 
   const mnid = `metric.${m.metric_code.toUpperCase()}`;
   const driftInfo = m.drift ? DRIFT_LABELS[m.drift] : null;
+  const lg = state.logic;
+  const logicBadge = lg && lg.has_script
+    ? ` <span class="tag ${lg.lint.p0 > 0 ? 'red' : (lg.lint.score >= 95 ? 'ok' : 'amber')}" style="margin-left:2px">${lg.lint.score}分</span>`
+    : '';
+  const syncBadge = lg && lg.diff && lg.diff.status === 'drifted'
+    ? ' <span class="tag amber" style="margin-left:2px">漂移</span>'
+    : (lg && lg.diff && lg.diff.status === 'aligned' ? ' <span class="tag ok" style="margin-left:2px">一致</span>' : '');
 
   $('#detail').innerHTML = `
     <div class="d-top">
@@ -551,26 +704,35 @@ function renderDetail() {
         </div>
       </div>
       <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
+        <button type="button" class="btn sm" id="btn-open-studio" title="可视化编辑口径并编译校验 SQL（口径即逻辑）">逻辑设计器</button>
+        ${(m.metric_code || '').endsWith('-B') ? '<button type="button" class="btn ghost sm" id="btn-attach-engine" title="以此原子指标为源，一键挂接日均 / 同比 / 环比通用批引擎">+ 衍生挂接</button>' : ''}
         <button type="button" class="btn ghost sm" id="btn-edit-mgmt">管理标注</button>
       </div>
     </div>
     ${bannerHtml}
-    <div class="dtabs" id="dtabs">
-      <button type="button" data-dt="dims" class="${state.dTab === 'dims' ? 'on' : ''}">真实维度${state.liveVal ? ' (' + (dims.real_dims || []).length + ')' : ''}</button>
+    <div class="dtabs" id="dtabs" style="gap:12px;flex-wrap:wrap">
+      <button type="button" data-dt="dims" class="${state.dTab === 'dims' ? 'on' : ''}">真实维度${state.liveVal && d.dimensions ? ' (' + (dims.real_dims || []).length + ')' : ''}</button>
+      <button type="button" data-dt="logic" class="${state.dTab === 'logic' ? 'on' : ''}">加工逻辑${logicBadge}</button>
+      <button type="button" data-dt="sync" class="${state.dTab === 'sync' ? 'on' : ''}">口径↔逻辑${syncBadge}</button>
       <button type="button" data-dt="basic" class="${state.dTab === 'basic' ? 'on' : ''}">基本信息</button>
-      <button type="button" data-dt="lineage" class="${state.dTab === 'lineage' ? 'on' : ''}">BI与血缘 (${biViews.length})</button>
-      <button type="button" data-dt="consol" class="${state.dTab === 'consol' ? 'on' : ''}">整合脉络 (${consolTo.length + consolFrom.length})</button>
+      <button type="button" data-dt="lineage" class="${state.dTab === 'lineage' ? 'on' : ''}">BI与血缘${d.bi_views ? ' ('+biViews.length+')' : ''}</button>
+      <button type="button" data-dt="consol" class="${state.dTab === 'consol' ? 'on' : ''}">整合脉络${d.consolidated_to_detail ? ' ('+(consolTo.length + consolFrom.length)+')' : ''}</button>
     </div>
     <div id="dtab-body" style="display:flex;flex-direction:column;gap:12px">${tabHtml}</div>
     <div class="sd-foot">
-      ${m.has_data && !m.is_del_bool ? `<a class="sd-link pri" href="index.html#metric_code=${encodeURIComponent(m.metric_code)}">指标自助查询 →</a>` : ''}
+      ${m.has_data && !m.is_del_bool ? `<a class="sd-link pri" href="index.html#metric_code=${encodeURIComponent(m.metric_code)}${m.metric_code === 'FC-DEP-02-0001-B' ? '&group=data_dt,CURR_CD' : ''}">指标自助查询 →</a>` : ''}
       <a class="sd-link" href="lineage.html#node=${encodeURIComponent(mnid)}">血缘图谱</a>
-      <a class="sd-link" href="lineage.html#tab=bimetric&metric=${encodeURIComponent(m.metric_code)}&mode=by_view">BI 引用明细</a>
+      <a class="sd-link" href="dimensions.html">统一维度中心</a>
       <a class="sd-link" href="alerts.html" style="margin-left:auto">质量预警</a>
     </div>`;
 
   $('#btn-copy-code').onclick = () => copyText(m.metric_code, `已复制 ${m.metric_code}`);
   $('#btn-edit-mgmt').onclick = () => openManageModal(m);
+  $('#btn-open-studio').disabled = state.logicLoading || !!state.logicError;
+  $('#btn-open-studio').onclick = () => openLogicStudioModal(m, state.logic);
+  if ($('#retry-detail')) $('#retry-detail').onclick = () => selectMetric(m.metric_code);
+  const attBtn = $('#btn-attach-engine');
+  if (attBtn) attBtn.onclick = () => openGenericEngineModal(m);
   $('#dtabs').onclick = e => {
     const b = e.target.closest('button[data-dt]');
     if (!b) return;
@@ -614,7 +776,7 @@ function renderDimsTab(m, dims, diff) {
     cardsHtml = `<div style="font-size:11.5px;color:var(--muted)">点击任意真实维度卡片，实时 SQL 下推查询全量去重取值与标准码值释义：</div>`
       + realDims.map(dm => {
         const badge = dm.match_status === 'matched'
-          ? '<span class="tag ok">已对齐 valid_dim</span>'
+          ? (dm.empty_only ? '<span class="tag ok">已对齐 valid_dim（当期空值）</span>' : '<span class="tag ok">已对齐 valid_dim</span>')
           : (dm.match_status === 'undocumented'
             ? '<span class="tag amber">实库新增(未登记)</span>'
             : '<span class="tag pri">实库真实维度</span>');
@@ -624,10 +786,12 @@ function renderDimsTab(m, dims, diff) {
             <span class="dlbl">${esc(dm.label)}</span>
             <span class="dkey">${esc(dm.raw_key)}</span>
             ${badge}
-            <span class="dstat">填充 ${dm.fill_rate}% · 样本去重 ${dm.sample_distinct}${dm.sample_distinct >= 500 ? '+' : ''}</span>
+            <span class="dstat">${dm.empty_only ? '键已存在 · 当期全空值' : `填充 ${dm.fill_rate}% · 样本去重 ${dm.sample_distinct}${dm.sample_distinct >= 500 ? '+' : ''}`}</span>
           </div>
           <div class="dim-vals">
-            ${(dm.sample_values || []).map(sv => `<span class="dv-pill" title="${esc(sv.value)}${sv.label ? ' · ' + esc(sv.label) : ''}（样本 ${sv.count} 行）"><span>${esc(sv.label || sv.value)}</span>${sv.label && sv.label !== sv.value ? `<span class="vc">${esc(sv.value)}</span>` : ''}<span class="vc">×${sv.count}</span></span>`).join('')}
+            ${(dm.sample_values || []).length
+              ? (dm.sample_values || []).map(sv => `<span class="dv-pill" title="${esc(sv.value)}${sv.label ? ' · ' + esc(sv.label) : ''}（样本 ${sv.count} 行）"><span>${esc(sv.label || sv.value)}</span>${sv.label && sv.label !== sv.value ? `<span class="vc">${esc(sv.value)}</span>` : ''}<span class="vc">×${sv.count}</span></span>`).join('')
+              : (dm.empty_only ? '<span class="void" style="font-size:11px">采样日 JSON 键已输出，当前取值均为空字符串</span>' : '')}
           </div>
         </div>`;
       }).join('');
@@ -687,35 +851,59 @@ function renderDimDrillBox(m, dv) {
   </div>`;
 }
 
-function renderBasicTab(m) {
+function renderBasicTab(m, d = {}) {
   const tagsHtml = (m.tags && m.tags.length)
     ? `<div class="tag-list">${m.tags.map(t => `<span class="tag pri">${esc(t)}</span>`).join('')}</div>`
     : '<span class="void">—</span>';
+  const srcMetricsDetail = (d && d.source_metrics_detail) || (m.source_metric_codes || []).map(c => ({ metric_code: c, metric_name: c }));
+  const srcMetricsHtml = srcMetricsDetail.length
+    ? `<div class="chip-row">${srcMetricsDetail.map(sm => `<button type="button" class="m-chip" data-jump="${esc(sm.metric_code)}"><span>${esc(sm.metric_name || sm.metric_code)}</span><span class="mc">${esc(sm.metric_code)}</span></button>`).join('')}</div>`
+    : '<span class="void">无（直接取物理明细表）</span>';
+  const lvlMap = { '0': 'L0 · 基础原子指标', '1': 'L1 · 一阶衍生指标', '2': 'L2 · 二阶衍生指标', '3': 'L3 · 三阶衍生指标' };
+  const schdLbl = m.schd_lvl ? (lvlMap[String(m.schd_lvl)] || `L${m.schd_lvl}`) : '—';
+  const modeNames = {
+    generic_engine: '通用衍生批引擎',
+    multi_metric_batch: '多指标复合脚本',
+    direct_atomic: '单指标原子直算',
+    direct_derived: '单指标独立衍生',
+  };
+  const scriptHtml = m.script_proc_name
+    ? `<span class="mono">${esc(m.script_proc_name)}</span> <span class="tag ${m.script_mode === 'generic_engine' ? 'pri' : (m.script_mode === 'multi_metric_batch' ? 'ok' : 'muted')}">${esc(modeNames[m.script_mode] || m.script_mode)}${(m.script_batch_size || 0) > 1 ? ` · 共${m.script_batch_size}项` : ''}</span>`
+    : '<span class="void">未匹配在线加工脚本</span>';
   return `
     <div class="kv-list">
       <div class="kv-item"><div class="k">指标编码</div><div class="v mono">${esc(m.metric_code)}</div></div>
       <div class="kv-item"><div class="k">注册 / 实现状态</div><div class="v">${m.in_registry ? (m.is_del_bool ? '已整合下线 (is_del=1)' : '现行有效') : '实库未注册'} · ${m.is_achieve_bool ? '已实现' : '未实现'}</div></div>
       <div class="kv-item"><div class="k">业务分类</div><div class="v">${esc([m.lvl1_type, m.lvl2_type, m.lvl3_type].filter(Boolean).join(' / ') || '—')}</div></div>
       <div class="kv-item"><div class="k">单位 / 频度 / 类型</div><div class="v">${esc([m.metric_unit || '—', m.metric_freq || '—', m.metric_type || '—'].join(' · '))}</div></div>
+      <div class="kv-item"><div class="k">调度层级 (schd_lvl)</div><div class="v">${esc(schdLbl)}</div></div>
       <div class="kv-item"><div class="k">结果表与行数</div><div class="v mono">${state.liveVal ? esc(m.val_table || '未落库') + ' · ' + fmtInt(m.row_cnt) + ' 行' : '待核实'}</div></div>
       <div class="kv-item"><div class="k">实库日期跨度</div><div class="v mono">${esc(m.min_dt || '—')} ~ ${esc(m.max_dt || '—')}</div></div>
       <div class="kv-item"><div class="k">生效 / 下线日期</div><div class="v mono">${esc(m.start_dt || '—')} ~ ${esc(m.end_dt || '现行')}</div></div>
       <div class="kv-item"><div class="k">责任部门 / 责任人</div><div class="v">${esc([m.owner_dept, m.owner_person].filter(Boolean).join(' · ') || '未指定')}</div></div>
       <div class="kv-item"><div class="k">治理状态</div><div class="v">${esc(m.gov_status || '未标注')}</div></div>
-      <div class="kv-item"><div class="k">治理标签</div><div class="v">${tagsHtml}</div></div>
-      <div class="kv-item full"><div class="k">登记可用维度 (valid_dim)</div><div class="v">${esc(m.valid_dim || '—')}</div></div>
+      <div class="kv-item full"><div class="k">归属加工脚本（研发 / 调度 / 数仓）</div><div class="v" style="font-size:12px">${scriptHtml}</div></div>
+      <div class="kv-item full"><div class="k">登记可用维度 (valid_dim)</div><div class="v">${esc(m.valid_dim || '标量无维度')}</div></div>
       <div class="kv-item full"><div class="k">数据来源表 (source_table)</div><div class="v mono" style="font-size:12px">${esc(m.source_table || '—')}</div></div>
+      <div class="kv-item full"><div class="k">来源指标 (source_metric)</div><div class="v">${srcMetricsHtml}</div></div>
+      <div class="kv-item full"><div class="k">治理标签</div><div class="v">${tagsHtml}</div></div>
       <div class="kv-item full"><div class="k">指标业务定义 (metric_desc)</div><div class="v" style="font-weight:400;line-height:1.6">${esc(m.metric_desc || '—')}</div></div>
       ${m.biz_note ? `<div class="kv-item full"><div class="k">本地治理口径备注</div><div class="v" style="font-weight:400;line-height:1.6;color:var(--sub)">${esc(m.biz_note)}</div></div>` : ''}
     </div>
-    ${m.metric_exp ? `<div><div class="sec-hd">计算口径 / 表达式 (metric_exp)</div><div class="exp-box">${esc(m.metric_exp)}</div></div>` : ''}`;
+    ${m.metric_exp ? `<div><div class="sec-hd">计算口径 / 规则 (metric_exp)</div><div class="exp-box">${esc(m.metric_exp)}</div></div>` : ''}`;
 }
 
 function renderLineageTab(d) {
   const bi = d.bi_views || [];
   const srcT = d.source_tables || [];
   const srcM = d.source_metrics || [];
+  const upstream = d.upstream_nodes || [];
+  const derived = (d.downstream_nodes || []).filter(n => n.node_type === 'metric');
   return `
+    <div class="sec-hd">直接上游 · ${upstream.length} 条血缘记录</div>
+    ${upstream.length ? `<div class="rel-list">${upstream.map(n => `<div class="rel-row"><a href="lineage.html#node=${encodeURIComponent(n.src)}">${esc(n.label)} <span class="mono">${esc(n.src)}</span></a><small>${esc(n.origin || n.verify || '')}</small></div>`).join('')}</div>` :
+      `<div class="sub">尚无直接上游映射。${srcT.length ? '指标登记的来源表为 ' + srcT.map(t=>`<a href="lineage.html#node=${encodeURIComponent(t)}">${esc(t)}</a>`).join('、') : ''}</div>`}
+    ${derived.length ? `<details><summary>直接下游指标 (${derived.length})</summary><div class="chip-row">${derived.map(n=>`<a class="m-chip" href="lineage.html#node=${encodeURIComponent(n.tgt)}">${esc(n.label)} · ${esc(n.tgt)}</a>`).join('')}</div></details>` : ''}
     <div>
       <div class="sec-hd">下游消费 BI 数据集 (${bi.length})</div>
       ${bi.length ? `<div class="rel-list">${bi.map(v => `<div class="rel-row">
@@ -726,10 +914,7 @@ function renderLineageTab(d) {
         <span class="tag muted">${esc(USAGE_LABELS[v.usage_type] || v.usage_type)}</span>
       </div>`).join('')}</div>` : '<div style="font-size:12px;color:var(--faint);padding:6px 0">暂无下游 BI 数据集直接引用</div>'}
     </div>
-    <div>
-      <div class="sec-hd">解析上游来源表 (${srcT.length})</div>
-      ${srcT.length ? `<div class="chip-row">${srcT.map(t => `<a class="m-chip" href="lineage.html#node=${encodeURIComponent(t)}"><span class="mc">${esc(t)}</span></a>`).join('')}</div>` : '<div style="font-size:12px;color:var(--faint)">未在 source_table 中解析出物理表</div>'}
-    </div>
+
     ${srcM.length ? `<div>
       <div class="sec-hd">派生依赖上游基础指标 (${srcM.length})</div>
       <div class="chip-row">${srcM.map(c => `<button type="button" class="m-chip" data-jump="${esc(c)}"><span class="mc">${esc(c)}</span></button>`).join('')}</div>
@@ -763,15 +948,742 @@ function renderConsolTab(m, consolTo, consolFrom) {
     </div>` : ''}`;
 }
 
+function renderLogicTab(m, lg) {
+  if (!lg || !lg.has_script) {
+    return `
+      <div class="empty" style="padding:26px 14px">
+        该指标当前未匹配到独立或通用调度加工脚本（可能尚未实现或由外部批作业生成）。
+        <div style="margin-top:10px">
+          <button type="button" class="btn sm" id="btn-init-studio">使用可视化口径逻辑设计器生成标准 SQL →</button>
+        </div>
+      </div>`;
+  }
+  const vf = lg.visual_flow || {};
+  const lint = lg.lint || {};
+  const sc = lg.script || {};
+  const sources = vf.sources || [];
+  const tf = vf.transforms || {};
+  const dims = vf.dimensions || [];
+  const ms = vf.measure || {};
+  const deliv = vf.delivery || {};
+  const cons = vf.consumers || {};
+  const lr = deliv.last_run || {};
+  const runTag = lr.state === 7
+    ? `<span class="tag ok">今日调度成功 (${esc((lr.end_time || '').slice(11, 19))})</span>`
+    : (lr.state === 6 ? '<span class="tag red">今日调度失败 (state=6)</span>' : '<span class="tag muted">未见今日运行态</span>');
+
+  const siblings = vf.batch_siblings || [];
+  const sibBanner = siblings.length ? `
+    <div style="padding:8px 11px;border-radius:7px;border:1px solid var(--line);background:var(--subtle);font-size:12px">
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px">
+        <span class="tag pri">批量/复合脚本隔离解析</span>
+        <span>脚本 <code class="mono">${esc(sc.proc_name)}</code> 共加工 <b>${vf.batch_total_count || (siblings.length + 1)}</b> 项指标，下方流水线已精准隔离 <b>${esc(m.metric_code)}</b> 专属口径</span>
+      </div>
+      ${siblings.length <= 10
+        ? `<div class="chip-row">${siblings.map(s => `<button type="button" class="m-chip" data-jump="${esc(s.metric_code)}"><span>${esc(s.metric_name)}</span><span class="mc">${esc(s.metric_code)}</span></button>`).join('')}</div>`
+        : `<details><summary style="cursor:pointer;color:var(--sub);font-size:11.5px">展开查看同脚本其余 ${siblings.length} 项批量衍生指标</summary><div class="chip-row" style="margin-top:6px">${siblings.map(s => `<button type="button" class="m-chip" data-jump="${esc(s.metric_code)}"><span>${esc(s.metric_name)}</span><span class="mc">${esc(s.metric_code)}</span></button>`).join('')}</div></details>`}
+    </div>` : '';
+
+  return `
+    ${lg.protected ? `<div class="banner-consol"><b>只读保护范围：</b>${esc(lg.protect_reason)}</div>` : ''}
+    <div class="lint-bar">
+      <span class="lint-score ${esc(lint.grade || 'A')}">${esc(lint.grade || 'A')} · ${lint.score ?? 100}分</span>
+      <div style="display:flex;flex-direction:column;gap:2px">
+        <div style="font-weight:600;color:var(--txt)">${esc(vf.mode_label || '指标加工流水线')}</div>
+        <div style="font-size:11px;color:var(--muted)">14项红线体检：P0阻断 <b>${lint.p0 || 0}</b> · P1严重 <b>${lint.p1 || 0}</b> · P2提示 <b>${lint.p2 || 0}</b></div>
+      </div>
+      <span style="margin-left:auto">${runTag}</span>
+    </div>
+    ${sibBanner}
+
+    <div class="pipe-wrap">
+      <div class="pipe-stage">
+        <div class="pipe-stage-hd"><span class="pipe-step">1</span><span>数据源输入 (${sources.length})</span></div>
+        <div class="pipe-nodes">
+          ${sources.length ? sources.map(s => s.kind === 'metric'
+            ? `<button type="button" class="pipe-node" data-jump="${esc(s.id)}"><span class="tag pri">${esc(s.badge)}</span><span class="mono">${esc(s.id)}</span><span>${esc(s.label)}</span></button>`
+            : `<a class="pipe-node ${s.is_ads ? 'bad' : ''}" href="lineage.html#node=${encodeURIComponent(s.id)}"><span class="tag ${s.is_ads ? 'red' : 'muted'}">${esc(s.badge)}</span><span class="mono">${esc(s.label)}</span></a>`
+          ).join('') : '<span class="void">未解析出上游表/指标</span>'}
+        </div>
+      </div>
+
+      <div class="pipe-arrow"><span>关联与过滤</span></div>
+      <div class="pipe-stage">
+        <div class="pipe-stage-hd">
+          <span class="pipe-step">2</span>
+          <span>关联关系与业务过滤</span>
+          ${tf.has_union ? '<span class="tag muted">UNION 多分支</span>' : ''}
+          ${tf.use_tmp ? '<span class="tag ok">USE tmp</span>' : ''}
+          ${vf.branch_filter ? `<span class="tag pri">切片: ${esc(vf.branch_filter)}</span>` : ''}
+        </div>
+        ${(tf.joins || []).length ? `<div style="display:flex;flex-direction:column;gap:4px">${tf.joins.map(j =>
+          `<div style="font-size:11.5px;color:var(--sub)"><span class="tag muted mono">${esc(j.join_type)}</span> <span class="mono" style="color:var(--txt)">${esc(j.table)}</span>${j.on ? ` <span style="color:var(--faint)">ON ${esc(j.on)}</span>` : ''}</div>`
+        ).join('')}</div>` : ''}
+        ${(tf.filters || []).length ? `<div class="chip-row">${tf.filters.slice(0, 8).map(f => `<span class="tag muted mono" style="max-width:100%;overflow:hidden;text-overflow:ellipsis" title="${esc(f)}">${esc(f)}</span>`).join('')}</div>` : '<span class="void" style="font-size:11.5px">无显式业务过滤或由通用引擎透传</span>'}
+      </div>
+
+      <div class="pipe-arrow"><span>维度切片绑定</span></div>
+      <div class="pipe-stage">
+        <div class="pipe-stage-hd">
+          <span class="pipe-step">3</span>
+          <span>统一维度映射 (${dims.length})</span>
+          <a href="dimensions.html" class="link-sm" style="margin-left:auto;font-size:11.5px">管理维度注册中心 →</a>
+        </div>
+        ${dims.length ? `<div class="pipe-nodes">${dims.map(dm => {
+          const cls = !dm.registered ? 'bad' : (dm.is_alias_violation ? 'warn' : '');
+          const badge = !dm.registered ? '<span class="tag red">未注册</span>'
+            : (dm.standard_no ? `<span class="tag ok mono">${esc(dm.standard_no)}</span>` : '<span class="tag ok">已注册</span>');
+          return `<a class="pipe-node ${cls}" href="dimensions.html#key=${encodeURIComponent(dm.dim_key)}" title="来源表达式: ${esc(dm.sql_expr || '—')}">
+            <b>${esc(dm.dim_name)}</b><span class="mono" style="color:var(--muted)">${esc(dm.dim_key)}</span>${dm.sql_expr ? `<span class="mono" style="font-size:10.5px;color:var(--faint)">← ${esc(dm.sql_expr.slice(0, 30))}</span>` : ''}${badge}
+          </a>`;
+        }).join('')}</div>` : '<span style="font-size:11.5px;color:var(--sub)">标量无维度指标（DIM = \'\' 或 \'{}\'）</span>'}
+      </div>
+
+      <div class="pipe-arrow"><span>指标值计算</span></div>
+      <div class="pipe-stage">
+        <div class="pipe-stage-hd">
+          <span class="pipe-step">4</span>
+          <span>度量公式与聚合</span>
+          <span class="tag pri mono">${esc(ms.agg_type || 'DIRECT')}</span>
+          ${ms.unit ? `<span class="tag muted">${esc(ms.unit)}</span>` : ''}
+          ${ms.has_zero_guard ? '<span class="tag ok">已含零值守卫</span>' : '<span class="tag muted">未设零值过滤</span>'}
+        </div>
+        <div class="pipe-formula">VAL = ${esc(ms.val_expr || '见下方完整 SQL')}</div>
+        <div style="font-size:11px;color:var(--faint)">业务日期表达式：<code class="mono">${esc(ms.date_expr || "CAST('${etl_date}' AS DATE)")}</code></div>
+      </div>
+
+      <div class="pipe-arrow"><span>幂等清理与调度落表</span></div>
+      <div class="pipe-stage">
+        <div class="pipe-stage-hd">
+          <span class="pipe-step">5</span>
+          <span>调度与目标表落库</span>
+          <span class="tag ${deliv.delete_strategy === 'none' ? 'red' : 'ok'}">${esc(deliv.delete_label || '幂等清理')}</span>
+        </div>
+        <div style="font-size:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+          <span>目标表：<code class="mono">${esc(deliv.target_table || '—')}</code></span>
+          <span>调度作业：<code class="mono">${esc(deliv.proc_name || '—')}</code></span>
+          ${(deliv.schedules || []).map(s => `<span class="tag muted mono">${esc(s.root_proc)} · ${esc(s.crontab)}</span>`).join('')}
+        </div>
+      </div>
+
+      <div class="pipe-arrow"><span>下游消费</span></div>
+      <div class="pipe-stage">
+        <div class="pipe-stage-hd"><span class="pipe-step">6</span><span>下游衍生指标 (${(cons.downstream_metrics || []).length}) · BI 数据集 (${(cons.bi_views || []).length})</span></div>
+        <div class="pipe-nodes">
+          ${(cons.downstream_metrics || []).map(dm => `<button type="button" class="pipe-node" data-jump="${esc(dm.metric_code)}"><span class="tag pri">衍生</span><span class="mono">${esc(dm.metric_code)}</span><span>${esc(dm.metric_name)}</span></button>`).join('')}
+          ${(cons.bi_views || []).slice(0, 8).map(bv => `<a class="pipe-node" href="lineage.html#node=${encodeURIComponent('bi.' + bv.bi_view_id)}"><span class="tag muted">BI</span><span>${esc(bv.bi_view_name)}</span></a>`).join('')}
+          ${!(cons.downstream_metrics || []).length && !(cons.bi_views || []).length ? '<span class="void" style="font-size:11.5px">暂无下游衍生或 BI 直接引用</span>' : ''}
+        </div>
+      </div>
+    </div>
+
+    ${(lint.issues || []).length ? `
+      <div>
+        <div class="sec-hd">14 项规范体检提示 (${lint.issues.length})</div>
+        <div class="lint-list">${lint.issues.map(iss => `
+          <div class="lint-item ${esc(iss.sev)}">
+            <div><span class="tag ${iss.sev === 'P0' ? 'red' : (iss.sev === 'P1' ? 'amber' : 'muted')}">${esc(iss.sev)}</span> <b>${esc(iss.title)}</b> <span class="mono" style="color:var(--faint)">${esc(iss.code)}</span></div>
+            <div style="color:var(--sub);margin-top:3px">${esc(iss.detail)}</div>
+            <div style="color:var(--muted);margin-top:2px;font-size:11px">建议：${esc(iss.fix_hint)}</div>
+          </div>`).join('')}</div>
+      </div>` : ''}
+
+    <details>
+      <summary style="cursor:pointer;font-size:12px;font-weight:600;color:var(--sub);display:flex;align-items:center;gap:8px">
+        查看完整调度加工 SQL（${esc(sc.proc_name)}）
+        <button type="button" class="link-sm" id="btn-copy-sql" style="margin-left:auto">复制 SQL</button>
+      </summary>
+      <pre class="sql-box" style="margin-top:8px">${esc(sc.sql_text || '')}</pre>
+    </details>`;
+}
+
+function renderSyncTab(m, lg) {
+  const diff = (lg && lg.diff) || { status: 'no_script', fields: [], suggested_updates: {} };
+  const fields = diff.fields || [];
+  const hasSyncable = Object.keys(diff.suggested_updates || {}).length > 0;
+  const audits = (lg && lg.audit_logs) || [];
+
+  return `
+    ${lg && lg.protected ? `<div class="banner-consol"><b>只读保护范围：</b>${esc(lg.protect_reason)}</div>` : ''}
+    <div class="sync-card">
+      <div class="sec-hd" style="margin-bottom:0">
+        <span>口径元信息 (dws_metric_info) ↔ 加工逻辑 (研发/调度 SQL) 全口径核对</span>
+        ${diff.status === 'aligned' ? '<span class="tag ok">口径与逻辑完全一致</span>' : (diff.status === 'drifted' ? '<span class="tag amber">检测到口径/逻辑漂移</span>' : '<span class="tag muted">未匹配脚本</span>')}
+      </div>
+      ${fields.length ? `
+        <table class="diff-tbl"><thead><tr><th>契约字段</th><th>口径登记值</th><th>加工SQL实测值</th><th>状态</th></tr></thead><tbody>
+          ${fields.map(f => `<tr>
+            <td style="font-weight:500">${esc(f.label)}</td>
+            <td class="mono" style="color:var(--sub);word-break:break-all">${esc(f.spec_value)}</td>
+            <td class="mono" style="color:var(--txt);word-break:break-all">${esc(f.logic_value)}</td>
+            <td>${f.aligned ? '<span class="tag ok">一致</span>' : '<span class="tag amber">漂移</span>'}</td>
+          </tr>`).join('')}
+        </tbody></table>` : '<div style="font-size:12px;color:var(--faint)">当前无关联调度脚本，可通过下方「口径→逻辑」设计器生成并发布。</div>'}
+    </div>
+
+    <div class="sync-card">
+      <div class="sec-hd" style="margin-bottom:0"><span>方向 A · 逻辑即口径（从加工 SQL 自动校准口径）</span></div>
+      <div style="font-size:12px;color:var(--sub)">将 SQL 实际构造的 <code>valid_dim</code>、读取的 <code>source_table</code> 与上游 <code>source_metric</code> 反向同步至指标口径元数据（自动记录审计流水与变更前后快照）。</div>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <label class="chk-lbl"><input type="checkbox" id="chk-sync-live-gb"> 同时回写生产 <code>dws.dws_metric_info</code>（强制回读验收）</label>
+        <button type="button" class="btn sm" id="btn-sync-l2s" ${!hasSyncable || (lg && lg.protected) ? 'disabled' : ''}>
+          ${hasSyncable ? '一键同步漂移字段至口径' : '口径与逻辑已对齐'}
+        </button>
+      </div>
+    </div>
+
+    <div class="sync-card">
+      <div class="sec-hd" style="margin-bottom:0"><span>方向 B · 口径即逻辑（可视化编辑口径 → 编译 SQL → 实库对数 → 推调度）</span></div>
+      <div style="font-size:12px;color:var(--sub)">从统一维度注册中心勾选标准维度与公式，自动编译 100% 符合数仓 SQL 红线的脚本，<b>先在生产实库只读对数试跑验证 0 差异</b>，再经调度桥接原子推送并同步更新口径。</div>
+      <div>
+        <button type="button" class="btn sm" id="btn-open-studio-2" ${(lg && lg.protected) ? 'disabled' : ''}>打开可视化口径逻辑设计器 →</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="sec-hd">双向联动变更审计流水 (${audits.length})</div>
+      ${audits.length ? `<div class="rel-list">${audits.map(a => `<div class="rel-row">
+        <div style="min-width:0;flex:1">
+          <div><span class="tag ${a.direction === 'spec_to_logic' ? 'pri' : 'ok'}">${a.direction === 'spec_to_logic' ? '口径→逻辑' : '逻辑→口径'}</span> <span class="mono" style="font-size:11px;color:var(--faint)">${esc(a.created_at)} · ${esc(a.target_system)}</span></div>
+          <div style="font-size:11.5px;color:var(--sub);margin-top:2px;word-break:break-word">${esc(a.diff_summary)}</div>
+        </div>
+        ${a.parity_passed ? '<span class="tag ok">对数通过</span>' : ''}
+      </div>`).join('')}</div>` : '<div style="font-size:12px;color:var(--faint)">该指标暂无在线同步审计记录</div>'}
+    </div>`;
+}
+
 function bindDetailTabEvents(m) {
   const rp = $('#btn-reprobe');
   if (rp) rp.onclick = () => selectMetric(m.metric_code, true);
+  const cpSql = $('#btn-copy-sql');
+  if (cpSql) cpSql.onclick = e => { e.preventDefault(); e.stopPropagation(); copyText(state.logic?.script?.sql_text || '', '已复制加工 SQL'); };
+  const initSt = $('#btn-init-studio');
+  if (initSt) initSt.onclick = () => openLogicStudioModal(m, state.logic);
+  const st2 = $('#btn-open-studio-2');
+  if (st2) st2.onclick = () => openLogicStudioModal(m, state.logic);
+  const l2s = $('#btn-sync-l2s');
+  if (l2s) {
+    l2s.onclick = async () => {
+      const writeGb = $('#chk-sync-live-gb')?.checked || false;
+      if (writeGb && !confirm(`确认将 ${m.metric_code} 的 SQL 实测口径同步写入生产 GBase dws.dws_metric_info（写入后强制回读验收）？`)) return;
+      l2s.disabled = true;
+      try {
+        const res = await apiPost(`metric-logic/${encodeURIComponent(m.metric_code)}/sync-to-spec`, { write_live_gbase: writeGb });
+        toast(res.message || '同步完成', true);
+        await selectMetric(m.metric_code, false);
+      } catch (e) {
+        toast(e.message);
+      } finally {
+        l2s.disabled = false;
+      }
+    };
+  }
   document.querySelectorAll('#dtab-body .dim-card').forEach(card => {
     card.onclick = () => drillRealDim(m.metric_code, card.dataset.dkey);
   });
   document.querySelectorAll('#dtab-body [data-jump]').forEach(el => {
     el.onclick = () => jumpToMetric(el.dataset.jump);
   });
+}
+
+async function ensureDimCatalog() {
+  if (state.dimCatalog) return state.dimCatalog;
+  const d = await apiGet('dimensions?status=active');
+  state.dimCatalog = d.items || [];
+  return state.dimCatalog;
+}
+
+async function openLogicStudioModal(m, lg) {
+  if (lg && lg.protected) {
+    toast(lg.protect_reason);
+    return;
+  }
+  const dimsCatalog = await ensureDimCatalog().catch(() => []);
+  const spec = (lg && lg.editable_spec) || {
+    metric_code: m.metric_code, metric_name: m.metric_name || m.metric_code,
+    target_table: m.val_table || 'dws.dws_metric_val', mode: 'direct_atomic',
+    main_table: '', main_alias: 't', upstream_metric: '', joins: [],
+    filters: ["t.etl_date = '${etl_date}'"], dimensions: [],
+    val_expr: 'SUM(t.bal)', date_expr: "CAST('${etl_date}' AS DATE)",
+    delete_strategy: 'single_day_data_dt', zero_guard: true,
+    workflow_name: 'DWS_METRIC_VAL_' + m.metric_code,
+  };
+  let curDims = (spec.dimensions || []).map(x => ({ ...x }));
+  let curFilters = (spec.filters || []).length ? [...spec.filters] : ["t.etl_date = '${etl_date}'"];
+  let compiledResult = null;
+  let parityResult = null;
+
+  const { mask } = openModal({
+    title: `可视化口径逻辑设计器（口径↔逻辑双向联动）· ${m.metric_code}`,
+    wide: true,
+    bodyHtml: `
+      <div class="studio-grid">
+        <div class="studio-pane">
+          <div class="sec-hd" style="margin-bottom:0"><span>1. 结构化口径与逻辑配置（维度强制源自统一维度中心）</span></div>
+          <div class="form-grid">
+            <div class="form-fld"><label>指标编码</label><input id="st-code" class="mono" value="${esc(spec.metric_code)}" readonly></div>
+            <div class="form-fld"><label>指标名称</label><input id="st-name" value="${esc(spec.metric_name)}"></div>
+            <div class="form-fld">
+              <label>目标结果表</label>
+              <select id="st-tgt">
+                <option value="dws.dws_metric_val" ${spec.target_table === 'dws.dws_metric_val' ? 'selected' : ''}>dws.dws_metric_val (主表)</option>
+                <option value="dws.dws_metric_val_st" ${spec.target_table === 'dws.dws_metric_val_st' ? 'selected' : ''}>dws.dws_metric_val_st (司库表)</option>
+              </select>
+            </div>
+            <div class="form-fld">
+              <label>加工模式</label>
+              <select id="st-mode">
+                <option value="direct_atomic" ${spec.mode === 'direct_atomic' ? 'selected' : ''}>原子直算 (-B, 读 DWD/ODS/DIM)</option>
+                <option value="direct_derived" ${spec.mode === 'direct_derived' ? 'selected' : ''}>指标衍生 (-C, 读上游指标)</option>
+              </select>
+            </div>
+            <div class="form-fld"><label>主来源表 (schema.table)</label><input id="st-tbl" class="mono" value="${esc(spec.main_table)}" placeholder="如 dwd.dwd_sts_dep"></div>
+            <div class="form-fld"><label>调度工作流名</label><input id="st-wf" class="mono" value="${esc(spec.workflow_name)}"></div>
+            <div class="form-fld full"><label>指标值聚合表达式 (VAL)</label><input id="st-val" class="mono" value="${esc(spec.val_expr)}" placeholder="如 SUM(t.dpst_bal)"></div>
+            <div class="form-fld"><label>业务日期表达式 (DATA_DT)</label><input id="st-dt" class="mono" value="${esc(spec.date_expr)}"></div>
+            <div class="form-fld">
+              <label>幂等清理方式</label>
+              <select id="st-del">
+                <option value="single_day_data_dt" ${spec.delete_strategy === 'single_day_data_dt' ? 'selected' : ''}>按 DATA_DT 单日幂等</option>
+                <option value="single_day_etl_date" ${spec.delete_strategy === 'single_day_etl_date' ? 'selected' : ''}>按 ETL_DATE 单日幂等</option>
+                <option value="full_refresh" ${spec.delete_strategy === 'full_refresh' ? 'selected' : ''}>按 METRIC_CODE 全量刷新</option>
+              </select>
+            </div>
+          </div>
+          <label class="chk-lbl"><input type="checkbox" id="st-zg" ${spec.zero_guard ? 'checked' : ''}> 启用零值守卫（标量自动改用外层 WHERE，根绝 GBase 9.5 无 GROUP BY HAVING 报错）</label>
+
+          <div>
+            <div class="sec-hd"><span>维度切片绑定（统一维度注册中心）</span><button type="button" class="link-sm" id="st-add-dim">+ 添加标准维度</button></div>
+            <div id="st-dims-slot"></div>
+          </div>
+          <div>
+            <div class="sec-hd"><span>WHERE 过滤条件</span><button type="button" class="link-sm" id="st-add-flt">+ 添加条件</button></div>
+            <div id="st-flts-slot"></div>
+          </div>
+        </div>
+
+        <div class="studio-pane">
+          <div class="sec-hd" style="margin-bottom:0"><span>2. 实时编译、14 项体检与实库只读对数门禁</span></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <button type="button" class="btn sm" id="st-btn-compile">① 编译 SQL & 体检</button>
+            <input id="st-test-dt" class="mono" style="width:110px;height:28px;padding:0 7px;border:1px solid var(--line);border-radius:4px" placeholder="对数日(自动)">
+            <button type="button" class="btn ghost sm" id="st-btn-parity" disabled>② 实库只读对数试跑</button>
+          </div>
+          <div id="st-lint-slot"></div>
+          <div>
+            <div class="sec-hd" style="margin-bottom:4px"><span>生成的标准 GBase SQL（可微调后再对数）</span><button type="button" class="link-sm" id="st-btn-copy">复制</button></div>
+            <textarea id="st-sql-out" class="sql-box" style="width:100%;height:190px;resize:vertical" placeholder="点击「① 编译 SQL & 体检」生成标准加工逻辑…"></textarea>
+          </div>
+          <div id="st-parity-slot"></div>
+          <div id="st-spec-preview" style="font-size:11.5px;color:var(--sub)"></div>
+          <div style="border-top:1px solid var(--line2);padding-top:10px;display:flex;flex-direction:column;gap:7px">
+            <label class="chk-lbl"><input type="checkbox" id="st-allow-online"> 允许更新已上线调度工作流（自动留存历史版本与回滚快照）</label>
+            <label class="chk-lbl"><input type="checkbox" id="st-sync-spec" checked> 同步更新 <code>dws.dws_metric_info</code> 口径（保证口径即逻辑）</label>
+            <label class="chk-lbl"><input type="checkbox" id="st-force-diff"> 已知晓对数差异（业务口径主动调整时才勾选）</label>
+            <div>
+              <button type="button" class="btn sm" id="st-btn-publish" disabled>③ 原子推送调度并联动更新口径</button>
+            </div>
+          </div>
+        </div>
+      </div>`,
+  });
+
+  const renderDimRows = () => {
+    const slot = mask.querySelector('#st-dims-slot');
+    if (!curDims.length) {
+      slot.innerHTML = '<div style="font-size:11.5px;color:var(--faint)">当前为标量无维度指标（点击右上角添加标准维度）</div>';
+      return;
+    }
+    slot.innerHTML = curDims.map((dm, idx) => `
+      <div class="dyn-row" data-didx="${idx}">
+        <select class="d-key" style="flex:1;min-width:160px">
+          ${dimsCatalog.map(c => `<option value="${esc(c.dim_key)}" ${c.dim_key === dm.dim_key ? 'selected' : ''}>${esc(c.dim_key)} · ${esc(c.dim_name)}</option>`).join('')}
+          ${!dimsCatalog.some(c => c.dim_key === dm.dim_key) && dm.dim_key ? `<option value="${esc(dm.dim_key)}" selected>${esc(dm.dim_key)} (当前)</option>` : ''}
+        </select>
+        <input class="d-expr mono" style="flex:1;min-width:120px" value="${esc(dm.sql_expr || '')}" placeholder="源字段如 t.curr_cd">
+        <button type="button" class="btn ghost sm d-rm" title="移除">×</button>
+      </div>`).join('');
+    slot.querySelectorAll('.dyn-row').forEach(row => {
+      const i = Number(row.dataset.didx);
+      row.querySelector('.d-key').onchange = e => {
+        curDims[i].dim_key = e.target.value;
+        if (!curDims[i].sql_expr || curDims[i].sql_expr.startsWith('t.')) {
+          curDims[i].sql_expr = 't.' + e.target.value.toLowerCase();
+          row.querySelector('.d-expr').value = curDims[i].sql_expr;
+        }
+      };
+      row.querySelector('.d-expr').oninput = e => { curDims[i].sql_expr = e.target.value; };
+      row.querySelector('.d-rm').onclick = () => { curDims.splice(i, 1); renderDimRows(); };
+    });
+  };
+
+  const renderFltRows = () => {
+    const slot = mask.querySelector('#st-flts-slot');
+    slot.innerHTML = curFilters.map((f, idx) => `
+      <div class="dyn-row" data-fidx="${idx}">
+        <input class="f-expr mono" style="flex:1" value="${esc(f)}" placeholder="过滤表达式如 t.curr_cd = 'CNY'">
+        <button type="button" class="btn ghost sm f-rm" title="移除">×</button>
+      </div>`).join('');
+    slot.querySelectorAll('.dyn-row').forEach(row => {
+      const i = Number(row.dataset.fidx);
+      row.querySelector('.f-expr').oninput = e => { curFilters[i] = e.target.value; };
+      row.querySelector('.f-rm').onclick = () => { curFilters.splice(i, 1); renderFltRows(); };
+    });
+  };
+
+  renderDimRows();
+  renderFltRows();
+
+  mask.querySelector('#st-add-dim').onclick = () => {
+    const first = dimsCatalog.find(c => !curDims.some(x => x.dim_key === c.dim_key)) || dimsCatalog[0];
+    curDims.push({ dim_key: first ? first.dim_key : 'CUST_ID', sql_expr: first ? 't.' + first.dim_key.toLowerCase() : 't.cust_id' });
+    renderDimRows();
+  };
+  mask.querySelector('#st-add-flt').onclick = () => { curFilters.push(''); renderFltRows(); };
+  mask.querySelector('#st-btn-copy').onclick = () => copyText(mask.querySelector('#st-sql-out').value, '已复制编译 SQL');
+
+  mask.querySelector('#st-btn-compile').onclick = async () => {
+    const payload = {
+      metric_code: mask.querySelector('#st-code').value.trim(),
+      metric_name: mask.querySelector('#st-name').value.trim(),
+      target_table: mask.querySelector('#st-tgt').value,
+      mode: mask.querySelector('#st-mode').value,
+      main_table: mask.querySelector('#st-tbl').value.trim(),
+      main_alias: 't',
+      workflow_name: mask.querySelector('#st-wf').value.trim(),
+      val_expr: mask.querySelector('#st-val').value.trim(),
+      date_expr: mask.querySelector('#st-dt').value.trim(),
+      delete_strategy: mask.querySelector('#st-del').value,
+      zero_guard: mask.querySelector('#st-zg').checked,
+      dimensions: curDims.filter(x => x.dim_key),
+      filters: curFilters.map(x => x.trim()).filter(Boolean),
+    };
+    try {
+      const res = await apiPost('metric-logic/compile', payload);
+      compiledResult = res;
+      parityResult = null;
+      mask.querySelector('#st-sql-out').value = res.sql;
+      const lt = res.lint;
+      mask.querySelector('#st-lint-slot').innerHTML = `
+        <div class="lint-bar">
+          <span class="lint-score ${esc(lt.grade)}">${esc(lt.grade)} · ${lt.score}分</span>
+          <span>14项红线体检：P0=<b>${lt.p0}</b> · P1=<b>${lt.p1}</b> · P2=<b>${lt.p2}</b></span>
+          <span class="tag ${lt.passed ? 'ok' : 'red'}" style="margin-left:auto">${lt.passed ? '通过红线门禁' : '存在P0阻断'}</span>
+        </div>`;
+      mask.querySelector('#st-spec-preview').innerHTML =
+        `联动口径预览：<code>valid_dim=${esc(res.synced_spec.valid_dim || '(标量)')}</code> · <code>source_table=${esc(res.synced_spec.source_table)}</code>`;
+      mask.querySelector('#st-btn-parity').disabled = !lt.passed;
+      mask.querySelector('#st-btn-publish').disabled = !lt.passed;
+      mask.querySelector('#st-parity-slot').innerHTML = '';
+      toast('编译完成，请先执行「② 实库只读对数试跑」核验准确性', true);
+    } catch (e) {
+      toast(e.message);
+    }
+  };
+
+  mask.querySelector('#st-btn-parity').onclick = async () => {
+    const btn = mask.querySelector('#st-btn-parity');
+    btn.disabled = true; btn.textContent = '只读对数试跑中…';
+    try {
+      const res = await apiPost('metric-logic/dryrun-parity', {
+        metric_code: mask.querySelector('#st-code').value.trim(),
+        sql_text: mask.querySelector('#st-sql-out').value,
+        target_table: mask.querySelector('#st-tgt').value,
+        test_date: mask.querySelector('#st-test-dt').value.trim(),
+      });
+      parityResult = res;
+      const cls = res.status === 'exact_match' || res.status === 'new_metric' ? 'ok'
+        : (res.status === 'diff_detected' ? 'warn' : 'err');
+      let html = '';
+      if (res.error) {
+        html = `<b>对数状态：${esc(res.status)}</b><div>${esc(res.error)}</div>`;
+      } else {
+        html = `
+          <div><b>实库对数结果（基准日 ${esc(res.test_date)}）· ${res.parity_exact ? '0.000000 差异完全一致' : (res.status === 'new_metric' ? '新指标试跑成功' : '检出数值/维度差异')}</b></div>
+          <div>现网 <b>${fmtInt(res.live_rows)}</b> 行 (合计 ${fmtNum(res.live_sum, 4)}) vs 新逻辑 <b>${fmtInt(res.new_rows)}</b> 行 (合计 ${fmtNum(res.new_sum, 4)}) · 绝对差 <b>${fmtNum(res.abs_diff, 6)}</b></div>
+          <div>精确匹配键 <b>${res.matched_keys}</b> · 仅现网 ${res.only_live_cnt} · 仅新逻辑 ${res.only_new_cnt} · 值差异 ${res.val_diff_cnt}</div>`;
+        if (res.samples && res.samples.val_diffs && res.samples.val_diffs.length) {
+          html += `<div style="max-height:110px;overflow:auto;background:var(--card);border-radius:4px;padding:4px">
+            ${res.samples.val_diffs.slice(0, 6).map(x => `<div class="mono" style="font-size:10.5px">${esc(x.dim)}: 现网 ${x.live} → 新 ${x.new} (差 ${x.diff})</div>`).join('')}
+          </div>`;
+        }
+      }
+      mask.querySelector('#st-parity-slot').innerHTML = `<div class="parity-box ${cls}">${html}</div>`;
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      btn.disabled = false; btn.textContent = '② 实库只读对数试跑';
+    }
+  };
+
+  mask.querySelector('#st-btn-publish').onclick = async () => {
+    const sqlText = mask.querySelector('#st-sql-out').value.trim();
+    if (!sqlText) { toast('请先编译 SQL'); return; }
+    if (!confirm(`确认将 ${m.metric_code} 的加工逻辑推送至调度平台并联动更新口径？`)) return;
+    const btn = mask.querySelector('#st-btn-publish');
+    btn.disabled = true; btn.textContent = '推送中…';
+    try {
+      const res = await apiPost(`metric-logic/${encodeURIComponent(m.metric_code)}/publish`, {
+        sql_text: sqlText,
+        workflow_name: mask.querySelector('#st-wf').value.trim(),
+        target_table: mask.querySelector('#st-tgt').value,
+        allow_update_online: mask.querySelector('#st-allow-online').checked,
+        sync_spec_fields: mask.querySelector('#st-sync-spec').checked && compiledResult ? compiledResult.synced_spec : null,
+        sync_live_gbase_spec: mask.querySelector('#st-sync-spec').checked,
+        require_parity: true,
+        force_skip_parity: mask.querySelector('#st-force-diff').checked,
+        test_date: mask.querySelector('#st-test-dt').value.trim(),
+      });
+      toast(`发布成功：${res.workflow_name} (${res.dsmp_push?.release_state_label || '已更新'})`, true);
+      await selectMetric(m.metric_code, false);
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      btn.disabled = false; btn.textContent = '③ 原子推送调度并联动更新口径';
+    }
+  };
+}
+
+async function openGenericEngineModal(prefillMetric = null) {
+  try {
+    const data = await apiGet('metric-logic/engines');
+    const engines = data.engines || [];
+    const adms = data.adms_bridge || {};
+    const cands = data.candidate_sources || [];
+    const preCode = prefillMetric ? String(prefillMetric.metric_code || '').toUpperCase() : '';
+    const preName = prefillMetric ? String(prefillMetric.metric_name || '') : '';
+    const defaultEng = preCode.startsWith('ST-ACS-')
+      ? 'DWS_METRIC_VAL_ST_TPNT_YOY'
+      : (preCode.startsWith('ST-INS-') ? 'DWS_METRIC_VAL_ST_INS_YOY' : 'DWS_METRIC_VAL_AVG_DAY');
+    let curProc = (engines.find(e => e.proc_name === defaultEng) || engines[0] || {}).proc_name || '';
+    let lastPreview = null;
+
+    const { mask, close } = openModal({
+      title: '通用衍生批处理引擎 · 一键可视化挂接（AVG_DAY / YOY / MOM）',
+      wide: true,
+      bodyHtml: `
+        <div class="form-hint" style="background:var(--subtle);padding:8px 10px;border-radius:6px;border:1px solid var(--line);margin-bottom:10px">
+          选择在线通用衍生引擎后，自动在 <code>DELETE</code>、<code>CASE METRIC_CODE</code> 与上游 <code>IN (...)</code> 中精准注入映射，并执行括号平衡与 14 项 SQL 规范零 P0 校验，确认 Diff 后一键推送调度并联动登记指标口径。
+          <span class="tag ${adms.online ? 'ok' : 'amber'}" style="margin-left:6px">调度桥接：${adms.online ? '实时在线' : '离线（仅可预览 Diff）'}</span>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(195px,1fr));gap:7px;margin-bottom:12px" id="eng-cards"></div>
+        <div id="eng-desc-bar" style="padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--subtle);font-size:12px;margin-bottom:10px"></div>
+        <div class="form-grid">
+          <div class="form-fld">
+            <label>上游源指标编码（如 FC-CRD-02-0001-B）</label>
+            <input id="eng-src" class="mono" list="eng-src-dl" value="${esc(preCode)}" placeholder="输入或选择现行原子指标编码">
+            <datalist id="eng-src-dl">${cands.map(c => `<option value="${esc(c.metric_code)}">${esc(c.metric_name)} (${esc(c.domain)})</option>`).join('')}</datalist>
+          </div>
+          <div class="form-fld">
+            <label>目标衍生指标编码（新/已有 -C 编码）</label>
+            <input id="eng-tgt" class="mono" placeholder="如：FC-CRD-02-0099-C">
+          </div>
+          <div class="form-fld full">
+            <label>目标衍生指标中文名（留空则按引擎后缀自动生成）</label>
+            <input id="eng-tname" value="" placeholder="${esc(preName ? preName + '日均 / 同比 / 环比' : '如：保理净值日均')}">
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0">
+          <button type="button" class="btn sm" id="eng-btn-preview">① 预览 SQL Diff & 14 项规范体检</button>
+          <label class="chk-lbl"><input type="checkbox" id="eng-chk-online" checked> 允许更新在线批引擎</label>
+          <label class="chk-lbl"><input type="checkbox" id="eng-chk-reg" checked> 联动登记 dws_metric_info 口径</label>
+          <button type="button" class="btn sm" id="eng-btn-apply" disabled style="margin-left:auto">② 推送调度并登记口径</button>
+        </div>
+        <div id="eng-preview-box"></div>
+        <details style="margin-top:10px;border:1px solid var(--line);border-radius:6px;padding:8px 10px">
+          <summary style="cursor:pointer;font-size:12px;font-weight:600;color:var(--sub)">查看当前引擎已挂接指标清单 (<span id="eng-map-cnt">0</span> 项)</summary>
+          <div id="eng-map-list" style="max-height:170px;overflow:auto;margin-top:8px"></div>
+        </details>`,
+    });
+
+    const renderEngineSelect = () => {
+      const cur = engines.find(e => e.proc_name === curProc) || engines[0];
+      if (!cur) return;
+      mask.querySelector('#eng-cards').innerHTML = engines.map(e => `
+        <button type="button" data-proc="${esc(e.proc_name)}" style="text-align:left;padding:8px 10px;border-radius:6px;border:1px solid ${e.proc_name === curProc ? 'var(--accent)' : 'var(--line)'};background:${e.proc_name === curProc ? 'var(--pri-bg, var(--subtle))' : 'var(--card)'};cursor:pointer;font-family:inherit">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+            <span style="font-weight:600;font-size:12.5px;color:var(--txt)">${esc(e.label)}</span>
+            <span class="tag ${e.release_state ? 'ok' : 'muted'}">${e.mapped_count}项</span>
+          </div>
+          <div class="mono" style="font-size:10.5px;color:var(--faint);margin-top:2px">${esc(e.proc_name)}</div>
+        </button>`).join('');
+      mask.querySelectorAll('#eng-cards button[data-proc]').forEach(btn => {
+        btn.onclick = () => {
+          curProc = btn.dataset.proc;
+          lastPreview = null;
+          mask.querySelector('#eng-btn-apply').disabled = true;
+          mask.querySelector('#eng-preview-box').innerHTML = '';
+          renderEngineSelect();
+        };
+      });
+      mask.querySelector('#eng-desc-bar').innerHTML = `
+        <div><b>${esc(cur.label)}</b> · 目标表 <code class="mono">${esc(cur.target_table)}</code> · 维度模式 <span class="tag muted">${esc(cur.dim_mode)}</span> · 体检分 <span class="tag ${cur.lint_passed ? 'ok' : 'red'}">${cur.lint_score}</span></div>
+        <div style="color:var(--sub);margin-top:3px">公式：<code class="mono">${esc(cur.formula)}</code> — ${esc(cur.description)}</div>`;
+      mask.querySelector('#eng-map-cnt').textContent = String((cur.mappings || []).length);
+      mask.querySelector('#eng-map-list').innerHTML = (cur.mappings || []).length
+        ? `<table><thead><tr><th>衍生指标 (-C)</th><th>衍生名称</th><th>源指标</th><th>源名称</th></tr></thead><tbody>`
+          + cur.mappings.map(mp => `<tr><td class="mono">${esc(mp.target_code)}</td><td>${esc(mp.target_name)}</td><td class="mono">${esc(mp.source_code)}</td><td>${esc(mp.source_name)}</td></tr>`).join('')
+          + '</tbody></table>'
+        : '<div class="empty" style="padding:12px">暂无已解析映射</div>';
+    };
+    renderEngineSelect();
+
+    mask.querySelector('#eng-btn-preview').onclick = async () => {
+      const btn = mask.querySelector('#eng-btn-preview');
+      const src = mask.querySelector('#eng-src').value.trim().toUpperCase();
+      const tgt = mask.querySelector('#eng-tgt').value.trim().toUpperCase();
+      const tname = mask.querySelector('#eng-tname').value.trim();
+      if (!src || !tgt) { toast('请填写上游源指标编码和目标衍生指标编码'); return; }
+      btn.disabled = true; btn.textContent = '生成 Diff 与体检中…';
+      try {
+        const res = await apiPost('metric-logic/engines/preview', {
+          engine_proc: curProc, source_metric: src, target_metric: tgt, target_name: tname,
+        });
+        lastPreview = res;
+        if (!tname && res.target_name) mask.querySelector('#eng-tname').value = res.target_name;
+        const lt = res.lint || {};
+        const diffHtml = (res.diff_text || '').split('\n').map(ln => {
+          const sty = ln.startsWith('+') && !ln.startsWith('+++')
+            ? 'background:rgba(16,185,129,.14);color:var(--ok)'
+            : (ln.startsWith('-') && !ln.startsWith('---') ? 'background:rgba(239,68,68,.12);color:var(--red)' : (ln.startsWith('@@') ? 'color:var(--accent);font-weight:600' : 'color:var(--sub)'));
+          return `<div style="${sty};white-space:pre;padding:0 6px">${esc(ln)}</div>`;
+        }).join('');
+        mask.querySelector('#eng-preview-box').innerHTML = `
+          <div style="padding:8px 10px;border-radius:6px;border:1px solid ${lt.passed ? 'var(--ok-bd)' : 'var(--red-bd)'};background:${lt.passed ? 'var(--ok-bg)' : 'var(--red-bg)'};font-size:12px;margin-bottom:8px">
+            <b>14 项规范体检：${lt.passed ? '零 P0 通过' : '存在 P0 阻断'}</b>（评分 ${lt.score} · P0:${lt.p0} / P1:${lt.p1} / P2:${lt.p2}）
+            · 挂接数 ${res.mapped_count_before} → <b>${res.mapped_count_after}</b>
+            · 口径表状态：${res.target_exists_in_info ? '已有指标（同步更新 source_table/valid_dim）' : '新指标（将自动登记）'}
+            <div style="margin-top:4px;color:var(--txt)">变更点：${(res.changes || []).map(c => `<span class="tag muted" style="margin-right:4px">${esc(c)}</span>`).join('')}</div>
+          </div>
+          <div style="font-family:var(--mono);font-size:11.5px;max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:6px;background:var(--card);padding:6px 0">${diffHtml}</div>`;
+        mask.querySelector('#eng-btn-apply').disabled = !(lt.passed && adms.online);
+      } catch (e) {
+        lastPreview = null;
+        mask.querySelector('#eng-btn-apply').disabled = true;
+        mask.querySelector('#eng-preview-box').innerHTML = `<div style="padding:8px 10px;border-radius:6px;background:var(--red-bg);border:1px solid var(--red-bd);color:var(--red);font-size:12px">${esc(e.message)}</div>`;
+      } finally {
+        btn.disabled = false; btn.textContent = '① 预览 SQL Diff & 14 项规范体检';
+      }
+    };
+
+    mask.querySelector('#eng-btn-apply').onclick = async () => {
+      if (!lastPreview) return;
+      if (!confirm(`确认将 ${lastPreview.source_metric} → ${lastPreview.target_metric} (${lastPreview.target_name}) 挂接推送至生产调度引擎 ${lastPreview.engine_proc}？`)) return;
+      const btn = mask.querySelector('#eng-btn-apply');
+      btn.disabled = true; btn.textContent = '推送中…';
+      try {
+        const res = await apiPost('metric-logic/engines/attach', {
+          engine_proc: lastPreview.engine_proc,
+          source_metric: lastPreview.source_metric,
+          target_metric: lastPreview.target_metric,
+          target_name: lastPreview.target_name,
+          allow_update_online: mask.querySelector('#eng-chk-online').checked,
+          register_metric_info: mask.querySelector('#eng-chk-reg').checked,
+          write_live_gbase_spec: mask.querySelector('#eng-chk-reg').checked,
+        });
+        toast(`已挂接推送 ${res.target_metric} 至 ${res.engine_proc}（调度 v${(res.dsmp_push || {}).task_version || '—'}）`, true);
+        close();
+        await loadList(state.page, false);
+        await selectMetric(res.target_metric, true);
+      } catch (e) {
+        toast('挂接推送失败：' + e.message);
+      } finally {
+        btn.disabled = false; btn.textContent = '② 推送调度并登记口径';
+      }
+    };
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
+async function openScriptAuditModal() {
+  try {
+    const a = await apiGet('metric-logic/audit');
+    const s = a.summary || {};
+    const adms = a.adms_bridge || {};
+    let onlyIss = false;
+    let kw = '';
+    const { mask, close } = openModal({
+      title: '全量指标加工脚本 14 项规范体检看板',
+      wide: true,
+      bodyHtml: `
+        <div class="audit-kpi">
+          <div class="ak"><div class="k">纳管加工脚本</div><div class="v">${fmtInt(s.total_scripts)}</div></div>
+          <div class="ak"><div class="k">在线调度脚本</div><div class="v">${fmtInt(s.online_scripts)}</div></div>
+          <div class="ak"><div class="k">平均合规评分</div><div class="v" style="color:var(--ok)">${s.avg_score}</div></div>
+          <div class="ak"><div class="k">P0 阻断红线</div><div class="v" style="color:${s.p0_total ? 'var(--red)' : 'var(--ok)'}">${s.p0_total}</div></div>
+          <div class="ak"><div class="k">P1 严重规范</div><div class="v" style="color:${s.p1_total ? 'var(--amber)' : 'var(--ok)'}">${s.p1_total}</div></div>
+          <div class="ak"><div class="k">P2 治理提示</div><div class="v">${s.p2_total}</div></div>
+        </div>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
+          <span class="tag ${adms.online ? 'ok' : 'muted'}">调度桥接: ${adms.online ? '实时在线' : '离线快照模式'}</span>
+          <label class="chk-lbl"><input type="checkbox" id="aud-only-iss"> 仅看有提示脚本</label>
+          <input id="aud-kw" class="search-inp" style="height:28px" placeholder="搜脚本名、指标编码、维度、规则码">
+          <button type="button" class="btn ghost sm" id="aud-sync-live" style="margin-left:auto" ${adms.online ? '' : 'disabled'}>从调度实时拉取最新 SQL</button>
+        </div>
+        <div id="aud-tbl" style="max-height:360px;overflow:auto;border:1px solid var(--line);border-radius:6px"></div>`,
+    });
+
+    const renderRows = () => {
+      const kwl = kw.toLowerCase();
+      const rows = (a.items || []).filter(it => {
+        if (onlyIss && !(it.p0 || it.p1 || it.p2)) return false;
+        if (kwl) {
+          const hay = (it.proc_name + ' ' + (it.written_metrics || []).join(' ') + ' ' + (it.issues || []).map(i => i.code + i.title).join(' ')).toLowerCase();
+          if (!hay.includes(kwl)) return false;
+        }
+        return true;
+      });
+      mask.querySelector('#aud-tbl').innerHTML = `<table><thead><tr>
+        <th>调度作业名 / 写入指标</th><th>模式</th><th class="num">合规分</th><th>体检结果</th><th>今日状态</th>
+      </tr></thead><tbody>` + rows.slice(0, 150).map(it => {
+        const mc0 = (it.written_metrics || [])[0] || '';
+        const lr = it.last_run || {};
+        const stTag = lr.state === 7 ? '<span class="tag ok">成功</span>' : (lr.state === 6 ? '<span class="tag red">失败</span>' : '<span class="tag muted">—</span>');
+        const issTags = (it.issues || []).length
+          ? it.issues.slice(0, 3).map(i => `<span class="tag ${i.sev === 'P0' ? 'red' : (i.sev === 'P1' ? 'amber' : 'muted')}" title="${esc(i.detail)}">${esc(i.sev)}:${esc(i.title)}</span>`).join(' ')
+          : '<span class="tag ok">全项通过</span>';
+        return `<tr class="clickable" data-mc="${esc(mc0)}">
+          <td>
+            <div class="mono" style="font-weight:500">${esc(it.proc_name)} ${it.release_state ? '' : '<span class="tag muted">下线</span>'}</div>
+            <div class="mono" style="font-size:10.5px;color:var(--faint)">${esc((it.written_metrics || []).slice(0, 4).join(', '))}${it.written_metrics.length > 4 ? ' 等' + it.written_metrics.length + '项' : ''}</div>
+          </td>
+          <td><span class="tag muted">${esc(it.mode)}</span></td>
+          <td class="num"><span class="tag ${it.p0 ? 'red' : (it.score >= 95 ? 'ok' : 'amber')}">${it.score}</span></td>
+          <td>${issTags}</td>
+          <td>${stTag}</td>
+        </tr>`;
+      }).join('') + '</tbody></table>';
+      mask.querySelectorAll('#aud-tbl tbody tr[data-mc]').forEach(tr => {
+        tr.onclick = () => {
+          const mc = tr.dataset.mc;
+          if (!mc) return;
+          close();
+          state.dTab = 'logic';
+          jumpToMetric(mc);
+        };
+      });
+    };
+    renderRows();
+    mask.querySelector('#aud-only-iss').onchange = e => { onlyIss = e.target.checked; renderRows(); };
+    mask.querySelector('#aud-kw').oninput = e => { kw = e.target.value.trim(); renderRows(); };
+    mask.querySelector('#aud-sync-live').onclick = async () => {
+      const b = mask.querySelector('#aud-sync-live');
+      b.disabled = true; b.textContent = '拉取中…';
+      try {
+        const r = await apiPost('metric-logic/sync-dsmp', {});
+        toast(`已实时同步 ${r.synced_scripts} 个最新调度脚本`, true);
+        close();
+        openScriptAuditModal();
+      } catch (e) {
+        toast(e.message);
+      } finally {
+        b.disabled = false; b.textContent = '从调度实时拉取最新 SQL';
+      }
+    };
+  } catch (e) {
+    toast(e.message);
+  }
 }
 
 async function drillRealDim(code, dkey) {
@@ -848,6 +1760,7 @@ function applyQuickKpi(kind) {
   $('#f-l1').value = 'all'; syncLvl2();
   $('#f-vt').value = 'all';
   $('#f-gs').value = 'all';
+  if ($('#f-sm')) $('#f-sm').value = 'all';
   $('#f-kw').value = '';
   if (kind === 'active') { setStatusTab('active'); $('#f-ds').value = 'all'; }
   else if (kind === 'has_data') { setStatusTab('active'); $('#f-ds').value = 'has_data'; }
@@ -864,6 +1777,7 @@ function applyHash() {
   }
   if (h.get('kw')) $('#f-kw').value = h.get('kw');
   const code = h.get('code') || h.get('metric_code');
+  if (code) document.querySelector('[data-inspections]').dataset.selected = code;
   loadList(1, !code).then(() => {
     if (code) { selectMetric(code, false); Platform.openRecord($('#detail')); }
   });
@@ -884,6 +1798,7 @@ function init() {
   $('#f-vt').onchange = () => loadList(1, true);
   $('#f-ds').onchange = () => loadList(1, true);
   $('#f-gs').onchange = () => loadList(1, true);
+  if ($('#f-sm')) $('#f-sm').onchange = () => loadList(1, true);
   $('#f-kw').oninput = () => {
     clearTimeout(state.kwTimer);
     state.kwTimer = setTimeout(() => loadList(1), 240);
@@ -894,9 +1809,12 @@ function init() {
     $('#f-vt').value = 'all';
     $('#f-ds').value = 'all';
     $('#f-gs').value = 'all';
+    if ($('#f-sm')) $('#f-sm').value = 'all';
     $('#f-kw').value = '';
     loadList(1, true);
   };
+  $('#btn-generic-engines').onclick = () => openGenericEngineModal(null);
+  $('#btn-script-audit').onclick = openScriptAuditModal;
   $('#btn-refresh').onclick = async () => {
     const btn = $('#btn-refresh');
     btn.disabled = true; btn.textContent = '刷新中…';

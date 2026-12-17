@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-product="business">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>经营驾驶舱 · 企业数据资产与智能体平台</title>
+<link rel="icon" href="brand.svg" type="image/svg+xml">
+<link rel="stylesheet" href="platform.css?v=5.1.0">
+<script src="echarts.min.js"></script>
+<script src="platform.js?v=5.1.0"></script>
+<style>
+.ck-shell{position:relative;min-height:calc(100vh - 85px);background:radial-gradient(ellipse at 50% 0%, #0d2247 0%, #061024 55%, #030816 100%);color:#e7f2ff;overflow:hidden;padding:16px 20px 88px}
+.ck-shell[data-ck-theme="obsidian"]{background:radial-gradient(ellipse at 50% 0%, #241447 0%, #0e091f 55%, #06040e 100%)}
+.ck-shell[data-ck-theme="sky"]{background:linear-gradient(180deg,#eef5ff 0%,#f7faff 100%);color:#0f213a}
+.ck-shell[data-ck-theme="copper"]{background:linear-gradient(180deg,#fbf6ee 0%,#f4ebe0 100%);color:#2a1d12}
+
+.ck-inner{position:relative;z-index:2;max-width:1540px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.ck-dome{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 16px;border-radius:12px;background:rgba(8,22,52,.66);border:1px solid rgba(0,240,255,.24);backdrop-filter:blur(10px)}
+.ck-shell[data-ck-theme="sky"] .ck-dome,.ck-shell[data-ck-theme="copper"] .ck-dome{background:rgba(255,255,255,.88);border-color:rgba(26,95,201,.2)}
+.ck-boards{display:flex;gap:6px;flex-wrap:wrap}
+.ck-tab{border:1px solid rgba(0,240,255,.28);background:rgba(10,30,68,.55);color:#bfefff;padding:6px 13px;border-radius:999px;font:500 12.5px inherit;cursor:pointer;transition:all .16s}
+.ck-tab:hover{border-color:#ffd166;color:#fff}
+.ck-tab.on{background:linear-gradient(135deg,#00c8ff,#2563eb);color:#fff;border-color:transparent;box-shadow:0 0 14px rgba(0,200,255,.35)}
+.ck-shell[data-ck-theme="sky"] .ck-tab,.ck-shell[data-ck-theme="copper"] .ck-tab{background:#fff;color:#1e3a5f;border-color:#cbd5e1}
+.ck-shell[data-ck-theme="sky"] .ck-tab.on,.ck-shell[data-ck-theme="copper"] .ck-tab.on{background:#1a5fc9;color:#fff;border-color:#1a5fc9}
+.ck-clock{font-family:var(--mono);font-size:12px;opacity:.88;display:inline-flex;align-items:center;gap:8px}
+.eq-bars{display:inline-flex;align-items:flex-end;gap:2px;height:14px}
+.eq-bars i{display:block;width:3px;background:#00f0ff;border-radius:2px;animation:eq 1.1s ease-in-out infinite}
+.eq-bars i:nth-child(2){animation-delay:.2s}.eq-bars i:nth-child(3){animation-delay:.4s}.eq-bars i:nth-child(4){animation-delay:.6s}
+@keyframes eq{0%,100%{height:4px}50%{height:14px}}
+.ck-kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:11px;transition:box-shadow .25s}
+@media(max-width:1200px){.ck-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:640px){.ck-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.ck-kpi{display:flex;flex-direction:column;gap:5px;padding:12px 14px;border-radius:11px;background:rgba(8,24,58,.68);border:1px solid rgba(0,240,255,.22);text-decoration:none;color:inherit;position:relative;overflow:hidden;transition:transform .16s,border-color .16s}
+.ck-kpi:hover{transform:translateY(-2px);border-color:#ffd166}
+.ck-kpi::before{content:"";position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,#00f0ff,#ffd166,transparent)}
+.ck-shell[data-ck-theme="sky"] .ck-kpi,.ck-shell[data-ck-theme="copper"] .ck-kpi{background:rgba(255,255,255,.92);border-color:rgba(15,23,42,.12);box-shadow:0 4px 16px rgba(15,23,42,.05)}
+.ck-kpi-lbl{font-size:11.5px;opacity:.78}
+.ck-kpi-val{font-size:21px;font-weight:750;font-family:var(--mono);color:#ffd166;letter-spacing:-.01em}
+.ck-shell[data-ck-theme="sky"] .ck-kpi-val,.ck-shell[data-ck-theme="copper"] .ck-kpi-val{color:#1a5fc9}
+.ck-kpi-delta{font-size:11.5px;color:#5eead4}
+.ck-shell[data-ck-theme="sky"] .ck-kpi-delta,.ck-shell[data-ck-theme="copper"] .ck-kpi-delta{color:#0f766e}
+.ck-grid-2{display:grid;grid-template-columns:minmax(0,1.22fr) minmax(0,1fr);gap:13px}
+.ck-grid-eq{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:13px}
+.ck-grid-bot{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:13px}
+.ck-tr-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:10px}
+.ck-hub-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+@media(max-width:1100px){.ck-grid-2,.ck-grid-eq,.ck-grid-bot,.ck-tr-split{grid-template-columns:minmax(0,1fr)}.ck-hub-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.ck-panel{min-width:0;overflow:hidden;border-radius:12px;background:rgba(8,22,52,.66);border:1px solid rgba(0,240,255,.2);padding:13px 15px;backdrop-filter:blur(8px);transition:box-shadow .25s,border-color .25s}
+.ck-shell[data-ck-theme="sky"] .ck-panel,.ck-shell[data-ck-theme="copper"] .ck-panel{background:rgba(255,255,255,.92);border-color:rgba(15,23,42,.12)}
+.ck-panel.spotlight,.ck-kpis.spotlight{border-color:#ffd166 !important;box-shadow:0 0 0 2px #ffd166,0 0 28px rgba(255,209,102,.32) !important}
+.ck-panel-hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;gap:8px;min-width:0}
+.ck-panel-hd h3{margin:0;font-size:13.5px;font-weight:650;display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ck-panel-hd h3::before{content:"››";color:#00f0ff;font-weight:800;flex:none}
+.ck-panel-hd a{font-size:12px;color:#38bdf8;text-decoration:none;flex:none;white-space:nowrap}
+.ck-panel-hd a:hover{text-decoration:underline}
+.ck-shell[data-ck-theme="sky"] .ck-panel-hd h3::before,.ck-shell[data-ck-theme="copper"] .ck-panel-hd h3::before,.ck-shell[data-ck-theme="sky"] .ck-panel-hd a,.ck-shell[data-ck-theme="copper"] .ck-panel-hd a{color:#1a5fc9}
+.ck-chart{width:100%;max-width:100%;height:236px;overflow:hidden}
+.ck-chart.sm{height:198px}
+.ck-gauges{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+@media(max-width:1020px){.ck-gauges{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.ck-gauge-item{height:142px;min-width:0;overflow:hidden}
+.hub-domain-card{border-radius:11px;background:rgba(10,30,68,.55);border:1px solid rgba(0,240,255,.22);padding:13px 14px;display:flex;flex-direction:column;gap:8px;transition:transform .16s,border-color .16s}
+.hub-domain-card:hover{transform:translateY(-2px);border-color:#ffd166}
+.ck-shell[data-ck-theme="sky"] .hub-domain-card,.ck-shell[data-ck-theme="copper"] .hub-domain-card{background:rgba(255,255,255,.94);border-color:rgba(15,23,42,.12)}
+.hub-domain-card b{font-size:14px;color:#ffd166}
+.ck-shell[data-ck-theme="sky"] .hub-domain-card b,.ck-shell[data-ck-theme="copper"] .hub-domain-card b{color:#1a5fc9}
+.hub-domain-card p{margin:0;font-size:12px;opacity:.82;line-height:1.5;flex:1}
+.hub-links{display:flex;gap:6px;flex-wrap:wrap}
+.hub-chip{font-size:11.5px;padding:3px 9px;border-radius:999px;border:1px solid rgba(0,240,255,.32);background:rgba(0,200,255,.1);color:#bfefff;text-decoration:none;cursor:pointer}
+.hub-chip:hover{background:rgba(0,200,255,.28);color:#fff}
+.ck-shell[data-ck-theme="sky"] .hub-chip,.ck-shell[data-ck-theme="copper"] .hub-chip{background:#eef4ff;border-color:#bfdbfe;color:#1d4ed8}
+
+/* 5-stage live end-to-end value chain & closed-loop demo journeys */
+.vc-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+@media(max-width:1180px){.vc-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.vc-stage{position:relative;border-radius:11px;background:rgba(10,30,68,.58);border:1px solid rgba(0,240,255,.22);padding:12px 13px;display:flex;flex-direction:column;gap:6px;transition:transform .15s,border-color .15s}
+.vc-stage:hover{transform:translateY(-2px);border-color:#ffd166}
+.vc-stage::after{content:"→";position:absolute;right:-9px;top:50%;transform:translateY(-50%);color:#00f0ff;font-size:13px;font-weight:700;z-index:2}
+.vc-stage:last-child::after{display:none}
+@media(max-width:1180px){.vc-stage::after{display:none}}
+.vc-step-hd{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.vc-num{font:700 10.5px/1 var(--mono,monospace);padding:2px 6px;border-radius:4px;background:rgba(0,240,255,.16);color:#7dd3fc}
+.vc-name{font-size:13px;font-weight:700;color:#ffd166}
+.vc-metric{font-size:12px;font-weight:650;color:#eaf6ff}
+.vc-sub{font-size:11px;opacity:.75;line-height:1.45;flex:1}
+.ck-shell[data-ck-theme="sky"] .vc-stage,.ck-shell[data-ck-theme="copper"] .vc-stage{background:rgba(255,255,255,.94);border-color:rgba(15,23,42,.12)}
+.ck-shell[data-ck-theme="sky"] .vc-name,.ck-shell[data-ck-theme="copper"] .vc-name{color:#1a5fc9}
+.ck-shell[data-ck-theme="sky"] .vc-metric,.ck-shell[data-ck-theme="copper"] .vc-metric{color:#0f172a}
+.ck-shell[data-ck-theme="sky"] .vc-num,.ck-shell[data-ck-theme="copper"] .vc-num{background:#e0ecff;color:#1d4ed8}
+.ck-shell[data-ck-theme="sky"] .vc-stage::after,.ck-shell[data-ck-theme="copper"] .vc-stage::after{color:#1a5fc9}
+
+.vc-journeys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media(max-width:1100px){.vc-journeys{grid-template-columns:1fr}}
+.vc-jcard{border-radius:11px;background:linear-gradient(135deg,rgba(12,36,80,.72),rgba(14,24,58,.68));border:1px solid rgba(124,58,237,.35);padding:12px 14px;display:flex;flex-direction:column;gap:7px}
+.ck-shell[data-ck-theme="sky"] .vc-jcard,.ck-shell[data-ck-theme="copper"] .vc-jcard{background:linear-gradient(135deg,#f8faff,#fff);border-color:#c7d2fe}
+.vc-jbadge{align-self:flex-start;font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(124,58,237,.22);color:#c4b5fd}
+.ck-shell[data-ck-theme="sky"] .vc-jbadge,.ck-shell[data-ck-theme="copper"] .vc-jbadge{background:#ede9fe;color:#6d28d9}
+.ck-shell.mobile-preview{display:flex;justify-content:center;padding:14px 12px 28px}
+.ck-shell.mobile-preview .ck-inner{width:414px;max-width:calc(100vw - 24px);box-sizing:border-box;overflow:hidden;border:8px solid #1e293b;border-radius:30px;padding:12px 11px 92px;box-shadow:0 24px 60px rgba(0,0,0,.5)}
+.ck-shell.mobile-preview .ck-dome{flex-direction:column;align-items:stretch;gap:8px;padding:10px 12px}
+.ck-shell.mobile-preview .ck-tab{padding:5px 10px;font-size:11.5px}
+.ck-shell.mobile-preview .ck-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.ck-shell.mobile-preview .ck-kpi{padding:10px 11px}
+.ck-shell.mobile-preview .ck-kpi-val{font-size:17.5px}
+.ck-shell.mobile-preview .ck-grid-2,.ck-shell.mobile-preview .ck-grid-eq,.ck-shell.mobile-preview .ck-grid-bot,.ck-shell.mobile-preview .ck-tr-split{grid-template-columns:minmax(0,1fr) !important;gap:10px}
+.ck-shell.mobile-preview .ck-gauges{grid-template-columns:repeat(2,minmax(0,1fr)) !important;gap:6px}
+.ck-shell.mobile-preview .ck-chart,.ck-shell.mobile-preview .ck-chart.sm{height:200px !important}
+.ck-shell.mobile-preview .ck-gauge-item{height:126px !important}
+.ck-shell.mobile-preview .ck-panel{padding:11px 12px}
+.vc-jtitle{font-size:12.5px;font-weight:700;line-height:1.45}
+.vc-jdesc{font-size:11.5px;opacity:.8;line-height:1.45;flex:1}
+.vc-jacts{display:flex;gap:7px;flex-wrap:wrap;margin-top:2px}
+.hub-chip.ai{background:linear-gradient(135deg,rgba(49,94,251,.5),rgba(124,58,237,.5));border-color:rgba(167,139,250,.65);color:#fff;font-weight:600}
+.ck-shell[data-ck-theme="sky"] .hub-chip.ai,.ck-shell[data-ck-theme="copper"] .hub-chip.ai{background:linear-gradient(135deg,#315efb,#7c3aed);border-color:transparent;color:#fff}
+
+/* Floating XiaoQi Digital Human */
+.xq-panel{position:fixed;right:20px;bottom:18px;z-index:65;width:min(440px,92vw);border-radius:16px;background:rgba(7,20,48,.96);border:1.5px solid rgba(0,240,255,.45);color:#eaf6ff;box-shadow:0 20px 54px rgba(0,0,0,.55);backdrop-filter:blur(14px);overflow:hidden;display:none;flex-direction:column}
+.xq-panel.open{display:flex}
+.xq-hd{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid rgba(0,240,255,.2);background:linear-gradient(90deg,rgba(0,240,255,.12),transparent)}
+.xq-stage{display:flex;gap:12px;padding:12px 14px;align-items:center;border-bottom:1px solid rgba(255,255,255,.08)}
+.xq-avatar{width:64px;height:64px;border-radius:50%;object-fit:cover;border:2px solid #00f0ff;box-shadow:0 0 18px rgba(0,240,255,.45);background:#05142d;flex:none}
+.xq-wave{display:flex;align-items:flex-end;gap:3px;height:18px;margin-top:6px}
+.xq-wave i{display:block;width:3px;height:5px;border-radius:2px;background:#00f0ff}
+.xq-wave.speaking i{animation:eq .7s ease-in-out infinite}
+.xq-wave i:nth-child(odd){animation-delay:.15s}.xq-wave i:nth-child(3n){animation-delay:.3s}
+.xq-chaps{display:flex;gap:6px;padding:10px 14px 0;flex-wrap:wrap}
+.xq-chap{border:1px solid rgba(0,240,255,.28);background:rgba(255,255,255,.05);color:#bfefff;padding:4px 9px;border-radius:999px;font-size:11.5px;cursor:pointer}
+.xq-chap.on{background:#00c8ff;color:#04162c;font-weight:700;border-color:#00c8ff}
+.xq-script{padding:12px 14px;font-size:13px;line-height:1.7;min-height:88px;max-height:180px;overflow:auto;color:#f0f8ff}
+.xq-asks{padding:0 14px 10px;display:flex;gap:6px;flex-wrap:wrap}
+.xq-ask-chip{border:1px solid rgba(255,209,102,.35);background:rgba(255,209,102,.08);color:#ffd166;padding:4px 9px;border-radius:8px;font-size:11.5px;cursor:pointer;text-align:left}
+.xq-input-row{display:flex;gap:6px;padding:10px 14px;border-top:1px solid rgba(255,255,255,.1);background:rgba(4,12,30,.7)}
+.xq-input-row input{flex:1;height:32px;border:1px solid rgba(0,240,255,.3);border-radius:7px;padding:0 10px;background:rgba(255,255,255,.06);color:#fff;font-size:12.5px}
+.xq-btn{border:1px solid rgba(0,240,255,.35);background:rgba(0,200,255,.16);color:#eaf6ff;border-radius:7px;padding:4px 10px;font-size:12px;cursor:pointer}
+.xq-btn:hover{background:rgba(0,200,255,.32)}
+
+.ck-currencies{display:flex;flex-direction:column;justify-content:center;gap:2px;overflow:auto}
+.ck-currencies a{display:flex;gap:12px;align-items:center;color:inherit;text-decoration:none;padding:12px 10px;border-bottom:1px solid #8c9db82e;border-radius:6px}
+.ck-currencies a:hover{background:#91a7dd21}
+.ck-currencies strong{margin-left:auto;font-size:17px;font-variant-numeric:tabular-nums}
+.ck-currencies span{opacity:.8;font-size:12px}
+.ck-shell .ck-tab{box-shadow:none;border-radius:6px}
+.ck-shell .ck-tab.on{background:#345fd2}
+.ck-shell .ck-panel-hd h3::before,.ck-shell .ck-kpi::before,.ck-clock .eq-bars{display:none}
+.ck-shell .ck-kpi-val{font-size:clamp(17px,1.37vw,24px);font-weight:650;line-height:1.45;font-family:inherit;font-variant-numeric:tabular-nums;letter-spacing:0}
+.ck-shell:is([data-ck-theme="aurora"],[data-ck-theme="obsidian"]) .ck-kpi-val{color:#f2f7ff}
+.ck-shell:is([data-ck-theme="aurora"],[data-ck-theme="obsidian"]) :is(.ck-panel,.ck-kpi,.ck-dome){border-color:#344664}
+.ck-shell .ck-panel-hd h3{white-space:normal}
+.ck-shell .ck-kpi-lbl{font-size:12px;opacity:.95}
+.ck-shell .ck-kpi{gap:7px}
+.ck-kpi>a{color:inherit;display:flex;flex-direction:column;gap:6px;text-decoration:none}
+.ck-kpi button{display:none}
+.ck-kpi.iw-caution button{display:inline-flex;align-self:flex-start;align-items:center;border:0;cursor:pointer;color:#ffca84;background:#ffb76e12;border-radius:4px;padding:3px 6px;font-size:11px}
+.ck-kpi.iw-caution button:hover{text-decoration:underline}
+.ck-shell:is([data-ck-theme="sky"],[data-ck-theme="copper"]) .ck-kpi.iw-caution button{color:#934100}
+.ck-kpi.iw-highlight{box-shadow:inset 0 0 0 2px #6daeff!important}
+.ck-shell .ck-kpis{gap:10px}
+.ck-panel-hd a:hover{color:inherit;text-decoration:underline}
+.xq-panel.open{max-height:calc(100dvh - 80px);overflow:auto}
+@media(max-width:760px){
+ .ck-shell{padding:10px}
+ .ck-inner{gap:10px}
+ .ck-clock,#ck-board-title{display:none}
+ .ck-dome{gap:8px;padding:10px}
+ .ck-boards{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+ .ck-boards .ck-tab{font-size:12px;padding:6px 4px}
+ .ck-kpi{padding:10px}
+ .ck-shell .ck-kpi-val{font-size:17px}
+}
+</style>
+<link rel="stylesheet" href="inspections.css?v=5.1.0">
+<script defer src="inspections.js?v=5.1.0"></script>
+</head>
+<body>
+<aside class="app-rail" id="app-rail" aria-label="平台导航">
+  <nav aria-label="主导航">
+    <div class="nav-group" role="group" aria-label="决策与协作">
+      <a class="navtab" href="portal.html" data-product="shared"><span class="nav-label">智能工作台</span></a>
+      <a class="navtab" href="cockpit.html" aria-current="page" data-product="business"><span class="nav-label">经营驾驶舱</span></a>
+      <a class="navtab" href="reports.html" data-product="shared"><span class="nav-label">经营报告</span></a>
+      <a class="navtab" href="kb.html" data-product="shared"><span class="nav-label">团队知识库</span></a>
+      <a class="navtab" href="agent.html" data-product="shared"><span class="nav-label">源启智能体</span></a>
+    </div>
+    <div class="nav-group" role="group" aria-label="分析与业务">
+      <a class="navtab" href="index.html" data-product="business"><span class="nav-label">指标查询</span></a>
+      <div class="nav-branch">
+        <a class="navtab" href="metrics.html" data-product="shared"><span class="nav-label">指标体系</span></a>
+        <button type="button" class="nav-expand" aria-label="指标体系子菜单" aria-expanded="false" aria-controls="sub-metrics"></button>
+        <div class="nav-children" id="sub-metrics" hidden>
+          <a href="metrics.html" data-product="shared">指标目录与口径</a>
+          <a href="mindmap.html" data-product="business">指标体系树</a>
+          <a href="dimensions.html" data-product="warehouse">维度管理</a>
+        </div>
+      </div>
+      <a class="navtab" href="explore.html" data-product="business"><span class="nav-label">明细分析</span></a>
+      <a class="navtab" href="reconcile.html" data-product="business"><span class="nav-label">业财对账</span><span class="navbadge" id="recon-badge" style="display:none"></span></a>
+      <a class="navtab" href="bulu.html" data-product="business"><span class="nav-label">数据补录</span></a>
+    </div>
+    <div class="nav-group" role="group" aria-label="治理与运维">
+      <div class="nav-branch">
+        <a class="navtab" href="catalog.html" data-product="warehouse"><span class="nav-label">资产与标准</span></a>
+        <button type="button" class="nav-expand" aria-label="资产与标准子菜单" aria-expanded="false" aria-controls="sub-catalog"></button>
+        <div class="nav-children" id="sub-catalog" hidden>
+          <a href="catalog.html" data-product="warehouse">资产目录</a>
+          <a href="mdm.html" data-product="warehouse">主数据</a>
+          <a href="standards.html" data-product="warehouse">数据标准与码表</a>
+        </div>
+      </div>
+      <div class="nav-branch">
+        <a class="navtab" href="lineage.html" data-product="warehouse"><span class="nav-label">血缘与研发</span></a>
+        <button type="button" class="nav-expand" aria-label="血缘与研发子菜单" aria-expanded="false" aria-controls="sub-lineage"></button>
+        <div class="nav-children" id="sub-lineage" hidden>
+          <a href="lineage.html" data-product="warehouse">数据血缘</a>
+          <a href="ontology.html" data-product="warehouse">本体图谱</a>
+          <a href="devstudio.html" data-product="warehouse">数仓研发</a>
+        </div>
+      </div>
+      <div class="nav-branch">
+        <a class="navtab" href="alerts.html" data-product="warehouse"><span class="nav-label">数据质量</span><span class="navbadge" id="alert-badge" style="display:none"></span></a>
+        <button type="button" class="nav-expand" aria-label="数据质量子菜单" aria-expanded="false" aria-controls="sub-alerts"></button>
+        <div class="nav-children" id="sub-alerts" hidden>
+          <a href="alerts.html" data-product="warehouse">质量预警</a>
+          <a href="rules.html" data-product="warehouse">检核规则</a>
+          <a href="quality-report.html" data-product="warehouse">质量月报</a>
+        </div>
+      </div>
+      <a class="navtab" href="ops.html" data-product="warehouse"><span class="nav-label">自动运维</span><span class="navbadge" id="ops-badge" style="display:none"></span></a>
+    </div>
+  </nav>
+</aside>
+<div class="rail-scrim" hidden></div>
+
+<header class="work-heading">
+  <div class="work-title"><h1>经营驾驶舱</h1></div>
+  <div class="heading-actions">
+    <label class="fld" style="gap:5px"><span>看板配色</span>
+      <select id="ck-theme-sel" aria-label="大屏视觉主题">
+        <option value="aurora">深蓝夜幕</option>
+        <option value="obsidian">暗紫夜色</option>
+        <option value="sky">清透蓝白</option>
+        <option value="copper">暖砂铜金</option>
+      </select>
+    </label>
+    <button type="button" class="btn ghost sm" id="btn-ck-mobile" title="切换手机端驾驶舱预览">移动预览</button>
+    <button type="button" class="btn sm" id="btn-open-xiaoqi" aria-controls="xq-panel" aria-expanded="false" disabled>源启讲解</button>
+  </div>
+</header>
+
+<main class="ck-shell" id="ck-shell" data-ck-theme="aurora">
+
+  <div class="ck-inner">
+    <div class="ck-dome">
+      <div style="min-width:0">
+        <div style="font-size:15.5px;font-weight:750;letter-spacing:.02em" id="ck-board-title">集团经营决策总览</div>
+        <div style="font-size:11.5px;opacity:.78;margin-top:2px" id="ck-board-sub">面向公司领导与经营管理层 · 实时经营数据驱动</div>
+      </div>
+      <div class="ck-boards" id="ck-boards"></div>
+      <div class="ck-clock">
+        <span class="eq-bars"><i></i><i></i><i></i><i></i></span>
+        <span id="ck-clock">--:--:--</span>
+      </div>
+    </div>
+
+    <section class="iw" data-inspections="board" data-role="" aria-label="智能体巡检">正在读取巡检记录…</section>
+    <section class="ck-kpis" id="panel-kpis"></section>
+    <div id="ck-stage" style="display:flex;flex-direction:column;gap:14px"></div>
+  </div>
+</main>
+
+<section class="xq-panel" id="xq-panel" aria-label="源启智能讲解舱">
+  <div class="xq-hd">
+    <div style="font-weight:700;font-size:13.5px" id="xq-role">源启 · 首席导览官</div>
+    <div style="display:flex;gap:6px">
+      <button type="button" class="xq-btn" id="xq-voice-btn">语音：开</button>
+      <button type="button" class="xq-btn" id="xq-min-btn">收起</button>
+      <button type="button" class="xq-btn" id="xq-close-btn">×</button>
+    </div>
+  </div>
+  <div class="xq-stage">
+    <img class="xq-avatar" src="brand.svg" alt="源启">
+    <div style="flex:1">
+      <div style="font-size:13px;font-weight:650" id="xq-chap-title">准备就绪</div>
+      <div style="font-size:11.5px;color:#7dd3fc;margin-top:2px" id="xq-status-line">按章节讲解当前看板</div>
+      <div class="xq-wave" id="xq-wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    </div>
+    <button type="button" class="xq-btn" id="xq-play-btn">连播</button>
+  </div>
+  <div class="xq-chaps" id="xq-chaps"></div>
+  <div class="xq-script" id="xq-script">点击上方章节或「连播」，源启将结合当前实库指标逐章播报并自动点亮对应分析板块。</div>
+  <div class="xq-asks" id="xq-asks"></div>
+  <div class="xq-input-row">
+    <input id="xq-ask-inp" placeholder="向源启自由追问当前大屏数据…">
+    <button type="button" class="xq-btn" id="xq-ask-btn">追问</button>
+    <a class="xq-btn" href="agent.html" style="text-decoration:none">深挖 ↗</a>
+  </div>
+</section>
+
+<script>
+(function(){
+  const { esc, apiGet, apiPost } = window.Platform;
+  let CUR_BOARD = 'hub', PLAN = null, SPEAK_ENABLED = true, AUTO_PLAY = false, CUR_CHAP_IDX = 0, LAST_DATA = null, VALUE_CHAIN = null;
+  let CHARTS = [];
+
+  const updateClock = () => { document.getElementById('ck-clock').textContent = new Date().toLocaleTimeString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}) + ' UTC+8'; };
+  updateClock(); setInterval(updateClock, 1000);
+
+  function disposeCharts() {
+    CHARTS.forEach(c => { try { c.dispose(); } catch {} });
+    CHARTS = [];
+  }
+  function makeChart(id, option) {
+    const el = document.getElementById(id);
+    if (!el) return null;
+    const c = echarts.init(el);
+    const colors = isLight() ? ['#315ed5','#c26a1c','#008574'] : ['#58caff','#ffbc73','#4de0bb'];
+    for (const [i,series] of (option.series || []).entries()) {
+      if (series.type === 'line' || series.type === 'bar') {
+        const color = colors[i % colors.length];
+        series.itemStyle = {...series.itemStyle, color};
+        if (series.lineStyle) series.lineStyle.color = color;
+        if (series.areaStyle) series.areaStyle.color = color + '12';
+      }
+    }
+    c.setOption({...option, animation:false});
+    CHARTS.push(c);
+    return c;
+  }
+  const isLight = () => ['sky', 'copper'].includes(document.getElementById('ck-shell').dataset.ckTheme);
+  const isMob = () => document.getElementById('ck-shell').classList.contains('mobile-preview') || window.innerWidth <= 760;
+  const fmtWan = v => v >= 10000 ? (v / 10000).toFixed(2) + '亿' : (v >= 1000 ? (v / 1000).toFixed(1) + '千万' : Math.round(v) + '万');
+
+  function renderTrendChart(id, d, light, txt, gridLine) {
+    const tr = (d.warehouse || {}).trend || {};
+    const mob = isMob();
+    makeChart(id, {
+      tooltip: { trigger: 'axis', confine: true },
+      legend: { data: ['存款余额(万)', '贷款余额(万)', '票据贴现(万)'], textStyle: { color: txt, fontSize: mob ? 10 : 11 }, top: 0 },
+      grid: { left: mob ? 50 : 60, right: mob ? 12 : 18, top: 30, bottom: 24 },
+      xAxis: { type: 'category', data: (tr.dates || []).map(x => x.slice(5)), axisLabel: { color: txt, fontSize: mob ? 10 : 11, hideOverlap: true }, axisLine: { lineStyle: { color: gridLine } } },
+      yAxis: { type: 'value', splitNumber: 4, axisLabel: { color: txt, fontSize: mob ? 10 : 11, formatter: fmtWan }, splitLine: { lineStyle: { color: gridLine } } },
+      series: [
+        { name: '存款余额(万)', type: 'line', smooth: true, symbol: 'none', lineStyle: { width: 2.3, color: '#00f0ff' }, areaStyle: { color: 'rgba(0,240,255,0.14)' }, data: tr.deposit_wan || [] },
+        { name: '贷款余额(万)', type: 'line', smooth: true, symbol: 'none', lineStyle: { width: 2.3, color: '#ffd166' }, areaStyle: { color: 'rgba(255,209,102,0.12)' }, data: tr.loan_wan || [] },
+        { name: '票据贴现(万)', type: 'line', smooth: true, symbol: 'none', lineStyle: { width: 2, type: 'dashed', color: '#34d399' }, data: tr.bill_wan || [] },
+      ],
+    });
+  }
+
+  function renderOrgDualBar(orgId, d, txt, gridLine) {
+    const wh = d.warehouse || {};
+    const mob = isMob();
+    const orgs = (wh.by_org || []).slice(0, 6).reverse();
+    const ch = makeChart(orgId, {
+      tooltip: { trigger: 'axis', confine: true, valueFormatter: v => fmtWan(v) },
+      legend: { data: ['存款余额', '贷款余额'], textStyle: { color: txt, fontSize: mob ? 10 : 11 }, top: 0 },
+      grid: { left: mob ? 76 : 96, right: mob ? 18 : 26, top: 28, bottom: 22 },
+      xAxis: { type: 'value', splitNumber: 3, axisLabel: { color: txt, fontSize: 10, formatter: fmtWan }, splitLine: { lineStyle: { color: gridLine } } },
+      yAxis: { type: 'category', data: orgs.map(o => o.name), axisLabel: { color: txt, fontSize: mob ? 10.5 : 11, width: mob ? 70 : 88, overflow: 'truncate' } },
+      series: [
+        { name: '存款余额', type: 'bar', barMaxWidth: 11, itemStyle: { borderRadius: [0, 4, 4, 0], color: '#00d2ff' }, data: orgs.map(o => o.value) },
+        { name: '贷款余额', type: 'bar', barMaxWidth: 11, itemStyle: { borderRadius: [0, 4, 4, 0], color: '#ffd166' }, data: orgs.map(o => o.loan_wan) },
+      ],
+    });
+    if (ch) ch.on('click', p => {
+      const day = d.warehouse.trend.dates.at(-1);
+      const args = new URLSearchParams({metric_code:'FC-DEP-02-0001-B,FC-CRD-02-0001-B',CURR_CD:'CNY',
+        ORG_ID:orgs[p.dataIndex].code,start_dt:day,end_dt:day});
+      location.href = 'index.html#' + args;
+    });
+  }
+
+  function renderCurrencies(id, d) {
+    const container = document.getElementById(id);
+    container.classList.add('ck-currencies');
+    container.innerHTML = d.warehouse.by_currency.map(c => {
+      const args = new URLSearchParams({metric_code:'FC-DEP-02-0001-B', CURR_CD:c.name, end_dt:d.warehouse.trend.dates.at(-1)});
+      return `<a href="index.html#${args}"><b>${esc(c.name)}</b><strong>${c.value.toLocaleString('zh-CN',{minimumFractionDigits:2})}</strong><span>万原币 ↗</span></a>`;
+    }).join('') || '当日没有分币种记录';
+  }
+
+
+  function renderGauges(containerId, d, light, txt) {
+    const gWrap = document.getElementById(containerId);
+    if (!gWrap) return;
+    gWrap.innerHTML = (d.gauges || []).map((_, i) => `<div class="ck-gauge-item" id="${containerId}-${i}"></div>`).join('');
+    (d.gauges || []).forEach((g, i) => {
+      makeChart(`${containerId}-${i}`, {
+        series: [{
+          type: 'gauge', min: g.min, max: g.max, startAngle: 205, endAngle: -25, radius: '92%',
+          progress: { show: true, width: 8, itemStyle: { color: light ? '#315ed5' : '#58caff' } },
+          axisLine: { lineStyle: { width: 8, color: [[1, light ? 'rgba(15,23,42,.12)' : 'rgba(255,255,255,.14)']] } },
+          pointer: { show: false }, axisTick: { show: false }, splitLine: { show: false }, axisLabel: { show: false },
+          detail: { valueAnimation: true, offsetCenter: [0, '8%'], fontSize: 17, fontWeight: 700, color: light ? '#1a5fc9' : '#ffd166', formatter: g.value == null ? '—' : `{value}${g.unit}` },
+          title: { offsetCenter: [0, '56%'], fontSize: 11.5, color: txt },
+          data: [{ value: g.value, name: g.name }],
+        }],
+      });
+    });
+  }
+
+  function renderBoardStage(d) {
+    disposeCharts();
+    const light = isLight(), txt = light ? '#1e293b' : '#cfe8ff', gridLine = light ? 'rgba(15,23,42,.08)' : 'rgba(0,240,255,.12)';
+    const stage = document.getElementById('ck-stage');
+    const dates = d.warehouse.trend.dates;
+    const codes = CUR_BOARD === 'treasury' ? ['FC-DEP-02-0001-B','FC-DEP-02-0010-C'] :
+      CUR_BOARD === 'credit' ? ['FC-CRD-02-0001-B','FC-CRD-04-0010-B'] : ['FC-DEP-02-0001-B','FC-CRD-02-0001-B','FC-CRD-04-0010-B'];
+    const seriesLink = 'index.html#' + new URLSearchParams({metric_code:codes.join(','), CURR_CD:'CNY',start_dt:dates[0],end_dt:dates.at(-1)});
+
+    if (CUR_BOARD === 'hub') {
+      stage.innerHTML = `
+        <div class="ck-grid-2">
+          <section class="ck-panel" id="panel-trend">
+            <div class="ck-panel-hd"><h3>人民币存款、贷款与票据贴现</h3><a href="${seriesLink}">指标查询 ↗</a></div>
+            <div class="ck-chart" id="c-hub-trend"></div>
+          </section>
+          <section class="ck-panel" id="panel-structure">
+            <div class="ck-panel-hd"><h3>机构人民币存贷款</h3><a href="explore.html">明细分析 ↗</a></div>
+            <div class="ck-chart" id="c-hub-org"></div>
+          </section>
+        </div>
+        <div class="ck-grid-bot">
+          <section class="ck-panel" id="panel-curr">
+            <div class="ck-panel-hd"><h3>存款原币余额</h3><a href="reports.html">经营报告 ↗</a></div>
+            <div class="ck-chart sm" id="c-hub-curr"></div>
+          </section>
+          <section class="ck-panel" id="panel-gauges">
+            <div class="ck-panel-hd"><h3>经营稳健指标</h3><a href="metrics.html">指标体系 ↗</a></div>
+            <div class="ck-gauges" id="c-hub-gauges"></div>
+          </section>
+        </div>`;
+      renderTrendChart('c-hub-trend', d, light, txt, gridLine);
+      renderOrgDualBar('c-hub-org', d, txt, gridLine);
+      renderCurrencies('c-hub-curr', d, txt);
+      renderGauges('c-hub-gauges', d, light, txt);
+    } else if (CUR_BOARD === 'treasury') {
+      const acct = (d.warehouse || {}).acct_stats || {};
+      const tr = (d.warehouse || {}).trend || {};
+      const mob = isMob();
+      stage.innerHTML = `
+        <div class="ck-grid-2">
+          <section class="ck-panel" id="panel-trend"><div class="ck-panel-hd"><h3>人民币存款余额与年日均</h3><a href="${seriesLink}">指标查询 ↗</a></div><div class="ck-chart" id="c-tr-trend"></div></section>
+          <section class="ck-panel" id="panel-structure"><div class="ck-panel-hd"><h3>机构人民币存贷款</h3><a href="explore.html">穿透存款明细 ↗</a></div><div class="ck-chart" id="c-tr-org-curr"></div></section>
+        </div>
+        <div class="ck-grid-bot">
+          <section class="ck-panel"><div class="ck-panel-hd"><h3>存款原币余额</h3><a href="index.html#metric_code=FC-DEP-02-0001-B&group=data_dt,CURR_CD">币种对比 ↗</a></div><div class="ck-chart sm" id="c-tr-curr"></div></section>
+          <section class="ck-panel"><div class="ck-panel-hd"><h3>实时成员账户状态分布（共 ${acct.total || 0} 户）</h3><a href="explore.html">账户明细 ↗</a></div><div class="ck-chart sm" id="c-tr-acct"></div></section>
+        </div>`;
+      makeChart('c-tr-trend', {
+        tooltip: { trigger: 'axis', confine: true },
+        legend: { data: ['存款时点余额(万)', '存款年日均(万)'], textStyle: { color: txt, fontSize: mob ? 10 : 11 }, top: 0 },
+        grid: { left: mob ? 50 : 60, right: mob ? 12 : 18, top: 30, bottom: 24 },
+        xAxis: { type: 'category', data: (tr.dates || []).map(x => x.slice(5)), axisLabel: { color: txt, fontSize: mob ? 10 : 11, hideOverlap: true } },
+        yAxis: { type: 'value', splitNumber: 4, axisLabel: { color: txt, fontSize: mob ? 10 : 11, formatter: fmtWan }, splitLine: { lineStyle: { color: gridLine } } },
+        series: [
+          { name: '存款时点余额(万)', type: 'line', smooth: true, symbol: 'none', lineStyle: { width: 2.4, color: '#00f0ff' }, areaStyle: { color: 'rgba(0,240,255,0.16)' }, data: tr.deposit_wan || [] },
+          { name: '存款年日均(万)', type: 'line', smooth: true, symbol: 'none', lineStyle: { width: 2.2, type: 'dashed', color: '#34d399' }, data: tr.deposit_avg_wan || [] },
+        ],
+      });
+      renderOrgDualBar('c-tr-org-curr', d, txt, gridLine);
+      renderCurrencies('c-tr-curr', d, txt);
+      makeChart('c-tr-acct', {
+        tooltip: { trigger: 'axis', confine: true },
+        grid: { left: mob ? 72 : 84, right: 48, top: 12, bottom: 24 },
+        xAxis: { type: 'value', minInterval: 1, axisLabel: { color: txt }, splitLine: { lineStyle: { color: gridLine } } },
+        yAxis: { type: 'category', data: ['已销户 (03)', '冻结 (02)', '正常 (01)'], axisLabel: { color: txt } },
+        series: [{ type: 'bar', barWidth: 16, label: { show: true, position: 'right', color: txt, formatter: '{c} 户' }, data: [
+          { value: acct.closed || 0, itemStyle: { color: '#94a3b8', borderRadius: [0, 6, 6, 0] } },
+          { value: acct.frozen || 0, itemStyle: { color: '#ffd166', borderRadius: [0, 6, 6, 0] } },
+          { value: acct.normal || 0, itemStyle: { color: '#34d399', borderRadius: [0, 6, 6, 0] } },
+        ] }],
+      });
+    } else {
+      const mob = isMob();
+      const tr = (d.warehouse || {}).trend || {};
+      const custs = ((d.warehouse || {}).credit_customers || []).slice(0, 6).reverse();
+      const orgs = ((d.warehouse || {}).by_org || []).slice(0, 6).reverse();
+      stage.innerHTML = `
+        <div class="ck-grid-2">
+          <section class="ck-panel" id="panel-trend"><div class="ck-panel-hd"><h3>贷款与票据贴现走势</h3><a href="${seriesLink}">贷款指标分析 ↗</a></div><div class="ck-chart" id="c-cr-trend"></div></section>
+          <section class="ck-panel" id="panel-structure"><div class="ck-panel-hd"><h3>同业客户授信额度与审批状态排行（实库补录台账）</h3><a href="bulu.html">同业授信台账 ↗</a></div><div class="ck-chart" id="c-cr-cust"></div></section>
+        </div>
+        <div class="ck-grid-bot">
+          <section class="ck-panel"><div class="ck-panel-hd"><h3>分支机构贷款敞口分布</h3><a href="explore.html">贷款明细 ↗</a></div><div class="ck-chart sm" id="c-cr-org"></div></section>
+          <section class="ck-panel" id="panel-gauges"><div class="ck-panel-hd"><h3>信贷与经营稳健雷达（实库实算）</h3><a href="metrics.html">指标体系 ↗</a></div><div class="ck-gauges" id="c-cr-gauges"></div></section>
+        </div>`;
+      makeChart('c-cr-trend', {
+        tooltip: { trigger: 'axis', confine: true },
+        legend: { data: ['自营贷款(万)', '票据贴现(万)'], textStyle: { color: txt, fontSize: mob ? 10 : 11 }, top: 0 },
+        grid: { left: mob ? 50 : 60, right: mob ? 48 : 56, top: 30, bottom: 24 },
+        xAxis: { type: 'category', data: (tr.dates || []).map(x => x.slice(5)), axisLabel: { color: txt, fontSize: mob ? 10 : 11, hideOverlap: true } },
+        yAxis: [
+          { type: 'value', splitNumber: 4, axisLabel: { color: txt, fontSize: mob ? 10 : 11, formatter: fmtWan }, splitLine: { lineStyle: { color: gridLine } } },
+          { type: 'value', splitNumber: 4, axisLabel: { color: txt, fontSize: mob ? 10 : 11, formatter: fmtWan }, splitLine: { show: false } },
+        ],
+        series: [
+          { name: '自营贷款(万)', type: 'line', smooth: true, symbol: 'none', lineStyle: { width: 2.5, color: '#ffd166' }, areaStyle: { color: 'rgba(255,209,102,0.16)' }, data: tr.loan_wan || [] },
+          { name: '票据贴现(万)', type: 'bar', yAxisIndex: 1, barMaxWidth: 8, itemStyle: { color: 'rgba(52,211,153,0.68)', borderRadius: [3, 3, 0, 0] }, data: tr.bill_wan || [] },
+        ],
+      });
+      const stColor = st => st === 'approved' ? '#34d399' : (st === 'submitted' ? '#ffd166' : '#94a3b8');
+      makeChart('c-cr-cust', {
+        tooltip: { trigger: 'axis', confine: true, formatter: ps => { const p = ps[0]; const c = custs[p.dataIndex]; return `${c.name}<br/>授信额度：${fmtWan(c.limit_wan)}<br/>状态：${c.status === 'approved' ? '已核准' : (c.status === 'submitted' ? '待审核' : '草稿')}`; } },
+        grid: { left: mob ? 82 : 112, right: mob ? 48 : 58, top: 10, bottom: 24 },
+        xAxis: { type: 'value', splitNumber: 3, axisLabel: { color: txt, fontSize: 10, formatter: fmtWan }, splitLine: { lineStyle: { color: gridLine } } },
+        yAxis: { type: 'category', data: custs.map(c => c.name), axisLabel: { color: txt, fontSize: mob ? 10 : 11, width: mob ? 76 : 106, overflow: 'truncate' } },
+        series: [{
+          type: 'bar', barMaxWidth: 15,
+          label: { show: true, position: 'right', color: txt, fontSize: mob ? 10 : 11, formatter: p => fmtWan(p.value) },
+          data: custs.map(c => ({ value: c.limit_wan, itemStyle: { color: stColor(c.status), borderRadius: [0, 5, 5, 0] } })),
+        }],
+      });
+      makeChart('c-cr-org', {
+        tooltip: { trigger: 'axis', confine: true, valueFormatter: v => fmtWan(v) },
+        grid: { left: mob ? 76 : 92, right: mob ? 46 : 54, top: 10, bottom: 22 },
+        xAxis: { type: 'value', splitNumber: 3, axisLabel: { color: txt, fontSize: 10, formatter: fmtWan }, splitLine: { lineStyle: { color: gridLine } } },
+        yAxis: { type: 'category', data: orgs.map(o => o.name), axisLabel: { color: txt, fontSize: mob ? 10 : 11, width: mob ? 70 : 86, overflow: 'truncate' } },
+        series: [{ type: 'bar', barMaxWidth: 14, label: { show: true, position: 'right', color: txt, fontSize: 10.5, formatter: p => fmtWan(p.value) }, itemStyle: { color: '#ffd166', borderRadius: [0, 5, 5, 0] }, data: orgs.map(o => o.loan_wan) }],
+      });
+      renderGauges('c-cr-gauges', d, light, txt);
+    }
+  }
+
+  let boardRequest = 0;
+  async function loadBoard(bid) {
+    const ticket = ++boardRequest;
+    try {
+      const d = await apiGet('cockpit/summary?board_id=' + encodeURIComponent(bid || 'hub'));
+      if (ticket !== boardRequest) return;
+      AUTO_PLAY = false;
+      CUR_CHAP_IDX = -1;
+      stopSpeech();
+      hideNarrator();
+      document.getElementById('btn-open-xiaoqi').disabled = true;
+      CUR_BOARD = d.board_id;
+      LAST_DATA = d;
+      document.getElementById('ck-board-title').textContent = d.board.title;
+      document.getElementById('ck-board-sub').textContent = '指标基准日 ' + d.warehouse.trend.dates.at(-1) + ' · 经营规模按人民币计量';
+      document.getElementById('ck-boards').innerHTML = (d.boards || []).map(b =>
+        `<button class="ck-tab ${b.id === CUR_BOARD ? 'on' : ''}" data-board="${esc(b.id)}">${esc(({hub:'经营总览',treasury:'司库资金',credit:'信贷风控'})[b.id] || b.title)}</button>`
+      ).join('');
+      document.getElementById('panel-kpis').innerHTML = (d.kpis || []).map(k => `
+        <div class="ck-kpi" data-metric="${esc(k.metric_code || '')}">
+          <a href="${esc(k.link)}">
+          <span class="ck-kpi-lbl">${esc(k.label)}</span>
+          <span class="ck-kpi-val">${esc(k.display)}</span>
+          <span class="ck-kpi-delta">${esc(k.delta)}</span></a>
+          <button type="button" data-evidence aria-label="查看${esc(k.label)}的对账依据">对账待核 ↗</button>
+        </div>`).join('');
+      renderBoardStage(d);
+      await loadNarratorPlan(CUR_BOARD, ticket);
+    } catch(err) {
+      if (ticket !== boardRequest) return;
+      CUR_BOARD = LAST_DATA?.board_id || 'hub';
+      Platform.toast('看板加载失败，' + err.message);
+      if (!LAST_DATA) document.getElementById('ck-board-sub').textContent = '加载失败，请刷新重试';
+    }
+  }
+
+  function setSpotlight(panelId) {
+    document.querySelectorAll('.spotlight').forEach(el => el.classList.remove('spotlight'));
+    if (panelId) {
+      const el = document.getElementById(panelId);
+      if (el) { el.classList.add('spotlight'); el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+    }
+  }
+  function stopSpeech() {
+    if (window.speechSynthesis) window.speechSynthesis.cancel();
+    document.getElementById('xq-wave').classList.remove('speaking');
+  }
+  function speakText(text, onDone) {
+    stopSpeech();
+    document.getElementById('xq-wave').classList.add('speaking');
+    document.getElementById('xq-status-line').textContent = '源启讲解播报中…';
+    if (SPEAK_ENABLED && window.speechSynthesis) {
+      const u = new SpeechSynthesisUtterance(text); u.lang = 'zh-CN'; u.rate = 1.05;
+      u.onend = () => { document.getElementById('xq-wave').classList.remove('speaking'); document.getElementById('xq-status-line').textContent = '本节讲解结束'; if (onDone) onDone(); };
+      u.onerror = () => { document.getElementById('xq-wave').classList.remove('speaking'); if (onDone) setTimeout(onDone, 1800); };
+      window.speechSynthesis.speak(u);
+    } else {
+      setTimeout(() => { document.getElementById('xq-wave').classList.remove('speaking'); document.getElementById('xq-status-line').textContent = '仅字幕模式'; if (onDone) onDone(); }, 4500);
+    }
+  }
+
+  async function loadNarratorPlan(bid, ticket) {
+    const plan = await apiGet('cockpit/narrator/plan?board_id=' + encodeURIComponent(bid));
+    if (ticket !== boardRequest) return;
+    PLAN = plan;
+    document.getElementById('btn-open-xiaoqi').disabled = false;
+    document.getElementById('xq-role').textContent = `源启 · ${PLAN.role}`;
+    document.getElementById('xq-chaps').innerHTML = (PLAN.chapters || []).map((c, idx) =>
+      `<button class="xq-chap ${idx === 0 ? 'on' : ''}" data-chap-idx="${idx}">${esc(c.badge)} ${esc(c.title)}</button>`
+    ).join('');
+    document.getElementById('xq-asks').innerHTML = (PLAN.quickAsks || []).map(q =>
+      `<button class="xq-ask-chip" data-xq-ask="${esc(q)}">${esc(q)}</button>`
+    ).join('');
+  }
+
+  async function playChapter(idx) {
+    if (!PLAN || !PLAN.chapters || !PLAN.chapters[idx]) { AUTO_PLAY = false; return; }
+    CUR_CHAP_IDX = idx;
+    const ch = PLAN.chapters[idx];
+    document.querySelectorAll('.xq-chap').forEach((b, i) => b.classList.toggle('on', i === idx));
+    document.getElementById('xq-chap-title').textContent = `${ch.badge} · ${ch.title}`;
+    document.getElementById('xq-script').textContent = '正在读取本节经营数据…';
+    setSpotlight(ch.focusId);
+    const seg = await apiPost('cockpit/narrator/segment', { board_id: CUR_BOARD, chapter_id: ch.id });
+    document.getElementById('xq-script').textContent = seg.text;
+    speakText(seg.text, () => {
+      if (AUTO_PLAY && CUR_CHAP_IDX + 1 < PLAN.chapters.length) playChapter(CUR_CHAP_IDX + 1);
+      else AUTO_PLAY = false;
+    });
+  }
+
+  async function askXiaoqi(q) {
+    const text = (q || document.getElementById('xq-ask-inp').value || '').trim();
+    if (!text) return;
+    document.getElementById('xq-ask-inp').value = '';
+    AUTO_PLAY = false;
+    document.getElementById('xq-chap-title').textContent = '实时追问：' + text.slice(0, 20);
+    document.getElementById('xq-script').textContent = '源启正在结合实时指标作答…';
+    const r = await apiPost('cockpit/narrator/ask', { board_id: CUR_BOARD, question: text });
+    document.getElementById('xq-script').textContent = r.answer;
+    speakText(r.answer);
+  }
+
+  document.body.addEventListener('click', e => {
+    const cpBtn = e.target.closest('[data-copilot-prompt]');
+    if (cpBtn && window.Platform && window.Platform.openCopilot) {
+      return window.Platform.openCopilot({ prompt: cpBtn.dataset.copilotPrompt, autoSend: true });
+    }
+    const bBtn = e.target.closest('[data-board]');
+    if (bBtn) return loadBoard(bBtn.dataset.board);
+    const cBtn = e.target.closest('[data-chap-idx]');
+    if (cBtn) { AUTO_PLAY = false; return playChapter(Number(cBtn.dataset.chapIdx)); }
+    const aBtn = e.target.closest('[data-xq-ask]');
+    if (aBtn) return askXiaoqi(aBtn.dataset.xqAsk);
+  });
+
+  function openXiaoqi() {
+    document.getElementById('xq-panel').classList.add('open');
+    document.getElementById('btn-open-xiaoqi').setAttribute('aria-expanded', 'true');
+  }
+  function hideNarrator() {
+    document.getElementById('xq-panel').classList.remove('open');
+    document.getElementById('btn-open-xiaoqi').setAttribute('aria-expanded', 'false');
+  }
+  document.getElementById('btn-open-xiaoqi').onclick = () => {
+    if (document.getElementById('xq-panel').classList.contains('open')) return hideNarrator();
+    openXiaoqi();
+    if (CUR_CHAP_IDX < 0) playChapter(0);
+  };
+  document.getElementById('xq-min-btn').onclick = () => { hideNarrator(); };
+  document.getElementById('xq-close-btn').onclick = () => { AUTO_PLAY = false; CUR_CHAP_IDX = -1; stopSpeech(); setSpotlight(''); hideNarrator(); };
+  document.getElementById('xq-play-btn').onclick = () => { AUTO_PLAY = true; playChapter(0); };
+  document.getElementById('xq-voice-btn').onclick = e => { SPEAK_ENABLED = !SPEAK_ENABLED; e.target.textContent = SPEAK_ENABLED ? '语音：开' : '语音：静音'; if (!SPEAK_ENABLED) stopSpeech(); };
+  document.getElementById('xq-ask-btn').onclick = () => askXiaoqi();
+  document.getElementById('xq-ask-inp').addEventListener('keydown', e => { if (e.key === 'Enter') askXiaoqi(); });
+  document.getElementById('ck-theme-sel').addEventListener('change', e => { document.getElementById('ck-shell').dataset.ckTheme = e.target.value; if (LAST_DATA) renderBoardStage(LAST_DATA); });
+  document.getElementById('btn-ck-mobile').onclick = e => {
+    const on = document.getElementById('ck-shell').classList.toggle('mobile-preview');
+    e.target.textContent = on ? '🖥 返回 PC 宽屏' : '移动预览';
+    if (LAST_DATA) {
+      requestAnimationFrame(() => renderBoardStage(LAST_DATA));
+    }
+  };
+  window.addEventListener('resize', () => CHARTS.forEach(c => { try { c.resize(); } catch {} }));
+
+  Platform.loadAlertBadge();
+  loadBoard('hub');
+})();
+</script>
+</body>
+</html>

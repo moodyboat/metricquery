@@ -25,7 +25,7 @@ def _int_val(val: Any, default: int) -> int:
 
 
 # 服务监听(兼容环境变量与 CLI --host / --port)
-APP_HOST = os.environ.get("APP_HOST", "127.0.0.1")
+APP_HOST = os.environ.get("APP_HOST", "0.0.0.0")
 APP_PORT = _int_val(os.environ.get("APP_PORT"), 8686)
 DEFAULT_ALERT_SCHEDULE = "10:00"
 
@@ -107,3 +107,62 @@ def alert_schedule() -> str:
     file_cfg = load_env_file()
     val = str(file_cfg.get("MQ_ALERT_SCHEDULE", "")).strip()
     return val or DEFAULT_ALERT_SCHEDULE
+
+
+def ops_db_path() -> Path:
+    custom = (os.environ.get("MQ_OPS_DB") or os.environ.get("YUANQI_OPS_DB") or "").strip()
+    if custom:
+        return Path(custom)
+    return ROOT_DIR / "data" / "ops-agent.db"
+
+
+def kbase_dir() -> Path:
+    custom = os.environ.get("MQ_KBASE_DIR", "").strip()
+    if custom:
+        return Path(custom)
+    return ROOT_DIR / "data" / "kbase"
+
+
+def devstudio_db_path() -> Path:
+    custom = os.environ.get("MQ_DEVSTUDIO_DB", "").strip()
+    if custom:
+        return Path(custom)
+    return ROOT_DIR / "data" / "devstudio.db"
+
+
+def ai_llm_config(*, agent: bool = False) -> dict[str, str]:
+    file_cfg = load_env_file()
+    if agent:
+        # The local demo launcher regenerates datasource.env on every start.
+        local = load_env_file(config_file_path().with_name("agent.env"))
+        file_cfg.update({k: v for k, v in local.items() if k.startswith("MQ_AGENT_AI_")})
+
+    def _get(name: str, default: str = "") -> str:
+        if os.environ.get(name, "").strip():
+            return os.environ[name].strip()
+        return str(file_cfg.get(name, default) or default).strip()
+
+    # An agent-only endpoint must never inherit a credential from another provider.
+    if agent:
+        return {
+            "base_url": _get("MQ_AGENT_AI_BASE_URL", "https://api.deepseek.com").rstrip("/"),
+            "api_key": _get("MQ_AGENT_AI_API_KEY"),
+            "model": _get("MQ_AGENT_AI_MODEL", "deepseek-flash"),
+        }
+
+    return {
+        "base_url": _get("MQ_AI_BASE_URL", _get("OPENAI_BASE_URL", "")).rstrip("/"),
+        "api_key": _get("MQ_AI_API_KEY", _get("OPENAI_API_KEY", "")),
+        "model": _get("MQ_AI_MODEL", "enterprise-analyst"),
+    }
+
+
+def adms_studio_url() -> str:
+    """可选外部研发协同服务地址（默认指向内置数仓研发模块）。"""
+    if "ADMS_STUDIO_URL" in os.environ:
+        val = os.environ["ADMS_STUDIO_URL"].strip().rstrip("/")
+        if val:
+            return val
+    file_cfg = load_env_file()
+    val = str(file_cfg.get("ADMS_STUDIO_URL", "")).strip().rstrip("/")
+    return val or ""

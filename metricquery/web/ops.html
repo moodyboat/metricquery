@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-product="warehouse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>自动运维 · 企业数据资产与智能体平台</title>
+<link rel="icon" href="brand.svg" type="image/svg+xml">
+<link rel="stylesheet" href="platform.css?v=5.1.0">
+<script src="platform.js?v=5.1.0"></script>
+<style>
+.ops-page{padding:18px 22px 44px;display:flex;flex-direction:column;gap:14px}
+.ops-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+@media(max-width:1180px){.ops-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:700px){.ops-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi-card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:13px 15px;display:flex;flex-direction:column;gap:6px}
+.kpi-hd{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--muted)}
+.kpi-val{font-size:24px;font-weight:700;font-family:var(--mono);font-variant-numeric:tabular-nums;line-height:1.15;color:var(--txt)}
+.kpi-val small{font-size:12px;font-weight:500;color:var(--muted);margin-left:4px;font-family:inherit}
+.kpi-sub{font-size:11.5px;color:var(--sub);line-height:1.4}
+.ops-tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.ops-tabs button{border:none;background:none;color:var(--muted);padding:10px 14px;margin-bottom:-1px;border-bottom:2px solid transparent;font:500 13px/1.2 inherit;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.ops-tabs button:hover{color:var(--txt)}
+.ops-tabs button.on{color:var(--accent);font-weight:650;border-bottom-color:var(--accent)}
+.pane{display:none;flex-direction:column;gap:14px}
+.pane.on{display:flex}
+.two-col{display:grid;grid-template-columns:1.15fr 1fr;gap:14px}
+@media(max-width:980px){.two-col{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:15px 16px}
+.card-hd{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.card-title{margin:0;font-size:14.5px;font-weight:650;color:var(--txt)}
+.card-sub{font-size:12px;color:var(--muted);margin-top:2px}
+.brief-box{background:var(--subtle);border:1px solid var(--line);border-radius:8px;padding:12px 14px;white-space:pre-wrap;font-size:12.5px;line-height:1.7;color:var(--txt)}
+.tbl-wrap{overflow:auto;max-height:460px;border:1px solid var(--line2);border-radius:8px}
+.ops-tbl{width:100%;border-collapse:collapse;font-size:12.5px}
+.ops-tbl th{position:sticky;top:0;z-index:2;background:var(--subtle);color:var(--muted);font-weight:500;text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+.ops-tbl td{padding:8px 10px;border-bottom:1px solid var(--line2);vertical-align:top;color:var(--txt)}
+.ops-tbl tr:hover td{background:var(--subtle)}
+.pill{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap}
+.p-ok{background:rgba(16,185,129,.14);color:var(--ok)}
+.p-warn{background:rgba(245,158,11,.15);color:var(--amber)}
+.p-err{background:rgba(239,68,68,.14);color:var(--red)}
+.p-info{background:var(--pri-bg);color:var(--accent)}
+.p-muted{background:var(--subtle);color:var(--sub)}
+.app-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+@media(max-width:1100px){.app-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.app-tile{border:1px solid var(--line);border-radius:8px;padding:11px 12px;background:var(--subtle);display:flex;flex-direction:column;gap:6px}
+.app-tile-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.app-tile b{font-size:13px}
+.sql-pre{background:var(--code-bg);color:var(--code-fg);padding:11px 13px;border-radius:8px;font:12px/1.55 var(--mono);overflow:auto;white-space:pre-wrap;margin:8px 0 0}
+.pol-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line2);font-size:13px}
+.pol-row label{display:flex;flex-direction:column;gap:2px}
+.pol-row small{font-size:11.5px;color:var(--muted)}
+.pol-num{width:88px;height:30px;border:1px solid var(--line);border-radius:6px;padding:0 8px;background:var(--card);color:var(--txt);font-family:var(--mono)}
+.legend-row{display:flex;gap:12px;flex-wrap:wrap;font-size:11.5px;color:var(--muted);margin-top:6px}
+.legend-dot{width:8px;height:8px;border-radius:2px;display:inline-block;margin-right:4px}
+.mono{font-family:var(--mono)}
+.arch-vc{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+@media(max-width:1100px){.arch-vc{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.arch-stage{border:1px solid var(--line);border-radius:9px;padding:12px;background:var(--subtle);display:flex;flex-direction:column;gap:6px}
+.arch-stage-hd{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.arch-num{font:700 10.5px/1 var(--mono);padding:2px 6px;border-radius:4px;background:var(--pri-bg);color:var(--accent)}
+.arch-links{display:flex;gap:5px;flex-wrap:wrap;margin-top:auto;padding-top:4px}
+.arch-chip{font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--txt);text-decoration:none}
+.arch-chip:hover{border-color:var(--accent);color:var(--accent)}
+.bar-row{display:grid;grid-template-columns:76px minmax(0,1fr) 74px;gap:10px;align-items:center;font-size:12px;padding:5px 0}
+.bar-track{height:10px;border-radius:999px;background:var(--line2);overflow:hidden}
+.bar-fill{height:100%;border-radius:999px;background:var(--accent)}
+</style>
+<link rel="stylesheet" href="inspections.css?v=5.1.0">
+<script defer src="inspections.js?v=5.1.0"></script>
+</head>
+<body>
+<aside class="app-rail" id="app-rail" aria-label="平台导航">
+  <nav aria-label="主导航">
+    <div class="nav-group" role="group" aria-label="决策与协作">
+      <a class="navtab" href="portal.html" data-product="shared"><span class="nav-label">智能工作台</span></a>
+      <a class="navtab" href="cockpit.html" data-product="business"><span class="nav-label">经营驾驶舱</span></a>
+      <a class="navtab" href="reports.html" data-product="shared"><span class="nav-label">经营报告</span></a>
+      <a class="navtab" href="kb.html" data-product="shared"><span class="nav-label">团队知识库</span></a>
+      <a class="navtab" href="agent.html" data-product="shared"><span class="nav-label">源启智能体</span></a>
+    </div>
+    <div class="nav-group" role="group" aria-label="分析与业务">
+      <a class="navtab" href="index.html" data-product="business"><span class="nav-label">指标查询</span></a>
+      <div class="nav-branch">
+        <a class="navtab" href="metrics.html" data-product="shared"><span class="nav-label">指标体系</span></a>
+        <button type="button" class="nav-expand" aria-label="指标体系子菜单" aria-expanded="false" aria-controls="sub-metrics"></button>
+        <div class="nav-children" id="sub-metrics" hidden>
+          <a href="metrics.html" data-product="shared">指标目录与口径</a>
+          <a href="mindmap.html" data-product="business">指标体系树</a>
+          <a href="dimensions.html" data-product="warehouse">维度管理</a>
+        </div>
+      </div>
+      <a class="navtab" href="explore.html" data-product="business"><span class="nav-label">明细分析</span></a>
+      <a class="navtab" href="reconcile.html" data-product="business"><span class="nav-label">业财对账</span><span class="navbadge" id="recon-badge" style="display:none"></span></a>
+      <a class="navtab" href="bulu.html" data-product="business"><span class="nav-label">数据补录</span></a>
+    </div>
+    <div class="nav-group" role="group" aria-label="治理与运维">
+      <div class="nav-branch">
+        <a class="navtab" href="catalog.html" data-product="warehouse"><span class="nav-label">资产与标准</span></a>
+        <button type="button" class="nav-expand" aria-label="资产与标准子菜单" aria-expanded="false" aria-controls="sub-catalog"></button>
+        <div class="nav-children" id="sub-catalog" hidden>
+          <a href="catalog.html" data-product="warehouse">资产目录</a>
+          <a href="mdm.html" data-product="warehouse">主数据</a>
+          <a href="standards.html" data-product="warehouse">数据标准与码表</a>
+        </div>
+      </div>
+      <div class="nav-branch">
+        <a class="navtab" href="lineage.html" data-product="warehouse"><span class="nav-label">血缘与研发</span></a>
+        <button type="button" class="nav-expand" aria-label="血缘与研发子菜单" aria-expanded="false" aria-controls="sub-lineage"></button>
+        <div class="nav-children" id="sub-lineage" hidden>
+          <a href="lineage.html" data-product="warehouse">数据血缘</a>
+          <a href="ontology.html" data-product="warehouse">本体图谱</a>
+          <a href="devstudio.html" data-product="warehouse">数仓研发</a>
+        </div>
+      </div>
+      <div class="nav-branch">
+        <a class="navtab" href="alerts.html" data-product="warehouse"><span class="nav-label">数据质量</span><span class="navbadge" id="alert-badge" style="display:none"></span></a>
+        <button type="button" class="nav-expand" aria-label="数据质量子菜单" aria-expanded="false" aria-controls="sub-alerts"></button>
+        <div class="nav-children" id="sub-alerts" hidden>
+          <a href="alerts.html" data-product="warehouse">质量预警</a>
+          <a href="rules.html" data-product="warehouse">检核规则</a>
+          <a href="quality-report.html" data-product="warehouse">质量月报</a>
+        </div>
+      </div>
+      <a class="navtab" href="ops.html" aria-current="page" data-product="warehouse"><span class="nav-label">自动运维</span><span class="navbadge" id="ops-badge" style="display:none"></span></a>
+    </div>
+  </nav>
+</aside>
+<div class="rail-scrim" hidden></div>
+
+<header class="work-heading">
+  <div class="work-title"><h1>自动运维</h1></div>
+  <div class="heading-actions">
+    <span class="sync-meta" id="hdr-meta">加载运维台账中…</span>
+    <button type="button" class="btn ghost sm" id="btn-policy">策略配置</button>
+    <button type="button" class="btn sm" id="btn-scan-all">立即全栈巡检并自愈</button>
+    <button type="button" class="btn ghost sm" id="btn-refresh">刷新</button>
+  </div>
+</header>
+
+<main class="ops-page">
+  <section class="iw" data-inspections="inline" data-role="ops" aria-label="智能体巡检">正在读取巡检记录…</section>
+  <section class="ops-kpis">
+    <div class="kpi-card">
+      <div class="kpi-hd"><span>今日自治闭环</span><span class="pill p-info" id="kpi-runs-badge">今日 0 轮</span></div>
+      <div class="kpi-val" id="kpi-today-healed">-</div>
+      <div class="kpi-sub" id="kpi-today-breakdown">调度 · 质量 · 对账 · 技术 · bf归档</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-hd"><span>自动化节省工时 ROI</span><span class="pill p-ok">可审计</span></div>
+      <div class="kpi-val" id="kpi-saved-min">-</div>
+      <div class="kpi-sub" id="kpi-saved-total">累计处置 - 项</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-hd"><span>24h 调度成功率</span><span class="pill p-ok" id="kpi-svc-badge">服务探针</span></div>
+      <div class="kpi-val" id="kpi-dsmp-rate">-</div>
+      <div class="kpi-sub" id="kpi-dsmp-sub">门禁与僵尸守护中</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-hd"><span>业财对账一致率</span><span class="pill p-warn" id="kpi-q-p0">质量 P0: -</span></div>
+      <div class="kpi-val" id="kpi-rec-rate">-</div>
+      <div class="kpi-sub" id="kpi-rec-sub">7 域 78 项规则实时联动</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-hd"><span>临时表无损归档</span><span class="pill p-info" id="kpi-bf-badge">bf 0 表</span></div>
+      <div class="kpi-val" id="kpi-tmp-cnt">-</div>
+      <div class="kpi-sub" id="kpi-tmp-sub">血缘安全锁守护</div>
+    </div>
+  </section>
+
+  <nav class="ops-tabs" id="ops-tabs">
+    <button type="button" class="on" data-tab="overview">价值总览与处置台账</button>
+    <button type="button" data-tab="dsmp">1. 调度自愈与门禁</button>
+    <button type="button" data-tab="quality">2. 质量检核消警</button>
+    <button type="button" data-tab="reconcile">3. 业财对账归因</button>
+    <button type="button" data-tab="tech">4. 应用自愈与接口审批</button>
+    <button type="button" data-tab="bf">5. 临时表无损归档 (bf)</button>
+    <button type="button" data-tab="arch">6. 中台架构与资产链路</button>
+  </nav>
+
+  <!-- TAB 1: Overview -->
+  <section class="pane on" id="pane-overview">
+    <div class="two-col">
+      <div class="card">
+        <div class="card-hd">
+          <div>
+            <h3 class="card-title">近 14 日自动运维处置趋势</h3>
+            <div class="card-sub">按五大高自治引擎与接口自动审批分类堆叠统计</div>
+          </div>
+        </div>
+        <div id="trend-chart"></div>
+        <div class="legend-row">
+          <span><i class="legend-dot" style="background:var(--series-1)"></i>接口审批</span>
+          <span><i class="legend-dot" style="background:var(--series-2)"></i>调度自愈</span>
+          <span><i class="legend-dot" style="background:var(--series-3)"></i>质量与对账</span>
+          <span><i class="legend-dot" style="background:var(--series-4)"></i>bf 无损归档</span>
+          <span><i class="legend-dot" style="background:var(--series-5)"></i>技术自愈</span>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-hd">
+          <div>
+            <h3 class="card-title">每日智能运维价值简报</h3>
+            <div class="card-sub" id="brief-time">等待首轮巡检</div>
+          </div>
+          <span class="pill p-warn" id="open-issues-badge">待处理 0</span>
+        </div>
+        <div class="brief-box" id="ai-brief">正在汇总运维事实…</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hd">
+        <div>
+          <h3 class="card-title">运维问题工单与闭环追踪</h3>
+          <div class="card-sub">支持 AI 根因诊断、一键关闭与联动月度质量报告</div>
+        </div>
+      </div>
+      <div class="tbl-wrap">
+        <table class="ops-tbl">
+          <thead><tr><th>级别 / 类型</th><th>问题标题与目标</th><th>AI 根因诊断与建议</th><th>状态</th><th>操作</th></tr></thead>
+          <tbody id="tbody-issues"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hd">
+        <div>
+          <h3 class="card-title">真实处置动作台账（全程审计与可回滚留痕）</h3>
+          <div class="card-sub">同步沉淀至 SQLite WAL（data/ops-agent.db），自动汇入「质量报告」修复闭环章节</div>
+        </div>
+      </div>
+      <div class="tbl-wrap">
+        <table class="ops-tbl">
+          <thead><tr><th>时间</th><th>分类</th><th>方式</th><th>目标对象</th><th>执行结果与价值说明</th><th>省时</th><th>回滚 / 证据</th></tr></thead>
+          <tbody id="tbody-actions"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: Scheduler -->
+  <section class="pane" id="pane-dsmp">
+    <div class="card">
+      <div class="card-hd">
+        <div>
+          <h3 class="card-title">调度失败实例诊断与原生自愈（仅排除风控 RS 表，DWS 风险指标全纳管）</h3>
+          <div class="card-sub" id="dsmp-gate-line">元数据门禁检测中…</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn ghost sm" id="btn-dsmp-scan">巡检调度</button>
+          <button type="button" class="btn sm" id="btn-gate-fix">一键修复元数据门禁</button>
+        </div>
+      </div>
+      <div class="tbl-wrap">
+        <table class="ops-tbl">
+          <thead><tr><th>流程 / 实例 ID</th><th>业务日 / 失败时间</th><th>失败子任务与报错摘要</th><th>自愈评估与 AI 诊断</th><th>操作</th></tr></thead>
+          <tbody id="tbody-dsmp"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: Quality -->
+  <section class="pane" id="pane-quality">
+    <div class="card">
+      <div class="card-hd">
+        <div>
+          <h3 class="card-title">数仓质量检核异常闭环（DWS / DWD / ODS）</h3>
+          <div class="card-sub" id="quality-meta">直连本平台质量预警与规则引擎</div>
+        </div>
+        <div style="display:flex;gap:8px">
+          <button type="button" class="btn sm" id="btn-quality-refresh">触发实库复扫消警</button>
+          <a class="btn ghost sm" href="alerts.html">打开质量预警 ↗</a>
+          <a class="btn ghost sm" href="quality-report.html">月度质量报告 ↗</a>
+        </div>
+      </div>
+      <div class="tbl-wrap">
+        <table class="ops-tbl">
+          <thead><tr><th>级别 / 分层</th><th>预警对象</th><th>异常类型与详情</th><th>日期</th></tr></thead>
+          <tbody id="tbody-quality"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 4: Reconcile -->
+  <section class="pane" id="pane-reconcile">
+    <div class="card">
+      <div class="card-hd">
+        <div>
+          <h3 class="card-title">78 项业财对账差异底层源表 proof 验算与 AI 归因</h3>
+          <div class="card-sub" id="reconcile-meta">覆盖存款 / 贷款 / 同业投资 / 票据 / 中间业务 / 表外 / 风控合规</div>
+        </div>
+        <div style="display:flex;gap:8px">
+          <button type="button" class="btn sm" id="btn-reconcile-refresh">触发全量对账重算</button>
+          <a class="btn ghost sm" href="reconcile.html">打开业财对账页 ↗</a>
+        </div>
+      </div>
+      <div class="tbl-wrap">
+        <table class="ops-tbl">
+          <thead><tr><th>规则与业务域</th><th>业务侧 vs 财务侧</th><th>差额</th><th>状态</th><th>操作</th></tr></thead>
+          <tbody id="tbody-reconcile"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 5: Tech & DAS -->
+  <section class="pane" id="pane-tech">
+    <div class="card">
+      <div class="card-hd">
+        <div>
+          <h3 class="card-title">平台核心服务实时探针与白名单假死自愈（60 分钟熔断保护）</h3>
+          <div class="card-sub" id="host-summary">主机负载与磁盘检测中…</div>
+        </div>
+        <button type="button" class="btn ghost sm" id="btn-tech-scan">立即探针巡检</button>
+      </div>
+      <div class="app-grid" id="app-grid"></div>
+    </div>
+    <div class="two-col">
+      <div class="card">
+        <div class="card-hd">
+          <div><h3 class="card-title">脱敏技术报错日志聚类</h3><div class="card-sub">自动脱敏密码/JWT，高频异常自动生成 AI 排障建议</div></div>
+        </div>
+        <div class="tbl-wrap">
+          <table class="ops-tbl">
+            <thead><tr><th>服务</th><th>次数</th><th>脱敏日志样例与建议</th></tr></thead>
+            <tbody id="tbody-logs"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-hd">
+          <div><h3 class="card-title">数据服务接口自动审批台账</h3><div class="card-sub">事务锁定发布节点，持久化留痕防重复发证</div></div>
+          <span class="pill p-ok" id="das-runs-badge">今日 0 轮</span>
+        </div>
+        <div class="tbl-wrap">
+          <table class="ops-tbl">
+            <thead><tr><th>时间</th><th>接口 / 版本</th><th>类型</th><th>审批结果</th></tr></thead>
+            <tbody id="tbody-das"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 6: BF Archive -->
+  <section class="pane" id="pane-bf">
+    <div class="card">
+      <div class="card-hd">
+        <div>
+          <h3 class="card-title">临时表与违规备份表四步无损归档入 bf 库</h3>
+          <div class="card-sub">四步协议：血缘安全锁检查 → CREATE LIKE → INSERT → COUNT(*) 100% 核验 → DROP 原表（全程可一键恢复）</div>
+        </div>
+        <div style="display:flex;gap:8px">
+          <button type="button" class="btn ghost sm" id="btn-bf-rescan">刷新全库扫描</button>
+          <button type="button" class="btn sm" id="btn-bf-autorun">执行安全自动异动</button>
+        </div>
+      </div>
+      <div class="tbl-wrap">
+        <table class="ops-tbl">
+          <thead><tr><th>源库.表名</th><th>类型</th><th>行数</th><th>静默天数</th><th>血缘引用安全锁与判定</th><th>操作</th></tr></thead>
+          <tbody id="tbody-bf"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hd">
+        <div>
+          <h3 class="card-title">bf 归档库留存表清单（支持一键无损恢复）</h3>
+          <div class="card-sub" id="bf-archived-sub">归档表永久排除在资产目录外，随时可恢复</div>
+        </div>
+      </div>
+      <div class="tbl-wrap">
+        <table class="ops-tbl">
+          <thead><tr><th>归档表名 (bf.*)</th><th>留存行数</th><th>归档时间</th><th>操作</th></tr></thead>
+          <tbody id="tbody-bf-archived"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 7: Tech Architecture & 5-Stage Data Value Chain (For Tech & Ops Staff) -->
+  <section class="pane" id="pane-arch">
+    <div class="card">
+      <div class="card-hd">
+        <div>
+          <h3 class="card-title">数据中台 5 阶段研发治理链路（数据 → 资产 → 消费 → 自愈 → 知识）</h3>
+          <div class="card-sub">面向技术部与运维人员的端到端架构总控视图，与管理层经营驾驶舱职责分离</div>
+        </div>
+        <a class="btn ghost sm" href="agent.html?space=warehouse" style="text-decoration:none">查看巡检记录 ↗</a>
+      </div>
+      <div class="arch-vc" id="arch-vc">正在加载链路态势…</div>
+    </div>
+    <div class="two-col">
+      <div class="card">
+        <div class="card-hd">
+          <div><h3 class="card-title">数仓 7 层资产分布</h3><div class="card-sub" id="arch-layers-sub">物理表与字段注释覆盖实况</div></div>
+          <a class="btn ghost sm" href="catalog.html" style="text-decoration:none">资产目录 ↗</a>
+        </div>
+        <div id="arch-layers"></div>
+      </div>
+      <div class="card">
+        <div class="card-hd">
+          <div><h3 class="card-title">7 大业务域业财核验分布</h3><div class="card-sub">一致 / 差异待核 / 待接入明细统计</div></div>
+          <a class="btn ghost sm" href="reconcile.html" style="text-decoration:none">业财对账 ↗</a>
+        </div>
+        <div id="arch-recon"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+(function(){
+  const { esc, toast, apiGet, apiPost, openModal, fmtNum } = window.Platform;
+  let DATA = null;
+
+  const CAT_MAP = {
+    das: ['接口审批', 'p-info'],
+    dsmp: ['调度自愈', 'p-ok'],
+    quality: ['质量消警', 'p-warn'],
+    reconcile: ['业财对账', 'p-warn'],
+    tech: ['技术自愈', 'p-info'],
+    bf_migrate: ['bf归档', 'p-muted'],
+  };
+
+  let ARCH_LOADED = false;
+  async function loadArch() {
+    if (ARCH_LOADED) return;
+    ARCH_LOADED = true;
+    try {
+      const [vc, gov] = await Promise.all([
+        apiGet('agent/value-chain'),
+        apiGet('cockpit/summary?board_id=governance'),
+      ]);
+      const stages = (vc && vc.stages) || [];
+      document.getElementById('arch-vc').innerHTML = stages.map(s => `
+        <div class="arch-stage">
+          <div class="arch-stage-hd"><b style="font-size:13px">${esc(s.name)}</b><span class="arch-num">${esc(s.step)}</span></div>
+          <div style="font-size:12.5px;font-weight:700;color:var(--accent)">${esc(s.metric)}</div>
+          <div style="font-size:11.5px;color:var(--muted);line-height:1.45">${esc(s.sub)}</div>
+          <div class="arch-links">${(s.links || []).map(l => `<a class="arch-chip" href="${esc(l.href)}">${esc(l.label)}</a>`).join('')}</div>
+        </div>`).join('');
+      const layers = (gov && gov.layer_dist) || [];
+      const maxT = Math.max(1, ...layers.map(x => Number(x.tables || 0)));
+      const ast = (gov && gov.assets_meta) || {};
+      document.getElementById('arch-layers-sub').textContent = `共纳管 ${(ast.total_tables || 0).toLocaleString()} 表 · ${(ast.total_columns || 0).toLocaleString()} 列 · ${(ast.lineage_edges || 0).toLocaleString()} 条血缘边`;
+      document.getElementById('arch-layers').innerHTML = layers.map(l => `
+        <div class="bar-row">
+          <b class="mono">${esc(l.id)}</b>
+          <div class="bar-track"><div class="bar-fill" style="width:${Math.max(4, Math.round(Number(l.tables || 0) / maxT * 100))}%"></div></div>
+          <span class="mono" style="text-align:right">${Number(l.tables || 0).toLocaleString()} 表</span>
+        </div>`).join('') || '<div style="color:var(--muted);padding:12px">暂无分层统计</div>';
+      const rdoms = (gov && gov.recon_domains) || [];
+      document.getElementById('arch-recon').innerHTML = rdoms.map(r => {
+        const tot = Math.max(1, Number(r.matched || 0) + Number(r.mismatch || 0) + Number(r.nodata || 0));
+        const okPct = Math.round(Number(r.matched || 0) / tot * 100);
+        return `<div class="bar-row">
+          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.domain)}</span>
+          <div class="bar-track"><div class="bar-fill" style="width:${Math.max(4, okPct)}%;background:${r.mismatch > 0 ? '#d97706' : '#059669'}"></div></div>
+          <span class="mono" style="text-align:right">${r.matched}一致/${r.mismatch}差</span>
+        </div>`;
+      }).join('') || '<div style="color:var(--muted);padding:12px">暂无核验统计</div>';
+    } catch (e) {
+      ARCH_LOADED = false;
+      document.getElementById('arch-vc').textContent = '加载架构视图失败：' + e.message;
+    }
+  }
+
+  document.getElementById('ops-tabs').addEventListener('click', e => {
+    const btn = e.target.closest('button[data-tab]');
+    if (!btn) return;
+    document.querySelectorAll('#ops-tabs button').forEach(b => b.classList.toggle('on', b === btn));
+    document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === 'pane-' + btn.dataset.tab));
+    if (btn.dataset.tab === 'arch') loadArch();
+  });
+
+  function renderTrend(trend) {
+    const el = document.getElementById('trend-chart');
+    if (!trend.length) { el.innerHTML = '<div style="padding:24px;color:var(--muted)">暂无趋势记录</div>'; return; }
+    const w = 680, h = 160, padL = 30, padR = 12, padT = 16, padB = 26;
+    const maxV = Math.max(4, ...trend.map(t => t.healed || 0));
+    const plotW = w - padL - padR, plotH = h - padT - padB;
+    const step = plotW / trend.length;
+    const barW = Math.min(24, Math.max(10, step * 0.56));
+    const css = getComputedStyle(document.documentElement);
+    const segs = [
+      ['das', css.getPropertyValue('--series-1').trim() || '#2563eb'],
+      ['dsmp', css.getPropertyValue('--series-2').trim() || '#0f766e'],
+      ['quality_reconcile', css.getPropertyValue('--series-3').trim() || '#d97706'],
+      ['bf_migrate', css.getPropertyValue('--series-4').trim() || '#7c3aed'],
+      ['tech', css.getPropertyValue('--series-5').trim() || '#0891b2'],
+    ];
+    const gridColor = css.getPropertyValue('--line').trim() || '#e2e8f0';
+    const muted = css.getPropertyValue('--muted').trim() || '#64748b';
+    const txt = css.getPropertyValue('--txt').trim() || '#0f172a';
+    const svg = [`<svg viewBox="0 0 ${w} ${h}" style="width:100%;height:160px;display:block">`];
+    for (let g = 0; g <= 2; g++) {
+      const gy = padT + plotH - (plotH * g / 2);
+      const gv = Math.round(maxV * g / 2);
+      svg.push(`<line x1="${padL}" y1="${gy}" x2="${w - padR}" y2="${gy}" stroke="${gridColor}" stroke-width="1"/>`);
+      svg.push(`<text x="${padL - 5}" y="${gy + 3}" text-anchor="end" font-size="10" fill="${muted}">${gv}</text>`);
+    }
+    trend.forEach((d, idx) => {
+      const cx = padL + step * idx + step / 2, x = cx - barW / 2;
+      let curY = padT + plotH;
+      for (const [key, col] of segs) {
+        const val = d[key] || 0;
+        if (val <= 0) continue;
+        const sh = Math.max(3, (val / maxV) * plotH);
+        curY -= sh;
+        svg.push(`<rect x="${x.toFixed(1)}" y="${curY.toFixed(1)}" width="${barW.toFixed(1)}" height="${sh.toFixed(1)}" rx="2" fill="${col}"><title>${d.date} 共处置 ${d.healed} 项（省时 ${d.saved_minutes} 分钟）</title></rect>`);
+      }
+      if (!d.healed) {
+        svg.push(`<rect x="${x.toFixed(1)}" y="${padT + plotH - 2}" width="${barW.toFixed(1)}" height="2" rx="1" fill="${gridColor}"/>`);
+      } else {
+        svg.push(`<text x="${cx.toFixed(1)}" y="${curY - 4}" text-anchor="middle" font-size="10" font-weight="600" fill="${txt}">${d.healed}</text>`);
+      }
+      if (idx % 2 === 0 || idx === trend.length - 1) {
+        svg.push(`<text x="${cx.toFixed(1)}" y="${h - 7}" text-anchor="middle" font-size="10" fill="${muted}">${d.date.slice(5)}</text>`);
+      }
+    });
+    svg.push('</svg>');
+    el.innerHTML = svg.join('');
+  }
+
+  function renderAll(d) {
+    DATA = d;
+    const latest = d.latest_run;
+    document.getElementById('hdr-meta').textContent = latest
+      ? `最近巡检：${(latest.finished_at || latest.started_at || '').slice(0, 19).replace('T', ' ')}`
+      : '尚未执行巡检';
+    const v = d.value || {}, snap = d.snapshot || {};
+    const dsmp = snap.dsmp || {}, dsmpOv = dsmp.overview_24h || {}, gate = dsmp.gate || {};
+    const qSum = (snap.quality || {}).summary || {};
+    const recSum = (snap.reconcile || {}).summary || {};
+    const tech = snap.tech || {}, nacos = tech.nacos_cluster || {};
+    const bf = snap.bf_migrate || {};
+
+    document.getElementById('kpi-runs-badge').textContent = `今日 ${v.today_runs || 0} 轮`;
+    document.getElementById('kpi-today-healed').innerHTML = `${fmtNum(v.today_healed || 0, 0)}<small>项</small>`;
+    const ct = v.today_by_category || {};
+    document.getElementById('kpi-today-breakdown').textContent =
+      `审批 ${ct.das || 0} · 调度 ${ct.dsmp || 0} · 质量/对账 ${(ct.quality || 0) + (ct.reconcile || 0)} · 技术 ${ct.tech || 0} · bf ${ct.bf_migrate || 0}`;
+    const tMin = v.today_saved_minutes || 0, totMin = v.total_saved_minutes || 0;
+    document.getElementById('kpi-saved-min').innerHTML = tMin >= 60 ? `${(tMin / 60).toFixed(1)}<small>小时(今日)</small>` : `${tMin}<small>分钟(今日)</small>`;
+    document.getElementById('kpi-saved-total').textContent = `累计处置 ${fmtNum(v.total_healed || 0, 0)} 项 · 省时约 ${(totMin / 60).toFixed(1)} 小时`;
+    document.getElementById('kpi-dsmp-rate').innerHTML = `${dsmpOv.success_rate ?? '-'}<small>%</small>`;
+    document.getElementById('kpi-dsmp-sub').textContent = `24h 成功 ${dsmpOv.process_success ?? '-'}/${dsmpOv.process_total ?? '-'} · 门禁待修 ${gate.null_task_group_count || 0}/${gate.bad_shell_worker_group_count || 0}`;
+    const svcB = document.getElementById('kpi-svc-badge');
+    svcB.textContent = `服务 ${nacos.healthy_services ?? '-'}/${nacos.total_services ?? '-'}`;
+    svcB.className = 'pill ' + ((nacos.unhealthy_services || []).length ? 'p-err' : 'p-ok');
+    document.getElementById('kpi-rec-rate').innerHTML = `${recSum.pass_rate ?? '-'}<small>%</small>`;
+    const recActive = (recSum.matched || 0) + (recSum.mismatch_total || 0);
+    document.getElementById('kpi-rec-sub').textContent = `一致 ${recSum.matched ?? '-'}/${recActive || recSum.total_rules || '-'} 有效规则 · 差异 ${recSum.mismatch_total ?? 0} 项`;
+    document.getElementById('kpi-q-p0').textContent = `质量 P0: ${qSum.p0 ?? 0}`;
+    document.getElementById('kpi-bf-badge').textContent = `bf ${bf.bf_table_count || 0} 表`;
+    document.getElementById('kpi-tmp-cnt').innerHTML = `${(bf.candidates || []).length}<small>候选表</small>`;
+    document.getElementById('kpi-tmp-sub').textContent = `可自动迁移 ${bf.tmp_eligible_auto_count || 0} 表 · 血缘锁定 ${bf.tmp_referenced_count || 0} 表`;
+
+    renderTrend(v.daily_trend || []);
+    const brief = v.latest_brief;
+    document.getElementById('ai-brief').textContent = (brief && brief.brief_text) || (latest && latest.summary_text) || '点击右上角按钮执行首轮巡检。';
+    document.getElementById('brief-time').textContent = brief ? `生成于 ${brief.generated_at.slice(0, 19).replace('T', ' ')}` : '待生成';
+    const oi = v.open_issues || {};
+    const ob = document.getElementById('open-issues-badge');
+    ob.textContent = `待处理 P0:${oi.P0 || 0} · P1:${oi.P1 || 0} · P2:${oi.P2 || 0}`;
+    ob.className = 'pill ' + (oi.P0 > 0 ? 'p-err' : (oi.P1 > 0 ? 'p-warn' : 'p-ok'));
+
+    // Issues table
+    const catCn = { dsmp: '调度自愈', schedule: '调度自愈', bf_migrate: '临时表归档', quality: '质量预警', reconcile: '业财对账', das: '接口审批', tech: '服务自愈' };
+    const issues = d.issues || [];
+    document.getElementById('tbody-issues').innerHTML = issues.length ? issues.map(it => {
+      const sevCls = it.severity === 'P0' ? 'p-err' : (it.severity === 'P1' ? 'p-warn' : 'p-info');
+      const stCls = it.status === 'open' ? 'p-warn' : 'p-ok';
+      const stTxt = { open: '待处置', resolved: '已人工闭环', auto_resolved: '已自愈闭环', ignored: '已忽略' }[it.status] || it.status;
+      return `<tr>
+        <td><span class="pill ${sevCls}">${esc(it.severity)}</span> <span class="pill p-muted">${esc(catCn[it.category] || it.category)}</span></td>
+        <td><b>${esc(it.title)}</b><div class="mono" style="font-size:11.5px;color:var(--muted)">${esc(it.target)}</div></td>
+        <td><div>${esc(it.ai_diagnosis || '—')}</div><div style="font-size:11.5px;color:var(--accent);margin-top:3px">建议：${esc(it.suggested_action || '—')}</div></td>
+        <td><span class="pill ${stCls}">${stTxt}</span></td>
+        <td>${it.status === 'open' ? `<button class="btn ghost sm" data-resolve="${esc(it.issue_key)}">标记闭环</button>` : '—'}</td>
+      </tr>`;
+    }).join('') : '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:20px">当前无未闭环运维工单</td></tr>';
+
+    // Actions table
+    const acts = d.recent_actions || [];
+    document.getElementById('tbody-actions').innerHTML = acts.length ? acts.map(a => {
+      const [lbl, cls] = CAT_MAP[a.category] || [a.category, 'p-muted'];
+      return `<tr>
+        <td class="mono" style="white-space:nowrap;font-size:11.5px">${esc((a.created_at || '').slice(5, 16).replace('T', ' '))}</td>
+        <td><span class="pill ${cls}">${esc(lbl)}</span></td>
+        <td><span class="pill ${a.mode === 'auto' ? 'p-ok' : 'p-info'}">${a.mode === 'auto' ? '自动' : '人工'}</span></td>
+        <td class="mono" style="font-size:11.5px">${esc(a.target)}</td>
+        <td>${esc(a.summary)}</td>
+        <td class="mono">+${a.saved_minutes || 0}m</td>
+        <td>${a.rollback_sql ? `<button class="btn ghost sm" data-sql="${esc(a.id)}">查看回滚SQL</button>` : '<span style="color:var(--muted)">审计留痕</span>'}</td>
+      </tr>`;
+    }).join('') : '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:20px">暂无执行记录</td></tr>';
+
+    // DSMP
+    document.getElementById('dsmp-gate-line').textContent =
+      `元数据门禁核查：task_group_id 为空 ${gate.null_task_group_count || 0} 项 · SHELL 无效 worker_group_id ${gate.bad_shell_worker_group_count || 0} 项`;
+    const fails = dsmp.failures || [];
+    document.getElementById('tbody-dsmp').innerHTML = fails.length ? fails.map(f => `<tr>
+      <td><b>${esc(f.process_name)}</b><div class="mono" style="font-size:11.5px;color:var(--muted)">#${esc(f.id)} · ${esc(f.state)}</div></td>
+      <td class="mono" style="font-size:11.5px">${esc(f.biz_date)}<br>${esc(f.failed_at)}</td>
+      <td><div class="mono" style="font-size:11.5px">${esc(f.failed_task)}</div><div style="font-size:11.5px;color:var(--red);margin-top:2px">${esc(f.error_snippet)}</div></td>
+      <td><span class="pill ${f.retryable ? 'p-ok' : 'p-err'}">${f.retryable ? '可安全自愈重跑' : '语法/结构变更·已熔断'}</span><div style="font-size:12px;margin-top:4px">${esc(f.ai_diagnosis)}</div></td>
+      <td>${f.retryable ? `<button class="btn sm" data-rerun="${esc(f.id)}">原生重跑</button>` : `<a class="btn ghost sm" href="devstudio.html">去数仓研发 ↗</a>`}</td>
+    </tr>`).join('') : '<tr><td colspan="5" style="text-align:center;color:var(--ok);padding:20px">24 小时内无失败或僵尸调度实例</td></tr>';
+
+    // Quality
+    const qItems = (snap.quality || {}).items || [];
+    document.getElementById('tbody-quality').innerHTML = qItems.length ? qItems.map(it => `<tr>
+      <td><span class="pill ${it.severity === 'P0' ? 'p-err' : 'p-warn'}">${esc(it.severity || 'P1')}</span> <span class="pill p-muted">${esc(it.layer || it.scope || '')}</span></td>
+      <td><b>${esc(it.target_name || it.metric_name || it.table || '')}</b><div class="mono" style="font-size:11.5px;color:var(--muted)">${esc(it.target_code || it.metric_code || '')}</div></td>
+      <td>${esc(it.message || it.reason || it.rule_type || '')}</td>
+      <td class="mono" style="font-size:11.5px">${esc(it.data_dt || it.latest_dt || '—')}</td>
+    </tr>`).join('') : '<tr><td colspan="4" style="text-align:center;color:var(--ok);padding:20px">当前实库无触发中的 P0/P1 质量趋势预警</td></tr>';
+
+    // Reconcile
+    const rItems = (snap.reconcile || {}).mismatches || [];
+    document.getElementById('reconcile-meta').textContent = `基准日：${(snap.reconcile || {}).ref_date || '最新'} · 一致 ${recSum.matched ?? '-'}/${recSum.total_rules ?? '-'} 项`;
+    document.getElementById('tbody-reconcile').innerHTML = rItems.length ? rItems.map(r => `<tr>
+      <td><b>${esc(r.rule_name || r.rule_id)}</b><div class="mono" style="font-size:11.5px;color:var(--muted)">${esc(r.rule_id)} · ${esc(r.domain || '')}</div></td>
+      <td class="mono" style="font-size:11.5px">业务：${fmtNum(r.biz_val)}<br>财务：${fmtNum(r.fin_val)}</td>
+      <td class="mono" style="color:var(--red);font-weight:600">${fmtNum(r.diff)}</td>
+      <td><span class="pill ${r.severity === 'P0' ? 'p-err' : 'p-warn'}">${esc(r.status || '差异')}</span></td>
+      <td><button class="btn sm" data-proof="${esc(r.rule_id)}">源表 proof 验算</button></td>
+    </tr>`).join('') : '<tr><td colspan="5" style="text-align:center;color:var(--ok);padding:20px">当前基准日核心业财对账全部一致，无差异项</td></tr>';
+
+    // Tech & DAS
+    const host = tech.host || {};
+    document.getElementById('host-summary').textContent =
+      `主机负载 (1m/5m/15m): ${host.load_1m ?? '-'} / ${host.load_5m ?? '-'} / ${host.load_15m ?? '-'} · 磁盘使用 ${host.disk_used_pct ?? '-'}%（剩余 ${host.disk_free_gb ?? '-'} GB）`;
+    document.getElementById('app-grid').innerHTML = (tech.apps || []).map(a => `<div class="app-tile">
+      <div class="app-tile-top"><b>${esc(a.label)}</b><span class="pill ${a.status === 'healthy' ? 'p-ok' : 'p-err'}">${a.status === 'healthy' ? '在线' : '降级'}</span></div>
+      <div class="mono" style="font-size:11.5px;color:var(--muted)">${esc(a.name)} :${esc(a.port)} · ${a.latency_ms}ms</div>
+      <div style="font-size:11.5px;color:var(--sub)">${esc(a.detail)}</div>
+      <div><button class="btn ghost sm" data-heal="${esc(a.name)}">探针自愈校验</button></div>
+    </div>`).join('');
+
+    document.getElementById('tbody-logs').innerHTML = (tech.log_clusters || []).map(c => `<tr>
+      <td class="mono" style="white-space:nowrap">${esc(c.service)}</td>
+      <td><span class="pill p-warn">${c.count} 次</span></td>
+      <td><div class="mono" style="font-size:11.5px">${esc(c.sample)}</div><div style="font-size:12px;color:var(--accent);margin-top:3px">AI 建议：${esc(c.ai_tip)}</div></td>
+    </tr>`).join('');
+
+    const das = d.das || {};
+    document.getElementById('das-runs-badge').textContent = `今日 ${das.today_runs || 0} 轮`;
+    document.getElementById('tbody-das').innerHTML = (das.events || []).map(e => `<tr>
+      <td class="mono" style="font-size:11.5px;white-space:nowrap">${esc((e.completed_at || '').slice(5, 16).replace('T', ' '))}</td>
+      <td><b>${esc(e.api_name || e.interface_id)}</b><div class="mono" style="font-size:11px;color:var(--muted)">${esc(e.interface_id)} ${esc(e.version)}</div></td>
+      <td><span class="pill p-info">${e.audit_type === '2' ? '下线' : '发布'}</span></td>
+      <td><span class="pill p-ok">${esc(e.status)}</span></td>
+    </tr>`).join('');
+
+    // BF candidates & archived
+    const cands = bf.candidates || [];
+    document.getElementById('tbody-bf').innerHTML = cands.length ? cands.map(c => `<tr>
+      <td class="mono"><b>${esc(c.fqn)}</b></td>
+      <td><span class="pill ${c.kind === 'tmp' ? 'p-info' : 'p-warn'}">${c.kind === 'tmp' ? 'tmp临时表' : '违规备份表'}</span></td>
+      <td class="mono">${fmtNum(c.rows, 0)}</td>
+      <td class="mono">${c.age_days} 天</td>
+      <td><span class="pill ${c.referenced ? 'p-err' : (c.auto_eligible ? 'p-ok' : 'p-warn')}">${esc(c.verdict)}</span></td>
+      <td>${c.referenced ? '<span style="color:var(--muted)">已锁定</span>' : `<button class="btn sm" data-bf-mig="${esc(c.schema)}|${esc(c.table)}">无损迁入 bf</button>`}</td>
+    </tr>`).join('') : '<tr><td colspan="6" style="text-align:center;color:var(--ok);padding:20px">业务库与 tmp 库当前整洁，无待清理临时/备份表</td></tr>';
+
+    const archived = bf.bf_tables || [];
+    document.getElementById('tbody-bf-archived').innerHTML = archived.length ? archived.map(b => `<tr>
+      <td class="mono"><b>bf.${esc(b.table)}</b></td>
+      <td class="mono">${fmtNum(b.rows, 0)}</td>
+      <td class="mono" style="font-size:11.5px">${esc(b.created_at || '—')}</td>
+      <td><button class="btn ghost sm" data-bf-rest="${esc(b.table)}">一键还原至 tmp</button></td>
+    </tr>`).join('') : '<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:18px">bf 归档库暂无留存表</td></tr>';
+  }
+
+  async function load() {
+    try {
+      const d = await apiGet('ops/dashboard');
+      renderAll(d);
+    } catch (e) {
+      toast('加载运维看板失败：' + e.message);
+    }
+  }
+
+  async function runAction(action, params) {
+    try {
+      const r = await apiPost('ops/action', { action, params });
+      toast(r.message || '执行成功', true);
+      if (action === 'reconcile_proof' && r.diagnosis) {
+        openModal({
+          title: '底层源表 proof 验算与 AI 口径归因',
+          bodyHtml: `<div class="brief-box">${esc(r.diagnosis)}</div><pre class="sql-pre">${esc(JSON.stringify(r.proof || {}, null, 2).slice(0, 3000))}</pre>`,
+        });
+      }
+      await load();
+      Platform.loadAlertBadge();
+    } catch (e) {
+      toast(e.message);
+    }
+  }
+
+  document.body.addEventListener('click', e => {
+    const resBtn = e.target.closest('[data-resolve]');
+    if (resBtn) return runAction('issue_status', { issue_key: resBtn.dataset.resolve, status: 'resolved', note: '前台确认闭环' });
+    const rerunBtn = e.target.closest('[data-rerun]');
+    if (rerunBtn) return runAction('dsmp_rerun', { instance_id: Number(rerunBtn.dataset.rerun) });
+    const proofBtn = e.target.closest('[data-proof]');
+    if (proofBtn) return runAction('reconcile_proof', { rule_id: proofBtn.dataset.proof });
+    const healBtn = e.target.closest('[data-heal]');
+    if (healBtn) return runAction('service_heal', { service: healBtn.dataset.heal });
+    const migBtn = e.target.closest('[data-bf-mig]');
+    if (migBtn) {
+      const [schema, table] = migBtn.dataset.bfMig.split('|');
+      return runAction('bf_migrate', { schema, table });
+    }
+    const restBtn = e.target.closest('[data-bf-rest]');
+    if (restBtn) {
+      const bt = restBtn.dataset.bfRest;
+      const orig = bt.replace(/^tmp_/, '').replace(/_bak\d{8}$/, '');
+      return runAction('bf_restore', { bf_table: bt, target_schema: 'tmp', target_table: orig });
+    }
+    const sqlBtn = e.target.closest('[data-sql]');
+    if (sqlBtn && DATA) {
+      const a = (DATA.recent_actions || []).find(x => x.id === sqlBtn.dataset.sql);
+      if (a) {
+        openModal({
+          title: `回滚依据 · ${a.target}`,
+          bodyHtml: `<div>${esc(a.summary)}</div><pre class="sql-pre">${esc(a.rollback_sql)}</pre>`,
+        });
+      }
+    }
+  });
+
+  async function triggerScan(scope, autoHeal = true) {
+    toast('正在执行全栈巡检与自愈…');
+    try {
+      const r = await apiPost('ops/scan', { scope, auto_heal: autoHeal });
+      toast(`巡检完成：自动处置 ${r.actions_auto || 0} 项，省时 ${r.saved_minutes || 0} 分钟`, true);
+      if (r.dashboard) renderAll(r.dashboard); else await load();
+      Platform.loadAlertBadge();
+    } catch (e) { toast(e.message); }
+  }
+
+  document.getElementById('btn-scan-all').onclick = () => triggerScan('all', true);
+  document.getElementById('btn-dsmp-scan').onclick = () => triggerScan('dsmp', true);
+  document.getElementById('btn-tech-scan').onclick = () => triggerScan('tech', false);
+  document.getElementById('btn-bf-rescan').onclick = () => triggerScan('bf_migrate', false);
+  document.getElementById('btn-bf-autorun').onclick = () => triggerScan('bf_migrate', true);
+  document.getElementById('btn-gate-fix').onclick = () => runAction('gate_fix', {});
+  document.getElementById('btn-quality-refresh').onclick = () => runAction('quality_refresh', {});
+  document.getElementById('btn-reconcile-refresh').onclick = () => runAction('reconcile_refresh', {});
+  document.getElementById('btn-refresh').onclick = () => load();
+
+  document.getElementById('btn-policy').onclick = () => {
+    const p = (DATA && DATA.policy) || {};
+    const toggles = [
+      ['auto_dsmp_gate_fix', '调度元数据门禁自动备份修复', '自动拦截并修复 task_group_id/worker_group_id 缺失'],
+      ['auto_dsmp_zombie_recover', '0 子任务僵尸实例自动唤醒', '修复门禁后自动唤醒卡死流程'],
+      ['auto_dsmp_failure_rerun', '可自愈失败实例自动原生重跑', '仅重跑非语法错误且非风控 RS 表实例'],
+      ['auto_quality_refresh', '跑批自愈后自动触发质量复扫消警', '联动更新预警与月度质量报告'],
+      ['auto_reconcile_proof', '业财差异自动底层源表 proof 验算', '自动定位错期/口径差异'],
+      ['auto_tech_service_heal', '白名单应用假死安全自愈', '强制执行冷却熔断防抖动'],
+      ['auto_tmp_migrate_bf', '过期无引用 tmp 表自动无损归档入 bf', '四步无损协议 + 血缘安全锁'],
+      ['auto_biz_bak_migrate_bf', '业务库违规备份表自动迁入 bf', '关闭时需前台人工确认'],
+    ];
+    const html = toggles.map(([k, title, desc]) => `
+      <div class="pol-row">
+        <label><b>${title}</b><small>${desc}</small></label>
+        <input type="checkbox" data-pk="${k}" ${p[k] ? 'checked' : ''} style="width:18px;height:18px">
+      </div>`).join('') + `
+      <div class="pol-row"><label><b>tmp 表静默最短天数</b><small>低于该天数禁止自动异动</small></label><input class="pol-num" type="number" data-pn="tmp_min_age_days" value="${p.tmp_min_age_days ?? 7}"></div>
+      <div class="pol-row"><label><b>应用自愈熔断冷却（分钟）</b><small>同服务冷却期内不再自动重启</small></label><input class="pol-num" type="number" data-pn="service_heal_cooldown_minutes" value="${p.service_heal_cooldown_minutes ?? 60}"></div>`;
+    openModal({
+      title: '自动运维智能体 · 高自治策略配置',
+      bodyHtml: html,
+      okText: '保存策略',
+      onSubmit: async (mask) => {
+        const patch = {};
+        mask.querySelectorAll('[data-pk]').forEach(el => { patch[el.dataset.pk] = el.checked; });
+        mask.querySelectorAll('[data-pn]').forEach(el => { patch[el.dataset.pn] = Number(el.value); });
+        await apiPost('ops/policy', patch);
+        toast('高自治策略已保存并生效', true);
+        await load();
+      },
+    });
+  };
+
+  Platform.loadAlertBadge();
+  load();
+})();
+</script>
+</body>
+</html>

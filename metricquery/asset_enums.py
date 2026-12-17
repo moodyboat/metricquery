@@ -92,6 +92,21 @@ def describe_fields(schema, table, columns, live):
     except Exception:
         logging.getLogger(__name__).warning("源系统参考码表读取失败 %s.%s",schema,table,exc_info=True)
         reference_warning = "源系统参考字典暂不可用，DIM 登记仍可查询。"
+    audit_map = {}
+    if governed:
+        try:
+            for row in gov_store.query_all(
+                "SELECT column_name, labeled_cnt, missing_cnt, scanned_at FROM enum_audit_fields "
+                "WHERE LOWER(schema_name)=? AND LOWER(table_name)=?",
+                (schema.lower(), table.lower()),
+            ):
+                audit_map[row["column_name"].upper()] = {
+                    "labeled_cnt": int(row["labeled_cnt"] or 0),
+                    "missing_cnt": int(row["missing_cnt"] or 0),
+                    "scanned_at": row["scanned_at"] or "",
+                }
+        except Exception:
+            audit_map = {}
     for col in columns:
         name = col["name"].upper()
         explicit = col.get("code_set")
@@ -99,6 +114,7 @@ def describe_fields(schema, table, columns, live):
         literal = inline_labels(col.get("db_comment") or comment)
         key = (table.upper(), name)
         ods_rows = index["ods"].get(key, []) if index and schema == "ods" else []
+        ods_val_rows = index.get("ods_field_values", {}).get(key, []) if index and schema == "ods" else []
         nos = set()
         if ods_rows:
             nos = {r["standard_no"] for r in ods_rows if r["standard_no"]}
@@ -106,8 +122,12 @@ def describe_fields(schema, table, columns, live):
             nos = index["dwd"].get(key, set())
         elif not governed:
             nos = set(explicit.split("/")) if explicit else mapped[name]
-        registered = bool(ods_rows or (index and schema == "dwd" and key in index["dwd"]))
-        source = "DIM 源码转码表" if ods_rows else ("DIM 字段绑定" if registered else "字段值域标准")
+        registered = bool(ods_rows or ods_val_rows or (index and schema == "dwd" and key in index["dwd"]))
+        source = (
+            "DIM 源码转码表" if ods_rows
+            else ("DIM ODS 字段释义" if ods_val_rows
+                  else ("DIM 字段绑定" if registered else "字段值域标准"))
+        )
         if registered and schema == "dwd" and not nos:
             source = "DIM 已标记码值，待引用标准"
         if schema == "dwd" and len(nos) > 1:
@@ -132,8 +152,14 @@ def describe_fields(schema, table, columns, live):
                 continue
             else:
                 source = "字段实际取值"
-        col["enum_info"] = {"sets": sorted(nos), "source": source, "ods": bool(ods_rows), "ftms_code": ftms_code,
-                            "ykbl": ykbl_field, "registered": registered, "suggested_sets": suggested}
+        audit_info = audit_map.get(name)
+        col["enum_info"] = {
+            "sets": sorted(nos), "source": source, "ods": bool(ods_rows), "ods_values": bool(ods_val_rows),
+            "ftms_code": ftms_code, "ykbl": ykbl_field, "registered": registered, "suggested_sets": suggested,
+            "missing_cnt": audit_info["missing_cnt"] if audit_info else None,
+            "labeled_cnt": audit_info["labeled_cnt"] if audit_info else None,
+            "scanned_at": audit_info["scanned_at"] if audit_info else "",
+        }
     return reference_warning
 
 
@@ -163,6 +189,16 @@ def _dictionary(schema, table, col, live):
                         add(val, label)
         if schema == "dwd":
             for r in idx.get("field_values", {}).get((table.upper(), col["name"].upper()), []):
+                code, ref = r["field_code"], r["ref_standard"]
+                if len(labels[code]) > 1 and r["field_label"] in labels[code]:
+                    labels[code] = {r["field_label"]}
+                else:
+                    add(code, r["field_label"])
+                if ref and r["ref_code"]:
+                    mapped = idx["standard"].get(ref, {}).get(r["ref_code"], ())
+                    targets[code].add((ref, r["ref_code"], "", " / ".join(sorted(mapped))))
+        elif schema == "ods":
+            for r in idx.get("ods_field_values", {}).get((table.upper(), col["name"].upper()), []):
                 code, ref = r["field_code"], r["ref_standard"]
                 if len(labels[code]) > 1 and r["field_label"] in labels[code]:
                     labels[code] = {r["field_label"]}
@@ -206,8 +242,9 @@ def distribution(schema, table, col, live):
     """分母是所选物理表全部记录；字典未出现值、NULL、空串单列。"""
     labels, targets = _dictionary(schema, table, col, live)
     evidence = defaultdict(list)
-    if live and schema == "dwd":
-        for r in dim_codes.snapshot().get("field_values", {}).get((table.upper(), col["name"].upper()), []):
+    if live and schema in ("dwd", "ods"):
+        bucket = "field_values" if schema == "dwd" else "ods_field_values"
+        for r in dim_codes.snapshot().get(bucket, {}).get((table.upper(), col["name"].upper()), []):
             evidence[r["field_code"]].append(r["evidence"])
     counts = {}
     if live:
@@ -226,10 +263,20 @@ def distribution(schema, table, col, live):
         if not names and code and _CJK.search(code):
             names = [code]
         hits = counts.get(code, 0) if live else None
+        has_cn = any(_CJK.search(s) for s in names)
+        missing_cn = bool(code is not None and code != "" and (hits is None or hits > 0) and not has_cn)
         items.append({"code": code, "labels": names, "count": hits, "targets": sorted(targets.get(code, ())),
                       "pct": 100 * hits / total if total else (0 if live else None)})
+        if missing_cn:
+            items[-1]["missing_cn"] = True
         if evidence.get(code):
             items[-1]["evidence"] = evidence[code]
     items.sort(key=lambda x: (-(x["count"] or 0), x["code"] is None, x["code"] or ""))
+    if live and schema in ("dwd", "ods"):
+        try:
+            from . import enum_workflow
+            enum_workflow.record_field_distribution(schema, table, col, total or 0, items)
+        except Exception:
+            pass
     return {"column": col["name"], "cn": col.get("cn"), **col["enum_info"],
             "live": live, "total": total, "items": items}

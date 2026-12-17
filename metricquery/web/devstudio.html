@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-product="warehouse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>数仓研发 · 企业数据资产与智能体平台</title>
+<link rel="icon" href="brand.svg" type="image/svg+xml">
+<link rel="stylesheet" href="platform.css?v=5.1.0">
+<script src="platform.js?v=5.1.0"></script>
+<style>
+.ds-page{padding:18px 22px 44px;display:flex;flex-direction:column;gap:14px}
+.ds-tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.ds-tabs button{border:none;background:none;color:var(--muted);padding:10px 15px;margin-bottom:-1px;border-bottom:2px solid transparent;font:500 13px/1.2 inherit;cursor:pointer}
+.ds-tabs button.on{color:var(--accent);font-weight:650;border-bottom-color:var(--accent)}
+.pane{display:none;flex-direction:column;gap:14px}
+.pane.on{display:flex}
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:960px){.two-col{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:15px 16px;display:flex;flex-direction:column;gap:10px}
+.card h3{margin:0;font-size:14.5px}
+.code-ta{width:100%;box-sizing:border-box;min-height:240px;border:1px solid var(--line);border-radius:8px;padding:11px;font:12.5px/1.55 var(--mono);background:var(--bg);color:var(--txt);resize:vertical}
+.code-pre{background:var(--code-bg);color:var(--code-fg);padding:12px 14px;border-radius:8px;font:12px/1.55 var(--mono);overflow:auto;max-height:360px;white-space:pre-wrap;margin:0}
+.form-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.form-row select,.form-row input{height:34px;border:1px solid var(--line);border-radius:7px;padding:0 10px;background:var(--bg);color:var(--txt);font:13px inherit}
+.tbl-wrap{overflow:auto;max-height:420px;border:1px solid var(--line2);border-radius:8px}
+.ds-tbl{width:100%;border-collapse:collapse;font-size:12.5px}
+.ds-tbl th{background:var(--subtle);color:var(--muted);text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);position:sticky;top:0}
+.ds-tbl td{padding:8px 10px;border-bottom:1px solid var(--line2);vertical-align:top}
+.pill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600}
+.p-ok{background:rgba(16,185,129,.14);color:var(--ok)}
+.p-warn{background:rgba(245,158,11,.15);color:var(--amber)}
+.p-err{background:rgba(239,68,68,.14);color:var(--red)}
+.p-info{background:var(--pri-bg);color:var(--accent)}
+.mono{font-family:var(--mono)}
+</style>
+</head>
+<body>
+<aside class="app-rail" id="app-rail" aria-label="平台导航">
+  <nav aria-label="主导航">
+    <div class="nav-group" role="group" aria-label="决策与协作">
+      <a class="navtab" href="portal.html" data-product="shared"><span class="nav-label">智能工作台</span></a>
+      <a class="navtab" href="cockpit.html" data-product="business"><span class="nav-label">经营驾驶舱</span></a>
+      <a class="navtab" href="reports.html" data-product="shared"><span class="nav-label">经营报告</span></a>
+      <a class="navtab" href="kb.html" data-product="shared"><span class="nav-label">团队知识库</span></a>
+      <a class="navtab" href="agent.html" data-product="shared"><span class="nav-label">源启智能体</span></a>
+    </div>
+    <div class="nav-group" role="group" aria-label="分析与业务">
+      <a class="navtab" href="index.html" data-product="business"><span class="nav-label">指标查询</span></a>
+      <div class="nav-branch">
+        <a class="navtab" href="metrics.html" data-product="shared"><span class="nav-label">指标体系</span></a>
+        <button type="button" class="nav-expand" aria-label="指标体系子菜单" aria-expanded="false" aria-controls="sub-metrics"></button>
+        <div class="nav-children" id="sub-metrics" hidden>
+          <a href="metrics.html" data-product="shared">指标目录与口径</a>
+          <a href="mindmap.html" data-product="business">指标体系树</a>
+          <a href="dimensions.html" data-product="warehouse">维度管理</a>
+        </div>
+      </div>
+      <a class="navtab" href="explore.html" data-product="business"><span class="nav-label">明细分析</span></a>
+      <a class="navtab" href="reconcile.html" data-product="business"><span class="nav-label">业财对账</span><span class="navbadge" id="recon-badge" style="display:none"></span></a>
+      <a class="navtab" href="bulu.html" data-product="business"><span class="nav-label">数据补录</span></a>
+    </div>
+    <div class="nav-group" role="group" aria-label="治理与运维">
+      <div class="nav-branch">
+        <a class="navtab" href="catalog.html" data-product="warehouse"><span class="nav-label">资产与标准</span></a>
+        <button type="button" class="nav-expand" aria-label="资产与标准子菜单" aria-expanded="false" aria-controls="sub-catalog"></button>
+        <div class="nav-children" id="sub-catalog" hidden>
+          <a href="catalog.html" data-product="warehouse">资产目录</a>
+          <a href="mdm.html" data-product="warehouse">主数据</a>
+          <a href="standards.html" data-product="warehouse">数据标准与码表</a>
+        </div>
+      </div>
+      <div class="nav-branch active">
+        <a class="navtab" href="lineage.html" data-product="warehouse"><span class="nav-label">血缘与研发</span></a>
+        <button type="button" class="nav-expand" aria-label="血缘与研发子菜单" aria-expanded="true" aria-controls="sub-lineage"></button>
+        <div class="nav-children" id="sub-lineage">
+          <a href="lineage.html" data-product="warehouse">数据血缘</a>
+          <a href="ontology.html" data-product="warehouse">本体图谱</a>
+          <a href="devstudio.html" aria-current="page" data-product="warehouse">数仓研发</a>
+        </div>
+      </div>
+      <div class="nav-branch">
+        <a class="navtab" href="alerts.html" data-product="warehouse"><span class="nav-label">数据质量</span><span class="navbadge" id="alert-badge" style="display:none"></span></a>
+        <button type="button" class="nav-expand" aria-label="数据质量子菜单" aria-expanded="false" aria-controls="sub-alerts"></button>
+        <div class="nav-children" id="sub-alerts" hidden>
+          <a href="alerts.html" data-product="warehouse">质量预警</a>
+          <a href="rules.html" data-product="warehouse">检核规则</a>
+          <a href="quality-report.html" data-product="warehouse">质量月报</a>
+        </div>
+      </div>
+      <a class="navtab" href="ops.html" data-product="warehouse"><span class="nav-label">自动运维</span><span class="navbadge" id="ops-badge" style="display:none"></span></a>
+    </div>
+  </nav>
+</aside>
+<div class="rail-scrim" hidden></div>
+
+<header class="work-heading">
+  <div class="work-title"><h1>数仓研发</h1></div>
+  <div class="heading-actions">
+    <span class="sync-meta">SQL 规范化 · AST 字段血缘 · ETL 生成 · 三端比对 · 批量补数</span>
+  </div>
+</header>
+
+<main class="ds-page">
+  <nav class="ds-tabs" id="ds-tabs">
+    <button type="button" class="on" data-tab="sql">1. SQL 规范化与 AST 字段血缘</button>
+    <button type="button" data-tab="etl">2. 标准化 ETL 脚本生成</button>
+    <button type="button" data-tab="diff">3. 三端表结构差异比对</button>
+    <button type="button" data-tab="backfill">4. 多日历史补数编排</button>
+  </nav>
+
+  <!-- TAB 1: SQL Format + Lineage -->
+  <section class="pane on" id="pane-sql">
+    <div class="two-col">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <h3>输入加工 / 视图 SQL</h3>
+          <div style="display:flex;gap:8px">
+            <button type="button" class="btn sm" id="btn-sql-fmt">规范化与红线体检</button>
+            <button type="button" class="btn ghost sm" id="btn-sql-lin">解析字段级血缘</button>
+          </div>
+        </div>
+        <textarea class="code-ta" id="sql-input"></textarea>
+        <div id="lint-badges" style="display:flex;flex-direction:column;gap:6px"></div>
+      </div>
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <h3>规范化输出</h3>
+          <button type="button" class="btn ghost sm" id="btn-copy-fmt">复制 SQL</button>
+        </div>
+        <pre class="code-pre" id="sql-output">点击「规范化与红线体检」生成符合 MPP 列存与数仓红线的规范脚本…</pre>
+      </div>
+    </div>
+    <div class="card">
+      <h3>AST 字段级加工血缘解析结果（由 sqlglot 引擎实时编译）</h3>
+      <div class="tbl-wrap">
+        <table class="ds-tbl">
+          <thead><tr><th>目标表.字段</th><th>上游来源字段</th><th>加工类型</th><th>转换表达式</th></tr></thead>
+          <tbody id="tbody-lineage"><tr><td colspan="4" style="color:var(--muted);text-align:center;padding:18px">点击「解析字段级血缘」查看逐字段映射链路</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: ETL Generator -->
+  <section class="pane" id="pane-etl">
+    <div class="card">
+      <h3>基于实库表结构生成标准幂等 ETL 加工脚本（附对齐中文注释 + USE tmp;）</h3>
+      <div class="form-row">
+        <label>源物理表：<select id="etl-src-tbl"></select></label>
+        <label>目标分层：<select id="etl-dst-layer"><option value="dwd">DWD 明细层</option><option value="dws" selected>DWS 汇总层</option><option value="ads">ADS 应用层</option></select></label>
+        <label>目标表名：<input id="etl-dst-name" placeholder="留空自动按规范命名"></label>
+        <label>日期列：<input id="etl-dt-col" value="DATA_DT" style="width:110px"></label>
+        <button type="button" class="btn sm" id="btn-gen-etl">生成标准 ETL 脚本</button>
+        <button type="button" class="btn ghost sm" id="btn-copy-etl">复制脚本</button>
+      </div>
+      <pre class="code-pre" id="etl-output" style="max-height:460px">选择源表后点击「生成标准 ETL 脚本」…</pre>
+    </div>
+  </section>
+
+  <!-- TAB 3: Three-Env Diff -->
+  <section class="pane" id="pane-diff">
+    <div class="card">
+      <h3>开发（DEV）/ 准生产（UAT）/ 生产（PROD）三端结构差异比对</h3>
+      <div class="form-row">
+        <label>比对表：<select id="diff-tbl"></select></label>
+        <button type="button" class="btn sm" id="btn-run-diff">立即比对</button>
+        <span id="diff-summary" style="font-size:12.5px;color:var(--muted)"></span>
+      </div>
+      <div class="tbl-wrap">
+        <table class="ds-tbl">
+          <thead><tr><th>字段名</th><th>中文注释</th><th>生产 (PROD)</th><th>准生产 (UAT)</th><th>开发 (DEV)</th><th>比对状态</th></tr></thead>
+          <tbody id="tbody-diff"></tbody>
+        </table>
+      </div>
+      <div>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:6px">自动生成的发布对齐 DDL：</div>
+        <pre class="code-pre" id="diff-ddl"></pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 4: Backfill -->
+  <section class="pane" id="pane-backfill">
+    <div class="card">
+      <h3>多业务日历史回刷 / 批量补数编排器</h3>
+      <div class="form-row">
+        <label>作业名：<input id="bf-job" value="WF_DWD_STS_DEP_BACKFILL"></label>
+        <label>目标表：<select id="bf-tbl"></select></label>
+        <label>开始日：<input id="bf-start" type="date" value="2026-12-01"></label>
+        <label>结束日：<input id="bf-end" type="date" value="2026-12-15"></label>
+        <button type="button" class="btn sm" id="btn-create-bf">生成补数计划</button>
+      </div>
+      <pre class="code-pre" id="bf-script">填写业务日区间后点击「生成补数计划」…</pre>
+      <div class="tbl-wrap">
+        <table class="ds-tbl">
+          <thead><tr><th>计划 ID</th><th>作业名称</th><th>目标表</th><th>业务日区间</th><th>天数</th><th>状态</th><th>创建时间</th></tr></thead>
+          <tbody id="tbody-bf-plans"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+(function(){
+  const { esc, toast, apiGet, apiPost, copyText } = window.Platform;
+
+  document.getElementById('ds-tabs').addEventListener('click', e => {
+    const b = e.target.closest('button[data-tab]');
+    if (!b) return;
+    document.querySelectorAll('#ds-tabs button').forEach(x => x.classList.toggle('on', x === b));
+    document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === 'pane-' + b.dataset.tab));
+  });
+
+  async function runFormat(silent = false) {
+    const sql = document.getElementById('sql-input').value;
+    const r = await apiPost('devstudio/sql/format', { sql });
+    document.getElementById('sql-output').textContent = r.formatted_sql;
+    document.getElementById('lint-badges').innerHTML = (r.lint_findings || []).map(f => {
+      const cls = f.level === 'ERROR' ? 'p-err' : (f.level === 'WARN' ? 'p-warn' : 'p-ok');
+      return `<div><span class="pill ${cls}">${esc(f.level)} · ${esc(f.rule)}</span> <span style="font-size:12.5px;margin-left:6px">${esc(f.msg)}</span></div>`;
+    }).join('');
+    if (!silent) toast('SQL 规范化与红线体检完成', true);
+  }
+
+  async function runLineage(silent = false) {
+    const sql = document.getElementById('sql-input').value;
+    const r = await apiPost('devstudio/sql/lineage', { sql });
+    document.getElementById('tbody-lineage').innerHTML = (r.edges || []).map(e => `<tr>
+      <td class="mono"><b>${esc(e.target_table)}.${esc(e.target_column)}</b></td>
+      <td class="mono" style="font-size:12px">${(e.source_columns || []).map(c => esc(c)).join('<br>') || '—'}</td>
+      <td><span class="pill p-info">${esc(e.transform_type)}</span></td>
+      <td class="mono" style="font-size:11.5px;color:var(--sub)">${esc(e.expression)}</td>
+    </tr>`).join('');
+    if (!silent) toast(`AST 解析完成：识别 ${r.field_count} 个字段血缘`, true);
+  }
+
+  async function runEtl() {
+    const [sc, tb] = (document.getElementById('etl-src-tbl').value || 'dwd.dwd_sts_dep').split('.');
+    const r = await apiPost('devstudio/etl/generate', {
+      source_schema: sc,
+      source_table: tb,
+      target_schema: document.getElementById('etl-dst-layer').value,
+      target_table: document.getElementById('etl-dst-name').value.trim(),
+      date_col: document.getElementById('etl-dt-col').value.trim() || 'DATA_DT',
+    });
+    document.getElementById('etl-output').textContent = r.script;
+    toast(`已生成 ${r.target} 标准 ETL 脚本（${r.column_count} 字段）`, true);
+  }
+
+  async function runDiff() {
+    const [sc, tb] = (document.getElementById('diff-tbl').value || 'dwd.dwd_sts_dep').split('.');
+    const r = await apiGet(`devstudio/env-diff?schema=${encodeURIComponent(sc)}&table=${encodeURIComponent(tb)}`);
+    document.getElementById('diff-summary').textContent = `总字段 ${r.total_columns} · 已对齐 ${r.aligned_count} · 差异 ${r.drift_count}`;
+    document.getElementById('tbody-diff').innerHTML = (r.columns || []).map(c => {
+      const cls = c.status === 'aligned' ? 'p-ok' : (c.status === 'type_drift' ? 'p-warn' : 'p-err');
+      const txt = { aligned: '三端一致', type_drift: '类型漂移', missing_in_prod: '生产缺失·待发布' }[c.status] || c.status;
+      return `<tr>
+        <td class="mono"><b>${esc(c.column)}</b></td>
+        <td>${esc(c.comment || '—')}</td>
+        <td class="mono">${esc(c.prod_type)}</td>
+        <td class="mono">${esc(c.uat_type)}</td>
+        <td class="mono">${esc(c.dev_type)}</td>
+        <td><span class="pill ${cls}">${txt}</span></td>
+      </tr>`;
+    }).join('');
+    document.getElementById('diff-ddl').textContent = r.migration_ddl || '-- 三端完全一致，无需迁移 DDL';
+  }
+
+  function renderPlans(plans) {
+    document.getElementById('tbody-bf-plans').innerHTML = (plans || []).length ? plans.map(p => `<tr>
+      <td class="mono">#${p.id}</td>
+      <td class="mono"><b>${esc(p.job_name)}</b></td>
+      <td class="mono">${esc(p.target_table)}</td>
+      <td class="mono">${esc(p.start_dt)} ~ ${esc(p.end_dt)}</td>
+      <td class="mono">${p.day_count} 天</td>
+      <td><span class="pill p-ok">${esc(p.status)}</span></td>
+      <td class="mono" style="font-size:11.5px;color:var(--muted)">${esc((p.created_at || '').slice(5, 16).replace('T', ' '))}</td>
+    </tr>`).join('') : '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:16px">暂无历史补数计划</td></tr>';
+  }
+
+  async function init() {
+    const ov = await apiGet('devstudio/overview');
+    document.getElementById('sql-input').value = ov.sample_sql || '';
+    const opts = (ov.tables || []).map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
+    ['etl-src-tbl', 'diff-tbl', 'bf-tbl'].forEach(id => { document.getElementById(id).innerHTML = opts; });
+    renderPlans(ov.backfill_plans || []);
+    await runFormat(true);
+    await runLineage(true);
+    await runDiff();
+    Platform.loadAlertBadge();
+  }
+
+  document.getElementById('btn-sql-fmt').onclick = () => runFormat().catch(e => toast(e.message));
+  document.getElementById('btn-sql-lin').onclick = () => runLineage().catch(e => toast(e.message));
+  document.getElementById('btn-copy-fmt').onclick = () => copyText(document.getElementById('sql-output').textContent);
+  document.getElementById('btn-gen-etl').onclick = () => runEtl().catch(e => toast(e.message));
+  document.getElementById('btn-copy-etl').onclick = () => copyText(document.getElementById('etl-output').textContent);
+  document.getElementById('btn-run-diff').onclick = () => runDiff().catch(e => toast(e.message));
+  document.getElementById('btn-create-bf').onclick = async () => {
+    try {
+      const r = await apiPost('devstudio/backfill', {
+        job_name: document.getElementById('bf-job').value,
+        target_table: document.getElementById('bf-tbl').value,
+        start_dt: document.getElementById('bf-start').value,
+        end_dt: document.getElementById('bf-end').value,
+      });
+      document.getElementById('bf-script').textContent = r.script_preview;
+      toast(`已生成 ${r.day_count} 天补数计划 #${r.id}`, true);
+      const ov = await apiGet('devstudio/overview');
+      renderPlans(ov.backfill_plans || []);
+    } catch (e) { toast(e.message); }
+  };
+
+  init();
+})();
+</script>
+</body>
+</html>

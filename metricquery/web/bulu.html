@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-product="business">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>数据补录 · 企业数据资产与智能体平台</title>
+<link rel="icon" href="brand.svg" type="image/svg+xml">
+<link rel="stylesheet" href="platform.css?v=5.1.0">
+<script src="platform.js?v=5.1.0"></script>
+<style>
+.bl-page{max-width:1720px;margin:auto;padding:0 var(--gutter) 40px}
+.bl-tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin-bottom:16px;flex-wrap:wrap}
+.bl-tabs button{border:none;background:none;color:var(--muted);padding:12px 14px 10px;margin-bottom:-1px;border-bottom:2px solid transparent;font:500 13.5px/1.2 inherit;cursor:pointer}
+.bl-tabs button:hover{color:var(--txt)}
+.bl-tabs button.on{color:var(--txt);font-weight:650;border-bottom-color:var(--accent)}
+.bl-toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.bl-toolbar .grow{flex:1}
+.bl-card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+.bl-table{width:100%;border-collapse:collapse;font-size:13px}
+.bl-table th{position:sticky;top:0;z-index:2;background:var(--subtle);color:var(--muted);font-size:11.5px;font-weight:500;padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+.bl-table td{padding:7px 8px;border-bottom:1px solid var(--line2);vertical-align:middle}
+.bl-table td.num,.bl-table th.num{text-align:right;font-variant-numeric:tabular-nums;font-family:var(--mono)}
+.bl-table tr:hover td{background:var(--subtle)}
+.bl-scroll{overflow:auto;max-height:calc(100vh - 330px);min-height:240px}
+.bl-inp,.bl-sel{height:30px;border:1px solid var(--line);border-radius:6px;padding:0 7px;font:12.5px inherit;color:var(--txt);background:var(--card);outline:none;min-width:80px;box-sizing:border-box}
+.bl-inp:focus,.bl-sel:focus{border-color:var(--sub);box-shadow:0 0 0 2px var(--weak-shadow)}
+.bl-inp.num{text-align:right;font-family:var(--mono);width:118px}
+.bl-inp.date{width:120px;font-family:var(--mono);font-size:12px}
+.bl-inp.ro{background:var(--subtle);color:var(--sub);font-weight:600}
+.bl-badge{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;padding:2px 7px;border-radius:10px;background:var(--subtle);color:var(--sub);white-space:nowrap}
+.bl-badge.ok{background:var(--ok-bg,#e6f6ec);color:var(--ok)}
+.bl-badge.warn{background:var(--amber-bg);color:var(--amber)}
+.bl-badge.err{background:var(--red-bg,#fdecec);color:var(--red)}
+.bl-badge.info{background:var(--pri-bg);color:var(--accent)}
+.bl-msg{margin:0 0 10px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);font-size:12.5px;line-height:1.6}
+.bl-msg.err{border-color:var(--red);color:var(--red);background:var(--red-bg,#fdecec)}
+.bl-msg.ok{border-color:var(--ok);color:var(--ok);background:var(--ok-bg,#e6f6ec)}
+.bl-msg ul{margin:4px 0 0 18px;padding:0}
+.bl-modal{position:fixed;inset:0;background:rgba(15,23,42,.35);display:flex;align-items:center;justify-content:center;z-index:50;padding:20px}
+.bl-modal[hidden]{display:none}
+.bl-dialog{background:var(--card);border-radius:12px;border:1px solid var(--line);width:min(620px,96vw);max-height:88vh;overflow:auto;padding:18px 20px;box-shadow:0 18px 48px rgba(15,23,42,.22)}
+.bl-dialog h3{margin:0 0 12px;font-size:16px}
+.bl-form{display:grid;grid-template-columns:110px 1fr;gap:9px 10px;align-items:center;font-size:13px}
+.bl-form label{color:var(--sub)}
+.bl-form input,.bl-form select,.bl-form textarea{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:12.5px inherit;background:var(--card);color:var(--txt)}
+.bl-form textarea{min-height:64px}
+.bl-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
+.bl-small{font-size:11.5px;color:var(--muted)}
+.bl-row-err{color:var(--red);font-size:11px;margin-top:2px}
+.bl-fields td{padding:5px 6px}
+.bl-fields input,.bl-fields select{height:28px;border:1px solid var(--line);border-radius:5px;padding:0 6px;font:12px inherit;background:var(--card);color:var(--txt);width:100%;box-sizing:border-box}
+.bl-stat .sv{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.bl-sticky-actions{white-space:nowrap}
+#entry-task{min-width:0;max-width:100%;flex:1 1 290px}
+.bl-toolbar label.btn{padding:5px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card)}
+#view-entry.review :is(#btn-add-row,[for=file-import],#btn-save-draft,#btn-submit,[data-delrow]){display:none}
+#view-entry.review .bl-scroll{min-height:0;max-height:56vh}
+#view-entry.review td{overflow-wrap:anywhere}
+#view-entry.review .bl-sticky-actions,#view-entry.review th:last-child{position:sticky;right:0;background:var(--card);border-left:1px solid var(--line)}
+#view-entry.review th:last-child{background:var(--subtle)}
+@media(max-width:760px){
+  #view-entry.review table,#view-entry.review tbody{display:block}
+  #view-entry.review thead{display:none}
+  #view-entry.review tr{display:block;padding:12px}
+  #view-entry.review td{display:flex;gap:12px;justify-content:space-between;text-align:right}
+  #view-entry.review td[data-label]::before{content:attr(data-label);text-align:left;color:var(--muted);flex:none}
+  #view-entry.review .bl-sticky-actions{border:0}
+  #view-entry.review .bl-scroll{max-height:none}
+}
+</style>
+</head>
+<body>
+<aside class="app-rail" id="app-rail" aria-label="平台导航">
+  <nav aria-label="主导航">
+    <div class="nav-group" role="group" aria-label="决策与协作">
+      <a class="navtab" href="portal.html" data-product="shared"><span class="nav-label">智能工作台</span></a>
+      <a class="navtab" href="cockpit.html" data-product="business"><span class="nav-label">经营驾驶舱</span></a>
+      <a class="navtab" href="reports.html" data-product="shared"><span class="nav-label">经营报告</span></a>
+      <a class="navtab" href="kb.html" data-product="shared"><span class="nav-label">团队知识库</span></a>
+      <a class="navtab" href="agent.html" data-product="shared"><span class="nav-label">源启智能体</span></a>
+    </div>
+    <div class="nav-group" role="group" aria-label="分析与业务">
+      <a class="navtab" href="index.html" data-product="business"><span class="nav-label">指标查询</span></a>
+      <div class="nav-branch">
+        <a class="navtab" href="metrics.html" data-product="shared"><span class="nav-label">指标体系</span></a>
+        <button type="button" class="nav-expand" aria-label="指标体系子菜单" aria-expanded="false" aria-controls="sub-metrics"></button>
+        <div class="nav-children" id="sub-metrics" hidden>
+          <a href="metrics.html" data-product="shared">指标目录与口径</a>
+          <a href="mindmap.html" data-product="business">指标体系树</a>
+          <a href="dimensions.html" data-product="warehouse">维度管理</a>
+        </div>
+      </div>
+      <a class="navtab" href="explore.html" data-product="business"><span class="nav-label">明细分析</span></a>
+      <a class="navtab" href="reconcile.html" data-product="business"><span class="nav-label">业财对账</span><span class="navbadge" id="recon-badge" style="display:none"></span></a>
+      <a class="navtab" href="bulu.html" aria-current="page" data-product="business"><span class="nav-label">数据补录</span></a>
+    </div>
+    <div class="nav-group" role="group" aria-label="治理与运维">
+      <div class="nav-branch">
+        <a class="navtab" href="catalog.html" data-product="warehouse"><span class="nav-label">资产与标准</span></a>
+        <button type="button" class="nav-expand" aria-label="资产与标准子菜单" aria-expanded="false" aria-controls="sub-catalog"></button>
+        <div class="nav-children" id="sub-catalog" hidden>
+          <a href="catalog.html" data-product="warehouse">资产目录</a>
+          <a href="mdm.html" data-product="warehouse">主数据</a>
+          <a href="standards.html" data-product="warehouse">数据标准与码表</a>
+        </div>
+      </div>
+      <div class="nav-branch">
+        <a class="navtab" href="lineage.html" data-product="warehouse"><span class="nav-label">血缘与研发</span></a>
+        <button type="button" class="nav-expand" aria-label="血缘与研发子菜单" aria-expanded="false" aria-controls="sub-lineage"></button>
+        <div class="nav-children" id="sub-lineage" hidden>
+          <a href="lineage.html" data-product="warehouse">数据血缘</a>
+          <a href="ontology.html" data-product="warehouse">本体图谱</a>
+          <a href="devstudio.html" data-product="warehouse">数仓研发</a>
+        </div>
+      </div>
+      <div class="nav-branch">
+        <a class="navtab" href="alerts.html" data-product="warehouse"><span class="nav-label">数据质量</span><span class="navbadge" id="alert-badge" style="display:none"></span></a>
+        <button type="button" class="nav-expand" aria-label="数据质量子菜单" aria-expanded="false" aria-controls="sub-alerts"></button>
+        <div class="nav-children" id="sub-alerts" hidden>
+          <a href="alerts.html" data-product="warehouse">质量预警</a>
+          <a href="rules.html" data-product="warehouse">检核规则</a>
+          <a href="quality-report.html" data-product="warehouse">质量月报</a>
+        </div>
+      </div>
+      <a class="navtab" href="ops.html" data-product="warehouse"><span class="nav-label">自动运维</span><span class="navbadge" id="ops-badge" style="display:none"></span></a>
+    </div>
+  </nav>
+</aside>
+<div class="rail-scrim" hidden></div>
+
+<header class="work-heading">
+  <div class="work-title"><h1>数据补录</h1></div>
+  <div class="heading-actions">
+    <span class="bl-small" id="sync-meta"></span>
+    <button type="button" class="btn ghost sm" id="btn-sync">同步补录归档</button>
+    <button type="button" class="btn ghost sm" id="btn-refresh">刷新</button>
+  </div>
+</header>
+
+<div class="page bl-page">
+  <section class="stat-strip bl-stat" aria-label="补录概览">
+    <div class="stat-items" id="kpis"></div>
+  </section>
+
+  <div id="global-msg" class="bl-msg" hidden></div>
+
+  <div class="bl-tabs" role="tablist">
+    <button type="button" data-view="tasks" class="on">任务下发</button>
+    <button type="button" data-view="entry">填报工作台</button>
+    <button type="button" data-view="templates">模板配置</button>
+  </div>
+
+  <!-- 任务列表 -->
+  <section id="view-tasks">
+    <div class="bl-toolbar">
+      <button type="button" class="btn sm" id="btn-new-task">新建补录任务</button>
+      <span class="grow"></span>
+      <span class="bl-small">下发任务后，责任人在「填报工作台」录入；支持 Excel 模板批量导入、汇总校验与审核归档。</span>
+    </div>
+    <div class="bl-card bl-scroll">
+      <table class="bl-table" id="task-table">
+        <thead><tr><th>任务</th><th>模板</th><th>期间</th><th>下发范围</th><th>责任人</th><th>截止日期</th><th>状态</th><th class="num">条数</th><th class="num">已通过</th><th class="num">总授信额度(万元)</th><th>操作</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 填报工作台 -->
+  <section id="view-entry" hidden>
+    <div class="bl-toolbar">
+      <select id="entry-task" class="bl-sel" aria-label="补录任务"></select>
+      <button type="button" class="btn sm" id="btn-add-row">添加一行</button>
+      <label class="btn ghost sm" for="file-import" style="cursor:pointer">导入 Excel</label>
+      <input type="file" id="file-import" accept=".xlsx" hidden>
+      <button type="button" class="btn ghost sm" id="btn-export">导出 Excel</button>
+      <span class="grow"></span>
+      <select id="entry-status-filter" class="bl-sel" aria-label="填报状态">
+        <option value="">全部状态</option><option value="draft">草稿</option><option value="submitted">待审核</option><option value="approved">已通过</option><option value="rejected">已驳回</option>
+      </select>
+      <button type="button" class="btn ghost sm" id="btn-save-draft">保存草稿</button>
+      <button type="button" class="btn sm" id="btn-submit">提交申报</button>
+      <button type="button" class="btn ghost sm" id="btn-approve-all">通过本任务全部待审记录</button>
+    </div>
+    <div id="entry-info" class="bl-msg" hidden></div>
+    <div class="bl-card">
+      <div class="bl-scroll"><table class="bl-table" id="entry-table"><thead></thead><tbody></tbody></table></div>
+    </div>
+    <p id="entry-hint" class="bl-small" style="margin-top:8px">填写后可先保存草稿，提交时将按当前模板校验数据。</p>
+  </section>
+
+  <!-- 模板配置 -->
+  <section id="view-templates" hidden>
+    <div class="bl-toolbar">
+      <select id="tpl-select" class="bl-sel" style="min-width:240px"></select>
+      <button type="button" class="btn ghost sm" id="btn-new-tpl">新建模板</button>
+      <span class="grow"></span>
+      <button type="button" class="btn sm" id="btn-save-tpl">保存模板</button>
+    </div>
+    <div class="bl-card" style="padding:16px 18px">
+      <div class="bl-form" style="grid-template-columns:110px 1fr 110px 1fr;max-width:980px">
+        <label>模板名称</label><input id="tpl-name" placeholder="如 同业客户授信录入">
+        <label>模板编码</label><input id="tpl-code" placeholder="字母/数字/下划线">
+        <label>说明</label><input id="tpl-desc" style="grid-column:span 3" placeholder="业务说明">
+      </div>
+      <div class="bl-toolbar" style="margin-top:14px">
+        <strong style="font-size:13px">字段配置</strong>
+        <span class="bl-small">类型支持 text / textarea / number / select / date / boolean；计算字段填写 sum 的字段 key（逗号分隔）。</span>
+        <span class="grow"></span>
+        <button type="button" class="btn ghost sm" id="btn-add-field">添加字段</button>
+      </div>
+      <div class="bl-scroll" style="max-height:52vh">
+        <table class="bl-table bl-fields" id="tpl-fields">
+          <thead><tr><th style="width:130px">字段 key</th><th style="width:150px">中文名称</th><th style="width:100px">类型</th><th style="width:64px">必填</th><th>下拉选项 / 计算(sum)字段</th><th style="width:90px">默认值</th><th style="width:70px">宽度</th><th style="width:54px">操作</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="bl-small" style="margin-top:8px">模板字段保存后，新建任务即可选择；已有任务沿用其模板的当前定义。内置默认模板「同业客户授信录入」字段与业务 Excel 模板一一对应。</p>
+    </div>
+  </section>
+</div>
+
+<!-- 任务弹窗 -->
+<div class="bl-modal" id="task-modal" hidden>
+  <div class="bl-dialog">
+    <h3 id="task-modal-title">新建补录任务</h3>
+    <div class="bl-form">
+      <label>任务标题</label><input id="tm-title" placeholder="如 2026年12月同业客户授信录入">
+      <label>补录模板</label><select id="tm-template"></select>
+      <label>期间</label><input id="tm-period" placeholder="如 2026-12 或 202612">
+      <label>下发范围</label><input id="tm-scope" placeholder="如 资产运营部 / 各经营单位">
+      <label>责任人</label><input id="tm-assignee" placeholder="填报责任人">
+      <label>截止日期</label><input id="tm-due" type="date">
+      <label>任务状态</label><select id="tm-status"><option value="open">待填报</option><option value="in_progress">填报中</option><option value="submitted">已提交</option><option value="closed">已结束</option></select>
+      <label>备注</label><textarea id="tm-note"></textarea>
+    </div>
+    <div class="bl-actions"><button type="button" class="btn ghost sm" id="tm-cancel">取消</button><button type="button" class="btn sm" id="tm-save">保存</button></div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const $ = (s, el=document) => el.querySelector(s);
+  const $$ = (s, el=document) => Array.from(el.querySelectorAll(s));
+  const esc = (v) => String(v==null?'':v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const api = async (path, opts={}) => {
+    const res = await fetch('../api/bulu' + path, opts);
+    let j = null; try { j = await res.json(); } catch(e) {}
+    if (!res.ok || (j && j.success === false)) throw new Error((j && j.error) || ('HTTP ' + res.status));
+    return j && j.data !== undefined ? j.data : j;
+  };
+  const statusLabel = {open:'待填报', in_progress:'填报中', submitted:'已提交', closed:'已结束'};
+  const entryStatusLabel = {draft:'草稿', submitted:'待审核', approved:'已通过', rejected:'已驳回'};
+  let state = {view:'tasks', templates:[], tasks:[], task:null, schema:null, entries:[], rows:[], errors:[], editingTask:null, template:null};
+
+  function msg(text, kind=''){ const el=$('#global-msg'); if(!text){ el.hidden=true; return;} el.hidden=false; el.className='bl-msg '+kind; el.innerHTML=text; }
+  function badge(s, map){ const lab=(map||statusLabel)[s]||s; const cls=s==='approved'||s==='closed'?'ok':(s==='rejected'?'err':(s==='submitted'||s==='submitted'?'info':(s==='in_progress'?'warn':''))); return `<span class="bl-badge ${cls}">${esc(lab)}</span>`; }
+  function num(v){ if(v===''||v==null||isNaN(Number(v))) return 0; return Number(v); }
+
+  // ---------- 顶部 KPI ----------
+  function renderKpis(){
+    const tasks = state.tasks || [];
+    const totalEntries = tasks.reduce((a,t)=>a+(t.total_cnt||0),0);
+    const submitted = tasks.reduce((a,t)=>a+(t.submitted_cnt||0),0);
+    const approved = tasks.reduce((a,t)=>a+(t.approved_cnt||0),0);
+    const amt = tasks.reduce((a,t)=>a+Number(t.total_amount||0),0);
+    $('#kpis').innerHTML = [
+      ['补录任务', tasks.length],
+      ['补录条数', totalEntries],
+      ['待审核', submitted],
+      ['已通过', approved],
+      ['已通过授信总额(万元)', amt.toLocaleString('zh-CN',{maximumFractionDigits:2})],
+    ].map(([k,v])=>`<div class="stat-item"><span class="sl">${k}</span><span class="sv">${esc(v)}</span></div>`).join('');
+    const syncMeta = $('#sync-meta');
+    if(state.sync && state.sync.last_sync){ const s=state.sync.last_sync; syncMeta.textContent = `最近归档 ${s.etl_date||''} · ${s.rows||0} 行`; }
+    else if(state.sync && state.sync.last_sync_error){ syncMeta.textContent = '最近归档失败'; }
+  }
+
+  // ---------- 任务列表 ----------
+  function renderTasks(){
+    const tb = $('#task-table tbody');
+    if(!state.tasks.length){ tb.innerHTML = '<tr><td colspan="11" style="text-align:center;padding:40px;color:var(--muted)">暂无补录任务，点击「新建补录任务」下发。</td></tr>'; return; }
+    tb.innerHTML = state.tasks.map(t=>`
+      <tr>
+        <td><strong>${esc(t.title)}</strong><div class="bl-small">#${t.id} · ${esc(t.created_by||'')}</div></td>
+        <td>${esc(t.template_name||'')}</td><td>${esc(t.period||'—')}</td>
+        <td>${esc(t.org_scope||'—')}</td><td>${esc(t.assignee||'—')}</td><td>${esc(t.due_date||'—')}</td>
+        <td>${badge(t.status)}</td>
+        <td class="num">${t.total_cnt||0}<div class="bl-small">草稿${t.draft_cnt||0} / 待审${t.submitted_cnt||0}</div></td>
+        <td class="num">${t.approved_cnt||0}</td>
+        <td class="num">${Number(t.total_amount||0).toLocaleString('zh-CN',{maximumFractionDigits:2})}</td>
+        <td class="bl-sticky-actions">
+          <button type="button" class="btn ghost sm" data-enter="${t.id}">填报</button>
+          <button type="button" class="btn ghost sm" data-edit-task="${t.id}">编辑</button>
+          <button type="button" class="btn ghost sm" data-del-task="${t.id}">删除</button>
+        </td>
+      </tr>`).join('');
+    $$('[data-enter]').forEach(b=>b.onclick=()=>openEntry(Number(b.dataset.enter)));
+    $$('[data-edit-task]').forEach(b=>b.onclick=()=>openTaskModal(state.tasks.find(t=>t.id===Number(b.dataset.editTask))));
+    $$('[data-del-task]').forEach(b=>b.onclick=async()=>{ if(!confirm('确认删除该任务及其全部填报记录？')) return; try{ await api('/tasks/'+b.dataset.delTask,{method:'DELETE'}); await loadTasks(); }catch(e){ msg(esc(e.message),'err'); } });
+  }
+
+  function openTaskModal(task){
+    state.editingTask = task || null;
+    $('#task-modal-title').textContent = task ? '编辑补录任务' : '新建补录任务';
+    const sel = $('#tm-template');
+    sel.innerHTML = state.templates.map(t=>`<option value="${t.id}">${esc(t.name)}（${esc(t.code)}）</option>`).join('');
+    $('#tm-title').value = task?.title || '';
+    sel.value = task?.template_id || (state.templates[0]?.id || '');
+    $('#tm-period').value = task?.period || '';
+    $('#tm-scope').value = task?.org_scope || '';
+    $('#tm-assignee').value = task?.assignee || '';
+    $('#tm-due').value = task?.due_date || '';
+    $('#tm-status').value = task?.status || 'open';
+    $('#tm-note').value = task?.note || '';
+    $('#task-modal').hidden = false;
+  }
+  async function saveTaskModal(){
+    const body = {
+      title: $('#tm-title').value.trim(), template_id: Number($('#tm-template').value),
+      period: $('#tm-period').value.trim(), org_scope: $('#tm-scope').value.trim(),
+      assignee: $('#tm-assignee').value.trim(), due_date: $('#tm-due').value,
+      status: $('#tm-status').value, note: $('#tm-note').value.trim()
+    };
+    try{
+      if(state.editingTask) await api('/tasks/'+state.editingTask.id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+      else await api('/tasks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+      $('#task-modal').hidden = true; await loadTasks(); msg('任务已保存','ok');
+    }catch(e){ alert('保存失败：'+e.message); }
+  }
+
+  // ---------- 填报工作台 ----------
+  function openEntry(taskId, status=''){
+    $('#entry-task').value = String(taskId);
+    $('#entry-status-filter').value = status;
+    switchView('entry');
+  }
+  let entryRequest = 0;
+  async function loadEntries(taskId){
+    const st = $('#entry-status-filter').value;
+    const request = ++entryRequest;
+    state.task = null;
+    state.entries = state.rows = [];
+    const actions = $$('#view-entry .bl-toolbar button, #file-import');
+    actions.forEach(button => button.disabled = true);
+    const reviewing = st === 'submitted';
+    $('#view-entry').classList.toggle('review', reviewing);
+    $('#entry-hint').textContent = reviewing ? '请核对提交内容。通过或驳回后，该记录将从待审核列表移除。' : '填写后可先保存草稿，提交时将按当前模板校验数据。';
+    $('#entry-info').hidden = true;
+    $('#entry-table thead').replaceChildren();
+    $('#entry-table tbody').innerHTML = '<tr><td>正在加载记录…</td></tr>';
+    $('#btn-approve-all').disabled = true;
+    let data;
+    try {
+      data = await api(`/tasks/${taskId}/entries${st?('?status='+st):''}`);
+    } catch (e) {
+      if (request === entryRequest) $('#entry-table tbody').innerHTML = `<tr><td>读取失败，${esc(e.message)}</td></tr>`;
+      return;
+    }
+    if (request !== entryRequest) return;
+    actions.forEach(button => button.disabled = false);
+    $('#btn-approve-all').disabled = !data.entries.some(row => row.status === 'submitted');
+    state.task = data.task; state.schema = data.schema; state.entries = data.entries || [];
+    state.rows = state.entries.map(e=>({id:e.id, data:Object.assign({}, e.data), status:e.status, _origStatus:e.status, review_note:e.review_note}));
+    state.errors = [];
+    document.getElementById('entry-task').value = String(taskId);
+    renderEntryInfo();
+    renderEntryTable();
+    renderErrors();
+  }
+  function renderEntryInfo(){
+    const t=state.task, info=$('#entry-info'); if(!t){ info.hidden=true; return; }
+    info.hidden=false; info.className='bl-msg';
+    info.innerHTML = `<strong>${esc(t.title)}</strong> ${badge(t.status)} <span class="bl-small">模板：${esc(state.schema?.fields?.length||0)} 个字段 · 期间：${esc(t.period||'—')} · 范围：${esc(t.org_scope||'—')} · 责任人：${esc(t.assignee||'—')} · 截止：${esc(t.due_date||'—')}</span>`;
+  }
+  function fieldInput(f, row, idx){
+    const key=f.key, val = row.data[key] ?? '';
+    const ro = f.readonly || f.computed;
+    const attrs = `data-row="${idx}" data-key="${esc(key)}"`;
+    if(ro) return `<input class="bl-inp num ro" ${attrs} readonly value="${esc(f.computed ? computeRow(row, f) : val)}">`;
+    if(f.type==='select'){
+      const opts = (f.options||[]).map(o=>`<option value="${esc(o)}" ${String(val)===String(o)?'selected':''}>${esc(o)}</option>`).join('');
+      return `<select class="bl-sel" ${attrs}>${f.required?'':'<option value="">—</option>'}${opts}</select>`;
+    }
+    if(f.type==='date') return `<input class="bl-inp date" type="date" ${attrs} value="${esc(val)}">`;
+    if(f.type==='number') return `<input class="bl-inp num" type="number" step="0.01" ${attrs} value="${esc(val)}" ${f.min!=null?`min="${f.min}"`:''}>`;
+    if(f.type==='boolean'){
+      return `<select class="bl-sel" ${attrs}><option value="">—</option><option value="是" ${val==='是'?'selected':''}>是</option><option value="否" ${val==='否'?'selected':''}>否</option></select>`;
+    }
+    if(f.type==='textarea') return `<textarea class="bl-inp" style="height:30px" ${attrs}>${esc(val)}</textarea>`;
+    return `<input class="bl-inp" ${attrs} value="${esc(val)}" placeholder="${esc(f.placeholder||'')}" style="min-width:${Math.max(90,Math.min(220,Number(f.width||120)))}px">`;
+  }
+  function computeRow(row, f){
+    const comp=f.computed; if(!comp) return row.data[f.key] ?? '';
+    if(comp.op==='sum'){ const total=(comp.fields||[]).reduce((a,k)=>a+num(row.data[k]),0); return Math.round(total*100)/100; }
+    return row.data[f.key] ?? '';
+  }
+  function recalcRow(idx){
+    const flds = state.schema.fields.filter(f=>f.computed);
+    if(!flds.length) return;
+    const row = state.rows[idx];
+    flds.forEach(f=>{ row.data[f.key]=computeRow(row,f); const inp=document.querySelector(`.bl-inp[data-row="${idx}"][data-key="${f.key}"]`); if(inp) inp.value=row.data[f.key]; });
+  }
+  function renderEntryTable(){
+    const thead=$('#entry-table thead'), tbody=$('#entry-table tbody');
+    if(!state.schema){ thead.innerHTML=''; tbody.innerHTML=''; return; }
+    const fields=state.schema.fields||[];
+    thead.innerHTML='<tr>'+fields.map(f=>`<th style="min-width:${Math.max(74,Number(f.width||110))}px">${esc(f.label)}${f.required?' <span style="color:var(--red)">*</span>':''}</th>`).join('')+'<th>状态</th><th>操作</th></tr>';
+    const reviewing = $('#entry-status-filter').value === 'submitted';
+    if (!state.rows.length && $('#entry-status-filter').value) {
+      thead.replaceChildren();
+      tbody.innerHTML = '<tr><td style="padding:28px">当前状态下暂无记录。切换到全部状态可查看其他记录。</td></tr>';
+      return;
+    }
+    if(!state.rows.length){ tbody.innerHTML = `<tr><td colspan="${fields.length+2}" style="text-align:center;padding:36px;color:var(--muted)">暂无填报数据，点击「添加一行」或「导入 Excel」。</td></tr>`; return; }
+    tbody.innerHTML = state.rows.map((row, idx)=>`<tr data-idx="${idx}">`+
+      fields.map(f=>`<td data-label="${esc(f.label)}">${reviewing ? esc(row.data[f.key] ?? '—') : fieldInput(f,row,idx)}</td>`).join('')+
+      `<td>${badge(row.status, entryStatusLabel)}${row.review_note?`<div class="bl-small">${esc(row.review_note)}</div>`:''}</td>`+
+      `<td class="bl-sticky-actions">
+        <button type="button" class="btn ghost sm" data-approve="${idx}" ${row.status==='submitted'?'':'disabled'}>通过</button>
+        <button type="button" class="btn ghost sm" data-reject="${idx}" ${row.status==='submitted'?'':'disabled'}>驳回</button>
+        <button type="button" class="btn ghost sm" data-delrow="${idx}">删除</button>
+      </td></tr>`).join('');
+    // bind inputs
+    $$('#entry-table [data-row][data-key]').forEach(el=>{
+      const idx=Number(el.dataset.row), key=el.dataset.key;
+      el.addEventListener('change', ()=>{ state.rows[idx].data[key]=el.value; recalcRow(idx); });
+      el.addEventListener('input', ()=>{ state.rows[idx].data[key]=el.value; if(el.type==='number'||el.type==='text') recalcRow(idx); });
+    });
+    $$('#entry-table [data-approve]').forEach(b=>b.onclick=()=>reviewRow(Number(b.dataset.approve),'approve'));
+    $$('#entry-table [data-reject]').forEach(b=>b.onclick=()=>reviewRow(Number(b.dataset.reject),'reject'));
+    $$('#entry-table [data-delrow]').forEach(b=>b.onclick=()=>{ const idx=Number(b.dataset.delrow); if(state.rows[idx].id && !confirm('该记录已保存，删除需先保存后再移除；确认从当前编辑区移除？')) return; state.rows.splice(idx,1); renderEntryTable(); });
+  }
+  function addRow(){
+    if(!state.schema) return;
+    const data={};
+    (state.schema.fields||[]).forEach(f=>{ if(f.default!==undefined) data[f.key]=f.default; else if(f.type==='boolean') data[f.key]=''; });
+    state.rows.push({id:null, data, status:'draft', _origStatus:'draft'});
+    renderEntryTable();
+    const tr=document.querySelector(`#entry-table tbody tr[data-idx="${state.rows.length-1}"]`);
+    if(tr) tr.scrollIntoView({block:'nearest'});
+  }
+  function renderErrors(){
+    const box=$('#entry-info');
+    if(!state.errors.length) return;
+  }
+  async function saveRows(submit, idxs){
+    if(!state.task) return;
+    const list = idxs && idxs.length ? idxs.map(i=>({id:state.rows[i].id, data:state.rows[i].data})) : state.rows.map((r,i)=>({id:r.id, data:r.data}));
+    try{
+      const res = await api(`/tasks/${state.task.id}/entries`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rows:list, submit:!!submit})});
+      await loadEntries(state.task.id);
+      let html = `已保存 ${res.saved.length} 行`;
+      if(res.errors && res.errors.length){
+        html = `<strong>${res.errors.length} 行校验未通过，未保存：</strong><ul>` + res.errors.map(e=>`<li>${esc(e.errors.join('；'))}</li>`).join('') + '</ul>';
+        msg(html,'err');
+      } else { msg(html + (submit?'（已提交申报）':'（草稿）'),'ok'); }
+      if(res.sync && res.sync.ok===false) msg((html||'')+`<br>归档快照同步失败：${esc(res.sync.error||'')}`,'err');
+    }catch(e){ msg(esc(e.message),'err'); }
+  }
+  async function reviewRow(idx, action){
+    const row=state.rows[idx]; if(!row.id) return;
+    const note = action==='reject' ? prompt('驳回意见（可选）') : '';
+    if (note === null) return;
+    try{ await api(`/entries/${row.id}/review`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action, note})}); await loadEntries(state.task.id); await loadTasks(); msg(action==='approve'?'已审核通过':'已驳回','ok'); }
+    catch(e){ msg(esc(e.message),'err'); }
+  }
+  async function approveAll(){
+    if(!state.task) return;
+    if(!confirm('将当前任务下全部「待审核」记录审核通过并结束任务？')) return;
+    try{ const res=await api(`/tasks/${state.task.id}/approve`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({note:''})}); await loadEntries(state.task.id); await loadTasks(); msg(`已通过 ${res.approved} 行`,'ok'); }
+    catch(e){ msg(esc(e.message),'err'); }
+  }
+  async function importExcel(file){
+    if(!state.task){ alert('请先选择任务'); return; }
+    const buf = await file.arrayBuffer();
+    try{
+      const res = await api(`/tasks/${state.task.id}/import?filename=${encodeURIComponent(file.name)}`,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:buf});
+      await loadEntries(state.task.id);
+      let html = `已导入 ${res.imported} 行（跳过说明行 ${res.skipped_guide_rows||0}）`;
+      if(res.errors && res.errors.length){ html += `；${res.errors.length} 行校验未通过：<ul>`+res.errors.map(e=>`<li>${esc(e.errors.join('；'))}</li>`).join('')+'</ul>'; msg(html,'err'); }
+      else msg(html,'ok');
+    }catch(e){ msg('导入失败：'+esc(e.message),'err'); }
+  }
+  async function exportExcel(){
+    if(!state.task){ alert('请先选择任务'); return; }
+    const url = `../api/bulu/tasks/${state.task.id}/export`;
+    const a=document.createElement('a'); a.href=url; a.download=''; document.body.appendChild(a); a.click(); a.remove();
+  }
+
+  // ---------- 模板配置 ----------
+  function fieldRowHtml(f){
+    f=f||{}; const comp = f.computed && f.computed.op==='sum' ? (f.computed.fields||[]).join(',') : '';
+    const isSel=f.type==='select';
+    const optVal = isSel ? (f.options||[]).join(',') : comp;
+    const optPh = isSel ? '选项1,选项2,...' : (f.computed?'sum 字段 key,逗号分隔':'—');
+    return `<tr>
+      <td><input data-fk="key" value="${esc(f.key||'')}"></td>
+      <td><input data-fk="label" value="${esc(f.label||'')}"></td>
+      <td><select data-fk="type">${['text','textarea','number','select','date','boolean'].map(t=>`<option ${f.type===t?'selected':''}>${t}</option>`).join('')}</select></td>
+      <td style="text-align:center"><input type="checkbox" data-fk="required" ${f.required?'checked':''}></td>
+      <td><input data-fk="options" value="${esc(optVal)}" placeholder="${optPh}"></td>
+      <td><input data-fk="default" value="${esc(f.default||'')}"></td>
+      <td><input data-fk="width" value="${esc(f.width||120)}" style="width:60px"></td>
+      <td><button type="button" class="btn ghost sm" data-rm-field>删</button></td>
+    </tr>`;
+  }
+  function renderTemplateEditor(tpl){
+    state.template = tpl ? JSON.parse(JSON.stringify(tpl)) : {name:'',code:'',description:'',schema:{version:1,unique_key:[],fields:[]}};
+    $('#tpl-name').value=state.template.name||''; $('#tpl-code').value=state.template.code||''; $('#tpl-desc').value=state.template.description||'';
+    const fields = (state.template.schema && state.template.schema.fields) || [];
+    $('#tpl-fields tbody').innerHTML = fields.map(fieldRowHtml).join('');
+    bindFieldRows();
+  }
+  function bindFieldRows(){
+    $$('#tpl-fields [data-rm-field]').forEach(b=>b.onclick=()=>{ b.closest('tr').remove(); });
+  }
+  function readTemplateEditor(){
+    const fields=[];
+    $$('#tpl-fields tbody tr').forEach(tr=>{
+      const g=(k)=>tr.querySelector(`[data-fk="${k}"]`);
+      const type=g('type').value;
+      const f={key:g('key').value.trim(), label:g('label').value.trim(), type, required:g('required').checked, width:Number(g('width').value||120)};
+      const dv=g('default').value; if(dv!=='') f.default=dv;
+      const ov=g('options').value.trim();
+      if(type==='select') f.options=ov.split(/[,，]/).map(s=>s.trim()).filter(Boolean);
+      else if(type==='number' && ov){ f.computed={op:'sum', fields:ov.split(/[,，]/).map(s=>s.trim()).filter(Boolean)}; f.readonly=true; }
+      fields.push(f);
+    });
+    return {name:$('#tpl-name').value.trim(), code:$('#tpl-code').value.trim(), description:$('#tpl-desc').value.trim(), schema:{version:1, unique_key: state.template?.schema?.unique_key||[], fields}};
+  }
+  async function saveTemplate(){
+    try{
+      const body=readTemplateEditor();
+      let saved;
+      if(state.template && state.template.id) saved = await api('/templates/'+state.template.id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+      else saved = await api('/templates',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+      await loadTemplates(); $('#tpl-select').value=String(saved.id); renderTemplateEditor(saved); msg('模板已保存','ok');
+    }catch(e){ msg('保存失败：'+esc(e.message),'err'); }
+  }
+
+  // ---------- 通用加载 ----------
+  async function loadTemplates(){
+    state.templates = await api('/templates');
+    $('#tpl-select').innerHTML = state.templates.map(t=>`<option value="${t.id}">${esc(t.name)}（${esc(t.code)}）</option>`).join('');
+    const cur = state.template && state.template.id;
+    if(cur && state.templates.some(t=>t.id===cur)) $('#tpl-select').value=String(cur);
+    else if(state.templates[0]) renderTemplateEditor(state.templates[0]);
+  }
+  async function loadTasks(){
+    state.tasks = await api('/tasks');
+    if(!state.tasks.length && !state.templates.length) await loadTemplates();
+    renderKpis(); renderTasks();
+    const sel=$('#entry-task'); const prev=sel.value;
+    sel.innerHTML = state.tasks.map(t=>`<option value="${t.id}">${esc(t.title)}（${esc(t.period||'—')} · ${statusLabel[t.status]||t.status}）</option>`).join('');
+    if(prev && state.tasks.some(t=>String(t.id)===prev)) sel.value=prev;
+    if(state.task) {
+      const ex=state.tasks.find(t=>t.id===state.task.id); if(ex) state.task={...state.task,...ex};
+    }
+  }
+  async function loadSync(){ try{ state.sync = await api('/sync-status'); renderKpis(); }catch(e){} }
+  async function refreshAll(){ try{ await loadTemplates(); await loadTasks(); await loadSync(); }catch(e){ msg('加载失败：'+esc(e.message),'err'); } }
+
+  function switchView(v){
+    state.view=v;
+    $$('.bl-tabs button').forEach(b=>b.classList.toggle('on', b.dataset.view===v));
+    $('#view-tasks').hidden = v!=='tasks'; $('#view-entry').hidden = v!=='entry'; $('#view-templates').hidden = v!=='templates';
+    if(v==='tasks'){ loadTasks().catch(e=>msg(esc(e.message),'err')); }
+    if(v==='templates'){ loadTemplates().catch(e=>msg(esc(e.message),'err')); }
+    if(v==='entry'){
+      if(!$('#entry-task').value){ msg('请先在「任务下发」中创建任务，再进入填报。',''); return; }
+      loadEntries(Number($('#entry-task').value)).catch(e=>msg(esc(e.message),'err'));
+    }
+  }
+
+  // ---------- 事件绑定 ----------
+  $$('.bl-tabs button').forEach(b=>b.onclick=()=>switchView(b.dataset.view));
+  $('#btn-new-task').onclick=()=>openTaskModal(null);
+  $('#tm-cancel').onclick=()=>$('#task-modal').hidden=true;
+  $('#tm-save').onclick=saveTaskModal;
+  $('#entry-task').onchange=()=>loadEntries(Number($('#entry-task').value));
+  $('#entry-status-filter').onchange=()=>loadEntries(Number($('#entry-task').value));
+  $('#btn-add-row').onclick=addRow;
+  $('#btn-save-draft').onclick=()=>saveRows(false);
+  $('#btn-submit').onclick=()=>{ if(confirm('提交全部填报数据进入审核？')) saveRows(true); };
+  $('#btn-approve-all').onclick=approveAll;
+  $('#btn-export').onclick=exportExcel;
+  $('#file-import').onchange=async(e)=>{ const f=e.target.files[0]; if(f) await importExcel(f); e.target.value=''; };
+  $('#tpl-select').onchange=()=>{ const t=state.templates.find(x=>x.id===Number($('#tpl-select').value)); if(t) renderTemplateEditor(t); };
+  $('#btn-new-tpl').onclick=()=>{ renderTemplateEditor(null); $('#tpl-select').value=''; msg('新建模板：填写名称、编码与字段后点击「保存模板」。',''); };
+  $('#btn-add-field').onclick=()=>{ $('#tpl-fields tbody').insertAdjacentHTML('beforeend', fieldRowHtml({type:'text',width:120})); bindFieldRows(); };
+  $('#btn-save-tpl').onclick=saveTemplate;
+  $('#btn-sync').onclick=async()=>{ try{ const r=await api('/sync',{method:'POST'}); await loadSync(); msg(`已同步补录归档快照：${r.etl_date} · ${r.rows} 行`,'ok'); }catch(e){ msg('同步失败：'+esc(e.message),'err'); } };
+  $('#btn-refresh').onclick=()=>refreshAll();
+
+  refreshAll().then(() => {
+    const params = new URLSearchParams(location.search);
+    const target = params.get('task');
+    if (!target) return;
+    const task = state.tasks.find(t => String(t.id) === target);
+    if (!task) return msg('未找到指定的补录任务，请核对任务列表。', 'err');
+    openEntry(task.id, params.get('status') === 'submitted' ? 'submitted' : '');
+  });
+})();
+</script>
+</body>
+</html>

@@ -50,18 +50,66 @@
       "node_type": "table"
     },
     {
-      "id": "metric.DEMO-DEP-BAL",
+      "id": "metric.FC-DEP-02-0001-B",
+      "name": "FC-DEP-02-0001-B",
       "schema": "metric",
-      "name": "DEMO-DEP-BAL",
       "cn": "存款余额",
       "node_type": "metric",
       "layer_rank": 3
     },
     {
-      "id": "metric.DEMO-LOAN-BAL",
+      "id": "metric.FC-DEP-02-0010-C",
+      "name": "FC-DEP-02-0010-C",
       "schema": "metric",
-      "name": "DEMO-LOAN-BAL",
+      "cn": "存款余额年日均",
+      "node_type": "metric",
+      "layer_rank": 3
+    },
+    {
+      "id": "metric.FC-CRD-02-0001-B",
+      "name": "FC-CRD-02-0001-B",
+      "schema": "metric",
       "cn": "贷款余额",
+      "node_type": "metric",
+      "layer_rank": 3
+    },
+    {
+      "id": "metric.FC-CRD-02-0097-C",
+      "name": "FC-CRD-02-0097-C",
+      "schema": "metric",
+      "cn": "贷款年日均",
+      "node_type": "metric",
+      "layer_rank": 3
+    },
+    {
+      "id": "metric.FC-CRD-04-0010-B",
+      "name": "FC-CRD-04-0010-B",
+      "schema": "metric",
+      "cn": "票据贴现面值余额",
+      "node_type": "metric",
+      "layer_rank": 3
+    },
+    {
+      "id": "metric.FC-CRD-04-0029-C",
+      "name": "FC-CRD-04-0029-C",
+      "schema": "metric",
+      "cn": "票据贴现面值余额年日均",
+      "node_type": "metric",
+      "layer_rank": 3
+    },
+    {
+      "id": "metric.FC-OPR-04-0002-B",
+      "name": "FC-OPR-04-0002-B",
+      "schema": "metric",
+      "cn": "存放央行准备金余额",
+      "node_type": "metric",
+      "layer_rank": 3
+    },
+    {
+      "id": "metric.FC-RSK-06-0002-C",
+      "name": "FC-RSK-06-0002-C",
+      "schema": "metric",
+      "cn": "存贷款比例",
       "node_type": "metric",
       "layer_rank": 3
     }
@@ -69,39 +117,192 @@
   "edges": [
     {
       "src": "dwd.dwd_sts_dep",
-      "tgt": "metric.DEMO-DEP-BAL",
+      "tgt": "metric.FC-DEP-02-0001-B",
+      "edge_level": "metric",
+      "origin": "demo"
+    },
+    {
+      "src": "dwd.dwd_sts_dep",
+      "tgt": "metric.FC-DEP-02-0010-C",
       "edge_level": "metric",
       "origin": "demo"
     },
     {
       "src": "dwd.dwd_sts_crd_loan_prom_note",
-      "tgt": "metric.DEMO-LOAN-BAL",
+      "tgt": "metric.FC-CRD-02-0001-B",
       "edge_level": "metric",
       "origin": "demo"
+    },
+    {
+      "src": "dwd.dwd_sts_crd_loan_prom_note",
+      "tgt": "metric.FC-CRD-02-0097-C",
+      "edge_level": "metric",
+      "origin": "demo"
+    },
+    {
+      "src": "dwd.dwd_sts_crd_loan_prom_note",
+      "tgt": "metric.FC-CRD-04-0010-B",
+      "edge_level": "metric",
+      "origin": "demo"
+    },
+    {
+      "src": "dwd.dwd_sts_crd_loan_prom_note",
+      "tgt": "metric.FC-CRD-04-0029-C",
+      "edge_level": "metric",
+      "origin": "demo"
+    },
+    {
+      "src": "dwd.dwd_fin_subj_bal",
+      "tgt": "metric.FC-OPR-04-0002-B",
+      "edge_level": "metric",
+      "origin": "demo"
+    },
+    {
+      "src": "metric.FC-DEP-02-0001-B",
+      "tgt": "metric.FC-RSK-06-0002-C",
+      "edge_level": "metric",
+      "origin": "demo"
+    },
+    {
+      "src": "metric.FC-CRD-02-0001-B",
+      "tgt": "metric.FC-RSK-06-0002-C",
+      "edge_level": "metric",
+      "origin": "demo"
+    },
+    {
+      "src": "dwd.dwd_fin_subj_bal",
+      "tgt": "dws.dws_metric_val",
+      "edge_level": "table",
+      "origin": "demo",
+      "detail": {
+        "metrics": [
+          "FC-OPR-04-0002-B"
+        ]
+      }
+    },
+    {
+      "src": "dwd.dwd_sts_crd_loan_prom_note",
+      "tgt": "dws.dws_metric_val",
+      "edge_level": "table",
+      "origin": "demo",
+      "detail": {
+        "metrics": [
+          "FC-CRD-02-0001-B",
+          "FC-CRD-02-0097-C",
+          "FC-CRD-04-0010-B",
+          "FC-CRD-04-0029-C"
+        ]
+      }
+    },
+    {
+      "src": "dwd.dwd_sts_dep",
+      "tgt": "dws.dws_metric_val",
+      "edge_level": "table",
+      "origin": "demo",
+      "detail": {
+        "metrics": [
+          "FC-DEP-02-0001-B",
+          "FC-DEP-02-0010-C"
+        ]
+      }
     }
   ],
   "metrics_catalog": [
     {
-      "metric_code": "DEMO-DEP-BAL",
+      "metric_code": "FC-DEP-02-0001-B",
       "metric_name": "存款余额",
-      "lvl1_type": "演示财务",
-      "lvl2_type": "余额",
-      "lvl3_type": "存款",
+      "lvl1_type": "存款业务",
+      "lvl2_type": "存款规模",
+      "lvl3_type": "活期与定期",
       "metric_unit": "元",
       "metric_freq": "日",
       "metric_type": "基础",
-      "source_table": "dwd.dwd_sts_dep"
+      "source_table": "dwd.dwd_sts_dep",
+      "valid_dim": "CURR_CD,ORG_ID,SUBJ_ID"
     },
     {
-      "metric_code": "DEMO-LOAN-BAL",
+      "metric_code": "FC-DEP-02-0010-C",
+      "metric_name": "存款余额年日均",
+      "lvl1_type": "存款业务",
+      "lvl2_type": "存款规模",
+      "lvl3_type": "日均统计",
+      "metric_unit": "元",
+      "metric_freq": "日",
+      "metric_type": "衍生",
+      "source_table": "dwd.dwd_sts_dep",
+      "valid_dim": "CURR_CD,ORG_ID,SUBJ_ID"
+    },
+    {
+      "metric_code": "FC-CRD-02-0001-B",
       "metric_name": "贷款余额",
-      "lvl1_type": "演示财务",
-      "lvl2_type": "余额",
-      "lvl3_type": "贷款",
+      "lvl1_type": "信贷业务",
+      "lvl2_type": "贷款规模",
+      "lvl3_type": "自营贷款",
       "metric_unit": "元",
       "metric_freq": "日",
       "metric_type": "基础",
-      "source_table": "dwd.dwd_sts_crd_loan_prom_note"
+      "source_table": "dwd.dwd_sts_crd_loan_prom_note",
+      "valid_dim": "CURR_CD,ORG_ID,SUBJ_ID,LOAN_BIZ_CLASS"
+    },
+    {
+      "metric_code": "FC-CRD-02-0097-C",
+      "metric_name": "贷款年日均",
+      "lvl1_type": "信贷业务",
+      "lvl2_type": "贷款规模",
+      "lvl3_type": "日均统计",
+      "metric_unit": "元",
+      "metric_freq": "日",
+      "metric_type": "衍生",
+      "source_table": "dwd.dwd_sts_crd_loan_prom_note",
+      "valid_dim": "CURR_CD,ORG_ID,SUBJ_ID,LOAN_BIZ_CLASS"
+    },
+    {
+      "metric_code": "FC-CRD-04-0010-B",
+      "metric_name": "票据贴现面值余额",
+      "lvl1_type": "票据业务",
+      "lvl2_type": "贴现规模",
+      "lvl3_type": "电子票据",
+      "metric_unit": "元",
+      "metric_freq": "日",
+      "metric_type": "基础",
+      "source_table": "dwd.dwd_sts_crd_loan_prom_note",
+      "valid_dim": "CURR_CD,ORG_ID,SUBJ_ID"
+    },
+    {
+      "metric_code": "FC-CRD-04-0029-C",
+      "metric_name": "票据贴现面值余额年日均",
+      "lvl1_type": "票据业务",
+      "lvl2_type": "贴现规模",
+      "lvl3_type": "日均统计",
+      "metric_unit": "元",
+      "metric_freq": "日",
+      "metric_type": "衍生",
+      "source_table": "dwd.dwd_sts_crd_loan_prom_note",
+      "valid_dim": "CURR_CD,ORG_ID,SUBJ_ID"
+    },
+    {
+      "metric_code": "FC-OPR-04-0002-B",
+      "metric_name": "存放央行准备金余额",
+      "lvl1_type": "同业投资",
+      "lvl2_type": "准备金",
+      "lvl3_type": "法定存款准备金",
+      "metric_unit": "元",
+      "metric_freq": "日",
+      "metric_type": "基础",
+      "source_table": "dwd.dwd_fin_subj_bal",
+      "valid_dim": "CURR_CD,BIZ_MODULE,BIZ_TYPE,DETAIL_CAT,PERIOD_FLAG"
+    },
+    {
+      "metric_code": "FC-RSK-06-0002-C",
+      "metric_name": "存贷款比例",
+      "lvl1_type": "风险合规",
+      "lvl2_type": "监管指标",
+      "lvl3_type": "流动性",
+      "metric_unit": "%",
+      "metric_freq": "日",
+      "metric_type": "衍生",
+      "source_table": "dws.dws_metric_val",
+      "valid_dim": "CURR_CD"
     }
   ],
   "column_lineage": [

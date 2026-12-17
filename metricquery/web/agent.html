@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-product="shared">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>源启智能体 · 企业数据资产与智能体平台</title>
+<link rel="icon" href="brand.svg" type="image/svg+xml">
+<link rel="stylesheet" href="platform.css?v=5.1.0">
+<script src="platform.js?v=5.1.0"></script>
+<style>
+.ag-wrap{display:flex;flex-direction:column;min-height:480px}
+#pane-inspections{padding:18px var(--gutter) 32px;max-width:1600px;margin:0 auto;width:100%}
+#pane-inspections .iw{width:100%}
+.ag-pane:not(#pane-inspections){flex:none;height:calc(100dvh - 126px);min-height:480px}
+@media(max-width:900px){
+ .ag-pane:not(#pane-inspections){height:calc(100dvh - 174px)}
+ .chat-layout .chat-side{grid-row:2;max-height:160px;border-top:1px solid var(--line)}
+ .chat-layout .chat-main{grid-row:1;min-width:0}
+ #pane-chat .chat-layout{grid-template-rows:minmax(440px,1fr) auto;overflow:auto}
+ #ag-tabs{padding:0 10px;flex-wrap:nowrap;overflow:auto}
+ #ag-tabs button{white-space:nowrap;padding:10px 8px}
+ #pane-chat .chat-feed{padding:10px}
+ .chat-main .persona-bar{flex-wrap:nowrap;overflow:auto;padding:8px 10px;white-space:nowrap}
+ .chat-main .chat-composer{padding:8px 10px}
+}
+.ag-subtabs{display:flex;gap:4px;padding:0 20px;border-bottom:1px solid var(--line);background:var(--card);flex-wrap:wrap}
+.ag-subtabs button{border:none;background:none;color:var(--muted);padding:11px 14px;margin-bottom:-1px;border-bottom:2px solid transparent;font:500 13px/1.2 inherit;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.ag-subtabs button.on{color:var(--accent);font-weight:650;border-bottom-color:var(--accent)}
+.ag-pane{display:none;flex:1;min-height:0;overflow:hidden}
+.ag-pane.on{display:flex}
+
+/* Chat pane */
+.chat-layout{display:grid;grid-template-columns:250px 1fr;width:100%;height:100%;min-height:0}
+@media(max-width:900px){.chat-layout{grid-template-columns:1fr}.chat-side{display:none}}
+.chat-side{border-right:1px solid var(--line);background:var(--subtle);padding:12px;display:flex;flex-direction:column;gap:10px;overflow:auto}
+.sess-item{padding:8px 10px;border-radius:7px;border:1px solid transparent;cursor:pointer;font-size:12.5px;color:var(--txt);background:transparent;text-align:left;width:100%;display:flex;align-items:center;justify-content:space-between;gap:6px}
+.sess-item:hover,.sess-item.on{background:var(--card);border-color:var(--line)}
+.sess-item .sess-del{opacity:0;border:0;background:transparent;color:var(--muted);cursor:pointer;font-size:14px;padding:0 4px;line-height:1}
+.sess-item:hover .sess-del{opacity:1}
+.sess-item .sess-del:hover{color:var(--red)}
+.sess-item small{display:block;font-size:11px;color:var(--muted);margin-top:2px}
+.chat-main{display:flex;flex-direction:column;height:100%;min-height:0;background:var(--bg)}
+.persona-bar{display:flex;align-items:center;gap:6px;padding:8px 20px;border-bottom:1px solid var(--line);background:var(--card);flex-wrap:wrap}
+.persona-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:var(--subtle);color:var(--muted);font-size:12px;font-weight:600;cursor:pointer;transition:all .12s}
+.persona-pill:hover{border-color:var(--accent);color:var(--txt)}
+.persona-pill.on{background:var(--pri-bg);border-color:var(--accent);color:var(--accent)}
+.persona-pill i{width:7px;height:7px;border-radius:50%;display:inline-block}
+.chat-feed{flex:1;overflow:auto;padding:18px 24px;display:flex;flex-direction:column;gap:14px}
+.chat-feed > .ag-msg-bot, .chat-feed > .ag-think-card{max-width:920px;width:100%;margin:0 auto}
+.chat-feed > .ag-msg-user{max-width:740px;margin-right:max(0px, calc((100% - 920px) / 2))}
+.welcome-box{max-width:860px;margin:10px auto;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px 22px}
+.welcome-box h2{margin:0 0 6px;font-size:17px}
+.welcome-box p{margin:0 0 14px;font-size:13px;color:var(--sub);line-height:1.6}
+.prompt-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+@media(max-width:700px){.prompt-grid{grid-template-columns:1fr}}
+.prompt-card{border:1px solid var(--line);background:var(--subtle);border-radius:8px;padding:10px 12px;cursor:pointer;text-align:left;transition:border-color .15s}
+.prompt-card:hover{border-color:var(--accent);background:var(--card)}
+.prompt-card b{display:block;font-size:12.5px;color:var(--txt);margin-bottom:3px}
+.prompt-card span{font-size:11.5px;color:var(--muted)}
+.msg{max-width:880px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:6px}
+.msg.user{align-items:flex-end}
+.msg-bubble{padding:12px 15px;border-radius:11px;font-size:13px;line-height:1.65;max-width:100%;word-break:break-word}
+.msg.user .msg-bubble{background:var(--accent);color:#fff;border-bottom-right-radius:3px}
+.msg.assistant .msg-bubble{background:var(--card);border:1px solid var(--line);color:var(--txt);border-bottom-left-radius:3px;width:100%}
+.msg-bubble h3{margin:4px 0 8px;font-size:14.5px;color:var(--txt)}
+.msg-bubble ul{margin:6px 0;padding-left:18px}
+.msg-bubble pre{background:var(--code-bg);color:var(--code-fg);padding:10px 12px;border-radius:7px;overflow:auto;font:12px/1.5 var(--mono)}
+.msg-bubble code{font-family:var(--mono);font-size:12px;background:var(--subtle);padding:1px 4px;border-radius:4px}
+.msg-bubble pre code{background:none;padding:0}
+.msg-bubble table{width:100%;border-collapse:collapse;margin:8px 0;font-size:12px}
+.msg-bubble th,.msg-bubble td{border:1px solid var(--line);padding:5px 8px;text-align:left}
+.msg-bubble th{background:var(--subtle);color:var(--muted)}
+.trace-details{border:1px solid var(--line);border-radius:8px;background:var(--subtle);padding:6px 10px;font-size:12px}
+.trace-details summary{cursor:pointer;font-weight:600;color:var(--sub)}
+.trace-pre{background:var(--code-bg);color:var(--code-fg);padding:9px 11px;border-radius:6px;font:11.5px/1.45 var(--mono);max-height:240px;overflow:auto;margin-top:6px;white-space:pre-wrap}
+.chip-row{display:flex;gap:7px;flex-wrap:wrap;margin-top:4px}
+.chat-composer{border-top:1px solid var(--line);background:var(--card);padding:10px 20px 14px;display:flex;gap:10px;align-items:center;flex:none}
+.chat-composer textarea{flex:1;height:44px;min-height:44px;max-height:120px;resize:none;border:1px solid var(--line);border-radius:9px;padding:10px 12px;font:13px/1.4 inherit;background:var(--bg);color:var(--txt);outline:none}
+.chat-composer textarea:focus{border-color:var(--accent)}
+
+/* MCP Tools & Skills & Sandbox panes */
+.panel-scroll{flex:1;overflow:auto;padding:18px 22px 40px;width:100%}
+.mcp-grid{display:grid;grid-template-columns:360px 1fr;gap:16px;align-items:start}
+@media(max-width:960px){.mcp-grid{grid-template-columns:1fr}}
+.tool-list{display:flex;flex-direction:column;gap:8px}
+.tool-card{border:1px solid var(--line);border-radius:9px;padding:10px 12px;background:var(--card);cursor:pointer;text-align:left;width:100%}
+.tool-card:hover,.tool-card.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--pri-bg)}
+.tool-card .top{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px}
+.tool-card .nm{font:600 13px var(--mono);color:var(--txt)}
+.tool-card .desc{font-size:12px;color:var(--sub);line-height:1.45}
+.pill{display:inline-flex;align-items:center;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:600}
+.p-ok{background:rgba(16,185,129,.14);color:var(--ok)}
+.p-info{background:var(--pri-bg);color:var(--accent)}
+.p-err{background:rgba(239,68,68,.14);color:var(--red)}
+.p-muted{background:var(--subtle);color:var(--sub)}
+.box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
+.box textarea{width:100%;box-sizing:border-box;min-height:110px;border:1px solid var(--line);border-radius:7px;padding:10px;font:12.5px/1.5 var(--mono);background:var(--bg);color:var(--txt)}
+.skill-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px}
+@media(max-width:1100px){.skill-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:680px){.skill-grid{grid-template-columns:1fr}}
+.skill-card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:13px 14px;display:flex;flex-direction:column;gap:6px;cursor:pointer}
+.skill-card:hover{border-color:var(--accent)}
+.skill-card h4{margin:0;font:600 13.5px var(--mono);color:var(--txt)}
+.skill-card p{margin:0;font-size:12px;color:var(--sub);line-height:1.5;flex:1}
+</style>
+<link rel="stylesheet" href="inspections.css?v=5.1.0">
+<script defer src="inspections.js?v=5.1.0"></script>
+</head>
+<body>
+<aside class="app-rail" id="app-rail" aria-label="平台导航">
+  <nav aria-label="主导航">
+    <div class="nav-group" role="group" aria-label="决策与协作">
+      <a class="navtab" href="portal.html" data-product="shared"><span class="nav-label">智能工作台</span></a>
+      <a class="navtab" href="cockpit.html" data-product="business"><span class="nav-label">经营驾驶舱</span></a>
+      <a class="navtab" href="reports.html" data-product="shared"><span class="nav-label">经营报告</span></a>
+      <a class="navtab" href="kb.html" data-product="shared"><span class="nav-label">团队知识库</span></a>
+      <a class="navtab" href="agent.html" aria-current="page" data-product="shared"><span class="nav-label">源启智能体</span></a>
+    </div>
+    <div class="nav-group" role="group" aria-label="分析与业务">
+      <a class="navtab" href="index.html" data-product="business"><span class="nav-label">指标查询</span></a>
+      <div class="nav-branch">
+        <a class="navtab" href="metrics.html" data-product="shared"><span class="nav-label">指标体系</span></a>
+        <button type="button" class="nav-expand" aria-label="指标体系子菜单" aria-expanded="false" aria-controls="sub-metrics"></button>
+        <div class="nav-children" id="sub-metrics" hidden>
+          <a href="metrics.html" data-product="shared">指标目录与口径</a>
+          <a href="mindmap.html" data-product="business">指标体系树</a>
+          <a href="dimensions.html" data-product="warehouse">维度管理</a>
+        </div>
+      </div>
+      <a class="navtab" href="explore.html" data-product="business"><span class="nav-label">明细分析</span></a>
+      <a class="navtab" href="reconcile.html" data-product="business"><span class="nav-label">业财对账</span><span class="navbadge" id="recon-badge" style="display:none"></span></a>
+      <a class="navtab" href="bulu.html" data-product="business"><span class="nav-label">数据补录</span></a>
+    </div>
+    <div class="nav-group" role="group" aria-label="治理与运维">
+      <div class="nav-branch">
+        <a class="navtab" href="catalog.html" data-product="warehouse"><span class="nav-label">资产与标准</span></a>
+        <button type="button" class="nav-expand" aria-label="资产与标准子菜单" aria-expanded="false" aria-controls="sub-catalog"></button>
+        <div class="nav-children" id="sub-catalog" hidden>
+          <a href="catalog.html" data-product="warehouse">资产目录</a>
+          <a href="mdm.html" data-product="warehouse">主数据</a>
+          <a href="standards.html" data-product="warehouse">数据标准与码表</a>
+        </div>
+      </div>
+      <div class="nav-branch">
+        <a class="navtab" href="lineage.html" data-product="warehouse"><span class="nav-label">血缘与研发</span></a>
+        <button type="button" class="nav-expand" aria-label="血缘与研发子菜单" aria-expanded="false" aria-controls="sub-lineage"></button>
+        <div class="nav-children" id="sub-lineage" hidden>
+          <a href="lineage.html" data-product="warehouse">数据血缘</a>
+          <a href="ontology.html" data-product="warehouse">本体图谱</a>
+          <a href="devstudio.html" data-product="warehouse">数仓研发</a>
+        </div>
+      </div>
+      <div class="nav-branch">
+        <a class="navtab" href="alerts.html" data-product="warehouse"><span class="nav-label">数据质量</span><span class="navbadge" id="alert-badge" style="display:none"></span></a>
+        <button type="button" class="nav-expand" aria-label="数据质量子菜单" aria-expanded="false" aria-controls="sub-alerts"></button>
+        <div class="nav-children" id="sub-alerts" hidden>
+          <a href="alerts.html" data-product="warehouse">质量预警</a>
+          <a href="rules.html" data-product="warehouse">检核规则</a>
+          <a href="quality-report.html" data-product="warehouse">质量月报</a>
+        </div>
+      </div>
+      <a class="navtab" href="ops.html" data-product="warehouse"><span class="nav-label">自动运维</span><span class="navbadge" id="ops-badge" style="display:none"></span></a>
+    </div>
+  </nav>
+</aside>
+<div class="rail-scrim" hidden></div>
+
+<header class="work-heading">
+  <div class="work-title"><h1>源启智能体</h1></div>
+  <div class="heading-actions">
+    <span class="sync-meta" id="ag-engine-badge">正在读取工具…</span>
+    <button type="button" class="btn sm" id="btn-new-chat">+ 新建对话</button>
+  </div>
+</header>
+
+<div class="ag-wrap">
+  <nav class="ag-subtabs" id="ag-tabs" aria-label="智能体工作方式">
+    <button type="button" class="on" data-pane="inspections">自动巡检</button>
+    <button type="button" data-pane="chat">智能问答</button>
+    <button type="button" data-pane="mcp">工具调试</button>
+    <button type="button" data-pane="skills">技能目录</button>
+    <button type="button" data-pane="sandbox">生成文件</button>
+  </nav>
+
+  <section class="ag-pane on" id="pane-inspections">
+    <section class="iw" data-inspections="history" data-role="" aria-label="智能体巡检">正在读取巡检记录…</section>
+  </section>
+  <section class="ag-pane" id="pane-chat">
+    <div class="chat-layout">
+      <aside class="chat-side">
+        <button type="button" class="btn sm" id="btn-side-new" style="width:100%">+ 新建会话</button>
+        <input id="sess-kw" placeholder="筛选历史会话…" style="height:29px;border:1px solid var(--line);border-radius:7px;padding:0 9px;background:var(--card);color:var(--txt);font-size:12px">
+        <div style="display:flex;align-items:center;justify-content:space-between;font-size:11.5px;color:var(--muted);margin-top:2px">
+          <span>历史会话</span>
+          <button type="button" id="btn-clear-sess" style="border:0;background:transparent;color:var(--muted);font-size:11px;cursor:pointer;padding:0">清空</button>
+        </div>
+        <div id="session-list" style="display:flex;flex-direction:column;gap:4px"></div>
+      </aside>
+      <div class="chat-main">
+        <div class="persona-bar" id="persona-bar">
+          <span style="font-size:11.5px;color:var(--muted);margin-right:2px">专员角色：</span>
+          <button type="button" class="persona-pill on" data-persona="auto"><i style="background:var(--accent)"></i>自动选择</button>
+          <button type="button" class="persona-pill" data-persona="analyst"><i style="background:#315efb"></i>问数分析师</button>
+          <button type="button" class="persona-pill" data-persona="auditor"><i style="background:#d97706"></i>业财审计官</button>
+          <button type="button" class="persona-pill" data-persona="ops"><i style="background:#059669"></i>自动运维官</button>
+          <button type="button" class="persona-pill" data-persona="architect"><i style="background:#7c3aed"></i>数仓架构师</button>
+        </div>
+        <div class="chat-feed" id="chat-feed">
+          <div class="welcome-box" id="welcome-box">
+            <h2>想查什么数据？</h2>
+            <p>输入业务问题，或从下面的常用任务开始。源启会根据问题选择专员。</p>
+            <div class="prompt-grid">
+              <button class="prompt-card" data-space="business" data-q="对比存款余额和贷款余额近 30 天趋势"><b>对比存贷款走势</b><span>查看近 30 天的双指标走势</span></button>
+              <button class="prompt-card" data-space="business" data-q="检查当前业财对账差异并给出根因"><b>核对业财差额</b><span>检查规则、科目和差异原因</span></button>
+              <button class="prompt-card" data-space="warehouse" data-q="帮我做一次全栈自动运维体检"><b>检查运维状况</b><span>查看调度和质量问题</span></button>
+              <button class="prompt-card" data-space="warehouse" data-q="查看 dwd.dwd_sts_dep 表结构与本体关系"><b>追溯表结构与血缘</b><span>查看存款明细表的上下游关系</span></button>
+              <button class="prompt-card" data-space="business" data-q="核查当前同业客户授信补录任务进度与待审核明细"><b>查看授信补录</b><span>核对待审核记录和已核准额度</span></button>
+              <button class="prompt-card" data-space="business" data-q="在知识库中检索指标口径规范"><b>检索业务口径</b><span>查找团队知识库中的指标规范</span></button>
+            </div>
+          </div>
+        </div>
+        <div class="chat-composer">
+          <textarea id="chat-input" placeholder="输入指标、日期或需要核对的科目…"></textarea>
+          <button type="button" class="btn" id="btn-send">发送</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Pane 2: MCP Sandbox -->
+  <section class="ag-pane" id="pane-mcp">
+    <div class="panel-scroll">
+      <div class="mcp-grid">
+        <div class="tool-list" id="mcp-tool-list"></div>
+        <div class="box">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">
+            <div>
+              <h3 style="margin:0;font-family:var(--mono)" id="mcp-sel-name">请选择左侧 MCP 工具</h3>
+              <div style="font-size:12px;color:var(--muted);margin-top:2px" id="mcp-sel-desc">点击任意工具查看入参模板并在线真实执行</div>
+            </div>
+            <span class="pill p-ok">只读护栏已启用</span>
+          </div>
+          <div style="font-size:12px;color:var(--muted);margin-bottom:6px">JSON 入参（可直接修改测试，例如将 db_query 改为 <code>DROP TABLE</code> 测试安全拦截）：</div>
+          <textarea id="mcp-args-json">{}</textarea>
+          <div style="display:flex;gap:8px;margin-top:10px;align-items:center">
+            <button type="button" class="btn sm" id="btn-run-tool">在线执行工具</button>
+            <button type="button" class="btn ghost sm" id="btn-test-block">测试写 SQL 护栏拦截</button>
+            <span style="font-size:12px;color:var(--muted)" id="mcp-run-meta"></span>
+          </div>
+          <pre class="trace-pre" id="mcp-output" style="max-height:420px;margin-top:12px">等待调用…</pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Pane 3: Skills -->
+  <section class="ag-pane" id="pane-skills">
+    <div class="panel-scroll">
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <input id="skill-kw" placeholder="检索技能名称或描述（如 finance / sql / excel / cockpit）…" style="height:34px;border:1px solid var(--line);border-radius:7px;padding:0 11px;min-width:280px;background:var(--card);color:var(--txt)">
+        <div id="skill-cats" style="display:flex;gap:6px;flex-wrap:wrap"></div>
+      </div>
+      <div class="skill-grid" id="skill-grid"></div>
+    </div>
+  </section>
+
+  <!-- Pane 4: Sandbox Workspace -->
+  <section class="ag-pane" id="pane-sandbox">
+    <div class="panel-scroll">
+      <div class="box">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+          <div>
+            <h3 style="margin:0">隔离分析沙箱落盘文件（<code>data/agent_workspace/_data/</code>）</h3>
+            <div style="font-size:12px;color:var(--muted);margin-top:2px">通过 <code>db_query(export_csv=true)</code> 或对话“导出 CSV”生成的脱敏数据快照</div>
+          </div>
+          <button type="button" class="btn ghost sm" id="btn-refresh-files">刷新清单</button>
+        </div>
+        <div id="sandbox-files"></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+(function(){
+  const { esc, toast, apiGet, apiPost, openModal, renderAgentMessage, renderAgentThinking } = window.Platform;
+  const {space, warehouse} = Platform;
+  const sessions = 'agent/sessions?space=' + space;
+  const hide = warehouse ? ['analyst','auditor'] : ['ops','architect'];
+  for (const key of hide) document.querySelector(`[data-persona="${key}"]`).remove();
+  for (const btn of document.querySelectorAll('.prompt-card')) {
+    if (btn.dataset.space !== space) btn.remove();
+  }
+  if (warehouse) {
+    document.querySelector('#chat-input').placeholder='输入任务、问题表或待核查的字段…';
+    document.querySelector('#welcome-box h2').textContent = '今天要检查什么？';
+    document.querySelector('#welcome-box p').textContent = '选择运维或研发任务，核对问题表、字段和上下游依赖。';
+  } else {
+    document.querySelectorAll('#ag-tabs [data-pane="mcp"],#ag-tabs [data-pane="skills"],#ag-engine-badge').forEach(el=>el.hidden=true);
+  }
+  let OVERVIEW = null, CURRENT_SESSION = '', ACTIVE_TOOL = null, ACTIVE_CAT = '', ACTIVE_PERSONA = 'auto';
+
+  document.getElementById('persona-bar').addEventListener('click', e => {
+    const btn = e.target.closest('button[data-persona]');
+    if (!btn) return;
+    ACTIVE_PERSONA = btn.dataset.persona;
+    document.querySelectorAll('#persona-bar .persona-pill').forEach(b => b.classList.toggle('on', b === btn));
+  });
+
+  document.getElementById('ag-tabs').addEventListener('click', e => {
+    const btn = e.target.closest('button[data-pane]');
+    if (!btn) return;
+    document.querySelectorAll('#ag-tabs button').forEach(b => b.classList.toggle('on', b === btn));
+    document.querySelectorAll('.ag-pane').forEach(p => p.classList.toggle('on', p.id === 'pane-' + btn.dataset.pane));
+    if (btn.dataset.pane === 'skills') loadSkills();
+    if (btn.dataset.pane === 'sandbox') loadSandboxFiles();
+  });
+
+  function renderMd(md) {
+    let s = esc(md || '');
+    s = s.replace(/```(\w*)\n([\s\S]*?)```/g, (_, lang, code) => `<pre><code>${code}</code></pre>`);
+    s = s.replace(/^### (.+)$/gm, '<h3>$1</h3>');
+    s = s.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+    s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+    // Simple markdown table support
+    s = s.replace(/((?:^\|.+\|\n)+)/gm, block => {
+      const rows = block.trim().split('\n').filter(r => !/^\|[\s\-|:]+\|$/.test(r));
+      if (!rows.length) return block;
+      const toCells = (line, tag) => '<tr>' + line.slice(1, -1).split('|').map(c => `<${tag}>${c.trim()}</${tag}>`).join('') + '</tr>';
+      return `<table><thead>${toCells(rows[0], 'th')}</thead><tbody>${rows.slice(1).map(r => toCells(r, 'td')).join('')}</tbody></table>`;
+    });
+    s = s.replace(/^- (.+)$/gm, '<li>$1</li>');
+    s = s.replace(/(<li>[\s\S]*?<\/li>)/g, '<ul>$1</ul>').replace(/<\/ul>\s*<ul>/g, '');
+    return s.replace(/\n/g, '<br>');
+  }
+
+  const welcome = document.getElementById('welcome-box');
+  let LAST_USER_Q = '';
+  function appendMsg(m) {
+    const wb = document.getElementById('welcome-box');
+    if (wb) wb.style.display = 'none';
+    const feed = document.getElementById('chat-feed');
+    if (m.role === 'user') {
+      LAST_USER_Q = m.content || LAST_USER_Q;
+      const div = document.createElement('div');
+      div.className = 'ag-msg-user';
+      div.textContent = m.content || '';
+      feed.appendChild(div);
+    } else {
+      const card = renderAgentMessage(m, { onSuggest: sendChat });
+      const actBar = card.querySelector('.ag-act-bar') || (() => {
+        const b = document.createElement('div');
+        b.className = 'ag-act-bar';
+        card.appendChild(b);
+        return b;
+      })();
+      const repBtn = document.createElement('button');
+      repBtn.type = 'button';
+      repBtn.className = 'ag-act-btn';
+      repBtn.textContent = '📄 转为动态活报告';
+      const promptSnap = LAST_USER_Q || '集团经营与专项分析动态活报告';
+      repBtn.onclick = async () => {
+        repBtn.disabled = true; repBtn.textContent = '装配活报告中…';
+        try {
+          const res = await apiPost('studio/scenarios', { prompt: promptSnap + ' PPT', space });
+          toast(`已生成活报告「${res.title}」，正在打开…`, true);
+          location.href = res.href;
+        } catch (err) {
+          toast('生成活报告失败：' + err.message);
+          repBtn.disabled = false; repBtn.textContent = '📄 转为动态活报告';
+        }
+      };
+      actBar.appendChild(repBtn);
+      feed.appendChild(card);
+    }
+    feed.scrollTop = feed.scrollHeight;
+  }
+
+  async function sendChat(text) {
+    const q = (text || document.getElementById('chat-input').value || '').trim();
+    if (!q || document.getElementById('btn-send').disabled) return;
+    document.getElementById('chat-input').value = '';
+    appendMsg({ role: 'user', content: q });
+    const feed = document.getElementById('chat-feed');
+    const pNames = { auto: '智能体路由中枢', analyst: '问数分析师', auditor: '业财审计官', ops: '自动运维官', architect: '数仓架构师' };
+    const think = renderAgentThinking(pNames[ACTIVE_PERSONA] || '企业数据智能体');
+    feed.appendChild(think);
+    feed.scrollTop = feed.scrollHeight;
+    const btn = document.getElementById('btn-send');
+    btn.disabled = true; btn.textContent = '推理中…';
+    try {
+      const res = await apiPost('agent/chat', { message: q, session_id: CURRENT_SESSION, persona: ACTIVE_PERSONA, page_context: {space} });
+      CURRENT_SESSION = res.session_id;
+      think.remove();
+      appendMsg({
+        role: 'assistant',
+        content: res.answer,
+        persona: res.persona,
+        plan: res.plan,
+        visuals: res.visuals,
+        actions: res.actions,
+        tools: res.tools,
+        links: res.links,
+        suggestions: res.suggestions,
+      });
+      loadSessions();
+    } catch (e) {
+      think.remove();
+      toast('智能体执行失败：' + e.message);
+    } finally {
+      btn.disabled = false; btn.textContent = '发送';
+    }
+  }
+
+  let ALL_SESSIONS = [];
+  function renderSessionList() {
+    const kw = (document.getElementById('sess-kw')?.value || '').trim().toLowerCase();
+    const rows = ALL_SESSIONS.filter(s => !kw || (s.title || '').toLowerCase().includes(kw));
+    document.getElementById('session-list').innerHTML = rows.length ? rows.map(s => `
+      <div class="sess-item ${s.id === CURRENT_SESSION ? 'on' : ''}" data-sess="${esc(s.id)}">
+        <div style="min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
+          <div>${esc(s.title)}</div>
+          <small>${esc((s.updated_at || '').slice(5, 16).replace('T', ' '))}</small>
+        </div>
+        <button type="button" class="sess-del" data-del-sess="${esc(s.id)}" title="删除会话">×</button>
+      </div>`).join('') : '<div style="font-size:12px;color:var(--muted);padding:8px 2px">暂无匹配历史会话</div>';
+  }
+
+  async function loadSessions() {
+    try {
+      ALL_SESSIONS = await apiGet(sessions);
+      renderSessionList();
+    } catch {}
+  }
+
+  async function openSession(sid) {
+    CURRENT_SESSION = sid;
+    const msgs = await apiGet('agent/sessions/' + encodeURIComponent(sid));
+    const feed = document.getElementById('chat-feed');
+    feed.innerHTML = '';
+    msgs.forEach(appendMsg);
+    loadSessions();
+  }
+
+  function resetChat() {
+    CURRENT_SESSION = '';
+    history.replaceState(null, '', '?tab=chat&space='+space);
+    const feed = document.getElementById('chat-feed');
+    const wb = welcome;
+    LAST_USER_Q = '';
+    feed.innerHTML = '';
+    if (wb) { wb.style.display = ''; feed.appendChild(wb); }
+    loadSessions();
+  }
+
+  function renderTools(tools) {
+    document.getElementById('mcp-tool-list').innerHTML = tools.map(t => `
+      <button class="tool-card ${ACTIVE_TOOL && ACTIVE_TOOL.name === t.name ? 'on' : ''}" data-tool="${esc(t.name)}">
+        <div class="top"><span class="nm">${esc(t.name)}</span><span class="pill ${t.server === 'cross_db_mcp' ? 'p-ok' : 'p-info'}">${t.server === 'cross_db_mcp' ? '跨库只读' : esc(t.category)}</span></div>
+        <div class="desc">${esc(t.summary)}</div>
+      </button>`).join('');
+  }
+
+  function selectTool(name) {
+    if (!OVERVIEW) return;
+    ACTIVE_TOOL = (OVERVIEW.tools || []).find(t => t.name === name);
+    if (!ACTIVE_TOOL) return;
+    renderTools(OVERVIEW.tools);
+    document.getElementById('mcp-sel-name').textContent = ACTIVE_TOOL.name;
+    document.getElementById('mcp-sel-desc').textContent = ACTIVE_TOOL.summary;
+    document.getElementById('mcp-args-json').value = JSON.stringify(ACTIVE_TOOL.example || {}, null, 2);
+  }
+
+  async function runActiveTool(overrideName, overrideArgs) {
+    const name = overrideName || (ACTIVE_TOOL && ACTIVE_TOOL.name);
+    if (!name) return toast('请先选择左侧 MCP 工具');
+    let args = overrideArgs;
+    if (!args) {
+      try { args = JSON.parse(document.getElementById('mcp-args-json').value || '{}'); }
+      catch (e) { return toast('JSON 入参格式错误：' + e.message); }
+    }
+    document.getElementById('mcp-run-meta').textContent = '执行中…';
+    const res = await apiPost('agent/tool', { tool: name, args });
+    document.getElementById('mcp-run-meta').textContent = `${res.ok ? '执行成功' : '已拦截/失败'} · ${res.elapsed_ms}ms`;
+    document.getElementById('mcp-output').textContent = JSON.stringify(res, null, 2);
+    if (res.ok && res.result && res.result.exported_csv) {
+      toast('查询结果已安全落盘至沙箱：' + res.result.exported_csv, true);
+    }
+  }
+
+  async function loadSkills() {
+    const kw = document.getElementById('skill-kw').value.trim();
+    const qs = new URLSearchParams();
+    if (ACTIVE_CAT) qs.set('category', ACTIVE_CAT);
+    if (kw) qs.set('keyword', kw);
+    const d = await apiGet('agent/skills?' + qs.toString());
+    document.getElementById('skill-cats').innerHTML =
+      `<button class="btn ${!ACTIVE_CAT ? 'sm' : 'ghost sm'}" data-cat="">全部 (${d.total})</button>` +
+      (d.categories || []).map(c => `<button class="btn ${ACTIVE_CAT === c.name ? 'sm' : 'ghost sm'}" data-cat="${esc(c.name)}">${esc(c.name)} (${c.count})</button>`).join('');
+    document.getElementById('skill-grid').innerHTML = (d.skills || []).map(s => `
+      <div class="skill-card" data-skill="${esc(s.id)}">
+        <div style="display:flex;justify-content:space-between;gap:6px;align-items:center">
+          <span class="pill p-info">${esc(s.category)}</span>
+          <span style="font-size:11px;color:var(--muted)">${esc(s.pack)}</span>
+        </div>
+        <h4>${esc(s.name)}</h4>
+        <p>${esc(s.description)}</p>
+      </div>`).join('');
+    window._SKILLS_CACHE = d.skills || [];
+  }
+
+  async function loadSandboxFiles() {
+    const files = await apiGet('agent/workspace/files');
+    const el = document.getElementById('sandbox-files');
+    el.innerHTML = files.length ? `<table style="width:100%;border-collapse:collapse;font-size:13px">
+      <thead><tr style="border-bottom:1px solid var(--line);text-align:left"><th style="padding:8px">文件名</th><th style="padding:8px">大小</th><th style="padding:8px">落盘时间</th><th style="padding:8px">下载</th></tr></thead>
+      <tbody>${files.map(f => `<tr style="border-bottom:1px solid var(--line2)">
+        <td style="padding:8px;font-family:var(--mono)">${esc(f.name)}</td>
+        <td style="padding:8px;font-family:var(--mono)">${f.size_bytes} B</td>
+        <td style="padding:8px;font-family:var(--mono)">${esc(f.updated_at)}</td>
+        <td style="padding:8px"><a class="btn ghost sm" href="../api/agent/workspace/download/${encodeURIComponent(f.name)}">下载 CSV</a></td>
+      </tr>`).join('')}</tbody></table>`
+      : '<div style="padding:20px;color:var(--muted)">暂无落盘文件。在对话中点击「只读 SQL 查数并安全落盘 CSV」或在 MCP 沙箱中将 <code>export_csv</code> 设为 <code>true</code> 即可生成。</div>';
+  }
+
+  document.body.addEventListener('click', async e => {
+    const delS = e.target.closest('[data-del-sess]');
+    if (delS) {
+      e.stopPropagation();
+      const sid = delS.dataset.delSess;
+      await Platform.apiDelete('agent/sessions/' + encodeURIComponent(sid));
+      if (CURRENT_SESSION === sid) resetChat(); else loadSessions();
+      return;
+    }
+    const qBtn = e.target.closest('[data-q]');
+    if (qBtn) return sendChat(qBtn.dataset.q);
+    const sBtn = e.target.closest('[data-sess]');
+    if (sBtn) return openSession(sBtn.dataset.sess);
+    const tBtn = e.target.closest('[data-tool]');
+    if (tBtn) return selectTool(tBtn.dataset.tool);
+    const cBtn = e.target.closest('[data-cat]');
+    if (cBtn) { ACTIVE_CAT = cBtn.dataset.cat; return loadSkills(); }
+    const skCard = e.target.closest('[data-skill]');
+    if (skCard) {
+      const sk = (window._SKILLS_CACHE || []).find(x => x.id === skCard.dataset.skill);
+      if (sk) {
+        openModal({
+          title: `技能规范 · ${sk.name} (${sk.category})`,
+          wide: true,
+          bodyHtml: `<div style="margin-bottom:8px;color:var(--sub)">${esc(sk.description)}</div><pre class="trace-pre" style="max-height:460px">${esc(sk.preview)}</pre>`,
+        });
+      }
+    }
+  });
+
+  document.getElementById('btn-send').onclick = () => sendChat();
+  document.getElementById('chat-input').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendChat(); }
+  });
+  const showChat = () => document.querySelector('#ag-tabs [data-pane="chat"]').click();
+  document.getElementById('btn-new-chat').onclick = () => { showChat(); resetChat(); };
+  document.getElementById('btn-side-new').onclick = resetChat;
+  document.getElementById('sess-kw').addEventListener('input', renderSessionList);
+  document.getElementById('btn-clear-sess').onclick = async () => {
+    if (!ALL_SESSIONS.length) return;
+    if (!confirm('确认清空当前空间的历史会话吗？')) return;
+    await Platform.apiDelete(sessions);
+    toast('已清空历史会话', true);
+    resetChat();
+  };
+  document.getElementById('btn-run-tool').onclick = () => runActiveTool();
+  document.getElementById('btn-test-block').onclick = () => {
+    selectTool('db_query');
+    const bad = { sql: 'DELETE FROM dwd.dwd_sts_dep WHERE 1=1', limit: 10 };
+    document.getElementById('mcp-args-json').value = JSON.stringify(bad, null, 2);
+    runActiveTool('db_query', bad);
+  };
+  document.getElementById('skill-kw').addEventListener('input', () => loadSkills());
+  document.getElementById('btn-refresh-files').onclick = () => loadSandboxFiles();
+
+  async function init() {
+    OVERVIEW = await apiGet('agent/overview');
+    const badge = document.getElementById('ag-engine-badge');
+    badge.textContent = `${OVERVIEW.tool_count} MCP · ${OVERVIEW.skill_count} 技能`;
+    badge.title = `${OVERVIEW.tool_count} MCP 工具 · ${OVERVIEW.skill_count} 项企业技能 · ${OVERVIEW.engine_mode === 'deepseek_harness' ? 'DeepSeek Harness' : OVERVIEW.engine_mode === 'harness_unavailable' ? 'DeepSeek Harness 未就绪' : '本地工具'}`;
+    renderTools(OVERVIEW.tools || []);
+    if (OVERVIEW.tools && OVERVIEW.tools.length) selectTool('db_query');
+    loadSessions();
+    Platform.loadAlertBadge();
+    const params = new URLSearchParams(location.search);
+    const qsPrompt = params.get('prompt');
+    if (warehouse && params.get('tab') === 'skills') {
+      document.getElementById('skill-kw').value = params.get('kw') || '';
+      document.querySelector('#ag-tabs [data-pane="skills"]').click();
+    }
+    const hq = qsPrompt || Platform.parseHash().get('q');
+    if (hq || new URLSearchParams(location.search).get('tab') === 'chat') showChat();
+    if (hq) sendChat(hq);
+  }
+  init().catch(e => {
+    document.getElementById('ag-engine-badge').textContent = '工具信息读取失败';
+    toast(e.message);
+  });
+})();
+</script>
+</body>
+</html>

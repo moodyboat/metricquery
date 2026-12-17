@@ -1,0 +1,936 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-product="shared">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>动态活报告 · 企业数据资产与智能体平台</title>
+<link rel="icon" href="brand.svg" type="image/svg+xml">
+<link rel="stylesheet" href="platform.css?v=5.1.0">
+<script src="echarts.min.js"></script>
+<script src="platform.js?v=5.1.0"></script>
+<script defer src="vendor/qrcode-generator-1.4.4.js"></script>
+<style>
+.rp-wrap{display:grid;grid-template-columns:256px minmax(0,1fr);height:calc(100vh - 86px);min-height:560px;overflow:hidden}
+
+.rp-side{border-right:1px solid var(--line);background:var(--subtle);padding:12px;display:flex;flex-direction:column;gap:8px;overflow:auto}
+.rp-mode-tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--line2);padding:3px;border-radius:8px}
+.rp-mode-tabs button{border:0;background:transparent;padding:6px 4px;border-radius:6px;font-size:12px;font-weight:650;color:var(--muted);cursor:pointer}
+.rp-mode-tabs button.on{background:var(--card);color:var(--accent);box-shadow:0 1px 3px rgba(15,23,42,.08)}
+.rp-side-item{width:100%;text-align:left;padding:9px 10px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--txt);cursor:pointer;display:flex;flex-direction:column;gap:3px;transition:all .12s}
+.rp-side-item:hover,.rp-side-item.on{background:var(--card);border-color:var(--line)}
+.rp-side-item.on{border-color:var(--accent);box-shadow:0 2px 8px rgba(49,94,251,.08)}
+.rp-side-item b{font-size:12.5px;line-height:1.35;word-break:break-word}
+.rp-side-item small{font-size:11px;color:var(--muted);display:flex;align-items:center;justify-content:space-between;gap:6px}
+
+.rp-main{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--bg)}
+.rp-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 18px;border-bottom:1px solid var(--line);background:var(--card);flex-wrap:wrap}
+.rp-bar-l,.rp-bar-r{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.rp-bar select{height:30px;border:1px solid var(--line);border-radius:7px;padding:0 9px;background:var(--card);color:var(--txt);font-size:12px;font-family:var(--mono)}
+.rp-seg{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden;background:var(--subtle)}
+.rp-seg button{border:0;background:transparent;padding:5px 10px;font-size:11.5px;font-weight:600;color:var(--muted);cursor:pointer}
+.rp-seg button.on{background:var(--accent);color:#fff}
+
+.rp-canvas{flex:1;overflow:auto;padding:18px 24px 36px;display:flex;flex-direction:column;align-items:center;gap:14px}
+.rp-canvas.mobile-mode{background:color-mix(in srgb,var(--txt) 6%,var(--bg))}
+.rp-canvas.mobile-mode .rp-stage{width:392px !important;max-width:392px !important;border:8px solid #1e293b;border-radius:28px;box-shadow:0 20px 50px rgba(15,23,42,.28);padding:14px 12px !important}
+.rp-canvas.mobile-mode .rp-kpi-grid,.rp-canvas.mobile-mode .cover-grid{grid-template-columns:1fr !important}
+.rp-canvas.mobile-mode .rp-dual{grid-template-columns:1fr !important}
+
+/* Live Blue Variable Capsule */
+.live-var{
+  display:inline-flex;align-items:center;gap:4px;padding:1px 7px;margin:0 2px;
+  border-radius:5px;border:1px solid rgba(37,99,235,.32);
+  background:rgba(37,99,235,.10);color:#1d4ed8;
+  font:700 1em/1.45 var(--mono,ui-monospace,Menlo,monospace);font-variant-numeric:tabular-nums;
+  cursor:pointer;vertical-align:baseline;transition:all .14s;
+}
+[data-theme="midnight"] .live-var{background:rgba(96,165,250,.18);color:#93c5fd;border-color:rgba(147,197,253,.4)}
+.live-var::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.75}
+.live-var:hover{background:#2563eb;color:#fff;border-color:#2563eb;transform:translateY(-0.5px);box-shadow:0 3px 10px rgba(37,99,235,.28)}
+.live-flash{animation:varPulse .7s ease}
+@keyframes varPulse{0%{box-shadow:0 0 0 0 rgba(37,99,235,.55)}100%{box-shadow:0 0 0 10px rgba(37,99,235,0)}}
+
+/* PPT Slide Presentation Stage */
+.rp-stage{width:min(1040px,100%);background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 30px rgba(15,23,42,.07);overflow:hidden;position:relative}
+.ppt-slide{padding:26px 32px 22px;min-height:480px;display:flex;flex-direction:column;gap:14px}
+.ppt-top-accent{height:5px;background:linear-gradient(90deg,#1d4ed8,#3b82f6,#0ea5e9)}
+.ppt-kicker{display:inline-flex;align-items:center;gap:8px;font-size:11.5px;font-weight:700;color:var(--accent);letter-spacing:.04em}
+.ppt-title{margin:0;font-size:23px;font-weight:800;line-height:1.3;color:var(--txt)}
+.ppt-sub{font-size:13px;color:var(--muted);line-height:1.55}
+.ppt-para{margin:0;font-size:14px;line-height:1.85;color:var(--txt)}
+.cover-grid{display:grid;grid-template-columns:1.25fr 1fr;gap:20px;align-items:start;margin-top:4px}
+.cover-kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.rp-kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px}
+.rp-kpi{border:1px solid var(--line);border-radius:10px;padding:11px 13px;background:var(--subtle);cursor:pointer;transition:border-color .14s,transform .12s;text-align:left}
+.rp-kpi:hover{border-color:var(--accent);transform:translateY(-1.5px);background:var(--pri-bg)}
+.rp-kpi .k{font-size:11.5px;color:var(--muted)}
+.rp-kpi .v{font-size:20px;font-weight:800;color:var(--accent);margin-top:3px;font-variant-numeric:tabular-nums}
+.rp-kpi .s{font-size:11px;color:var(--sub);margin-top:3px}
+.rp-chart-card{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--card)}
+.rp-chart-hd{font-size:12px;font-weight:650;color:var(--muted);margin-bottom:6px;display:flex;justify-content:space-between;align-items:center}
+.rp-chart{width:100%;height:240px}
+.rp-dual{display:grid;grid-template-columns:1.2fr 1fr;gap:12px}
+.ppt-foot{display:flex;align-items:center;justify-content:space-between;padding:10px 22px;border-top:1px solid var(--line);background:var(--subtle);font-size:12px;color:var(--muted)}
+.ppt-nav-btns{display:flex;align-items:center;gap:8px}
+.ppt-dots{display:flex;gap:5px}
+.ppt-dot{width:8px;height:8px;border-radius:999px;border:0;background:var(--line);cursor:pointer;padding:0;transition:all .15s}
+.ppt-dot.on{width:22px;background:var(--accent)}
+
+/* Live Editor Mode */
+.ed-box{padding:22px 28px;display:flex;flex-direction:column;gap:14px}
+.ed-var-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:10px 12px;border-radius:9px;background:var(--subtle);border:1px dashed color-mix(in srgb,var(--accent) 45%,var(--line))}
+.ed-var-pill{font-size:11.5px;padding:3px 9px;border-radius:999px;border:1px solid rgba(37,99,235,.32);background:var(--card);color:#1d4ed8;cursor:pointer;font-weight:600}
+.ed-var-pill:hover{background:#2563eb;color:#fff}
+.ed-card{border:1px solid var(--line);border-radius:10px;padding:14px;background:var(--subtle);display:flex;flex-direction:column;gap:8px}
+.ed-card-hd{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ed-inp{width:100%;border:1px solid var(--line);border-radius:7px;padding:7px 10px;background:var(--card);color:var(--txt);font:600 13.5px inherit}
+.ed-ta{width:100%;min-height:92px;border:1px solid var(--line);border-radius:7px;padding:8px 10px;background:var(--card);color:var(--txt);font:13px/1.65 inherit;resize:vertical}
+.ed-inp:focus,.ed-ta:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 2px var(--pri-bg)}
+
+/* Fullscreen Presentation Mode */
+body.present-mode .app-rail,body.present-mode .work-heading,body.present-mode .rp-side{display:none !important}
+body.present-mode .rp-wrap{grid-template-columns:1fr;height:100vh}
+body.present-mode .rp-canvas{padding:18px 32px;justify-content:center}
+body.present-mode .rp-stage{width:min(1200px,96vw)}
+
+/* Word Living Document Mode */
+.word-doc{padding:30px 38px;display:flex;flex-direction:column;gap:18px}
+.word-hd{border-bottom:2px solid var(--accent);padding-bottom:12px}
+.word-hd h1{margin:0 0 6px;font-size:23px;font-weight:800}
+.word-meta{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--muted)}
+.word-sec{display:flex;flex-direction:column;gap:10px}
+.word-sec h2{margin:0;font-size:16px;font-weight:750;padding-left:10px;border-left:3.5px solid var(--accent)}
+
+/* Conditional Highlight Table */
+.rp-tbl{width:100%;border-collapse:collapse;font-size:12.5px}
+.rp-tbl th,.rp-tbl td{padding:8px 10px;border-bottom:1px solid var(--line2);text-align:left}
+.rp-tbl th{background:var(--subtle);font-weight:650;color:var(--muted)}
+.rp-tbl td.num,.rp-tbl th.num{text-align:right;font-variant-numeric:tabular-nums}
+.tone-pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:650}
+.tone-ok{background:rgba(16,185,129,.14);color:#047857}
+.tone-warn{background:rgba(245,158,11,.15);color:#b45309}
+.tone-info{background:rgba(59,130,246,.12);color:#1d4ed8}
+
+/* Mounted Knowledge Attachments & Integrated KB Editor */
+.rp-attach{width:min(1040px,100%);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:13px 16px}
+.rp-attach-list{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.rp-att-chip{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:8px;border:1px solid var(--line);background:var(--subtle);color:var(--txt);font-size:12px;cursor:pointer}
+.rp-att-chip:hover{border-color:var(--accent);color:var(--accent);background:var(--pri-bg)}
+.kb-editor-pane{width:min(1040px,100%);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:22px 26px;display:flex;flex-direction:column;gap:12px}
+.kb-md-view{font-size:13.5px;line-height:1.8;color:var(--txt)}
+.kb-md-view h1,.kb-md-view h2,.kb-md-view h3{margin:14px 0 6px}
+.kb-md-view code{background:var(--subtle);padding:1px 5px;border-radius:4px;font-family:var(--mono);font-size:12px}
+.kb-md-view pre{background:var(--code-bg);color:var(--code-fg);padding:12px;border-radius:8px;overflow:auto;font-family:var(--mono);font-size:12px}
+.kb-md-editor{width:100%;min-height:420px;border:1px solid var(--line);border-radius:8px;padding:14px;background:var(--bg);color:var(--txt);font:13px/1.65 var(--mono);resize:vertical}
+.rp-canvas>*{flex-shrink:0;min-width:0}
+.rp-wrap{height:calc(100dvh - 82px)}
+.rp-stage{max-width:100%;overflow:auto;overflow-wrap:anywhere;container-type:inline-size}
+.rp-canvas.mobile-mode .rp-stage{width:min(392px,100%)!important}
+.rp-att-chip{max-width:100%;white-space:normal;text-align:left;overflow-wrap:anywhere}
+body.present-mode{padding-left:0!important}
+body.present-mode :is(.hub-subnav,.rp-attach){display:none!important}
+body.present-mode .rp-stage{width:min(1200px,100%)}
+body.present-mode .rp-canvas{justify-content:flex-start}
+body.present-mode .rp-stage{margin-block:auto}
+@container(max-width:760px){
+ .ppt-slide,.word-doc{padding:16px;min-height:0}
+ .cover-grid,.rp-dual{grid-template-columns:minmax(0,1fr)}
+ .rp-kpi-grid,.cover-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .ppt-title,.word-hd h1{font-size:19px}
+ .ppt-foot{flex-wrap:wrap;gap:8px;padding:10px 14px}
+ .ppt-nav-btns{gap:5px;flex-wrap:wrap}
+}
+@media(max-width:960px){
+ .rp-wrap{grid-template-columns:minmax(0,1fr);height:auto;min-height:0;overflow:visible}
+ .rp-side{padding:8px 12px;border-right:0}
+ #side-kb{max-height:230px;overflow:auto}
+ #rp-list{flex-direction:row!important;overflow:auto;padding-bottom:4px}
+ #rp-list .rp-side-item{flex:0 0 min(265px,72vw)}
+
+ .rp-bar{padding:10px 12px}
+ .rp-canvas{flex:auto;overflow:visible;padding:10px 12px 24px}
+ .rp-bar-l,.rp-bar-r{gap:6px;min-width:0}
+ .rp-bar-l>span:first-child{display:none}
+ .rp-main,.rp-side{max-width:100%;min-width:0}
+ body.present-mode .rp-canvas{padding:10px;overflow:auto}
+}
+</style>
+</head>
+<body>
+<aside class="app-rail" id="app-rail" aria-label="平台导航">
+  <nav aria-label="主导航">
+    <div class="nav-group" role="group" aria-label="决策与协作">
+      <a class="navtab" href="portal.html" data-product="shared"><span class="nav-label">智能工作台</span></a>
+      <a class="navtab" href="cockpit.html" data-product="business"><span class="nav-label">经营驾驶舱</span></a>
+      <a class="navtab" href="reports.html" aria-current="page" data-product="shared"><span class="nav-label">经营报告</span></a>
+      <a class="navtab" href="kb.html" data-product="shared"><span class="nav-label">团队知识库</span></a>
+      <a class="navtab" href="agent.html" data-product="shared"><span class="nav-label">源启智能体</span></a>
+    </div>
+    <div class="nav-group" role="group" aria-label="分析与业务">
+      <a class="navtab" href="index.html" data-product="business"><span class="nav-label">指标查询</span></a>
+      <div class="nav-branch">
+        <a class="navtab" href="metrics.html" data-product="shared"><span class="nav-label">指标体系</span></a>
+        <button type="button" class="nav-expand" aria-label="指标体系子菜单" aria-expanded="false" aria-controls="sub-metrics"></button>
+        <div class="nav-children" id="sub-metrics" hidden>
+          <a href="metrics.html" data-product="shared">指标目录与口径</a>
+          <a href="mindmap.html" data-product="business">指标体系树</a>
+          <a href="dimensions.html" data-product="warehouse">维度管理</a>
+        </div>
+      </div>
+      <a class="navtab" href="explore.html" data-product="business"><span class="nav-label">明细分析</span></a>
+      <a class="navtab" href="reconcile.html" data-product="business"><span class="nav-label">业财对账</span><span class="navbadge" id="recon-badge" style="display:none"></span></a>
+      <a class="navtab" href="bulu.html" data-product="business"><span class="nav-label">数据补录</span></a>
+    </div>
+    <div class="nav-group" role="group" aria-label="治理与运维">
+      <div class="nav-branch">
+        <a class="navtab" href="catalog.html" data-product="warehouse"><span class="nav-label">资产与标准</span></a>
+        <button type="button" class="nav-expand" aria-label="资产与标准子菜单" aria-expanded="false" aria-controls="sub-catalog"></button>
+        <div class="nav-children" id="sub-catalog" hidden>
+          <a href="catalog.html" data-product="warehouse">资产目录</a>
+          <a href="mdm.html" data-product="warehouse">主数据</a>
+          <a href="standards.html" data-product="warehouse">数据标准与码表</a>
+        </div>
+      </div>
+      <div class="nav-branch">
+        <a class="navtab" href="lineage.html" data-product="warehouse"><span class="nav-label">血缘与研发</span></a>
+        <button type="button" class="nav-expand" aria-label="血缘与研发子菜单" aria-expanded="false" aria-controls="sub-lineage"></button>
+        <div class="nav-children" id="sub-lineage" hidden>
+          <a href="lineage.html" data-product="warehouse">数据血缘</a>
+          <a href="ontology.html" data-product="warehouse">本体图谱</a>
+          <a href="devstudio.html" data-product="warehouse">数仓研发</a>
+        </div>
+      </div>
+      <div class="nav-branch">
+        <a class="navtab" href="alerts.html" data-product="warehouse"><span class="nav-label">数据质量</span><span class="navbadge" id="alert-badge" style="display:none"></span></a>
+        <button type="button" class="nav-expand" aria-label="数据质量子菜单" aria-expanded="false" aria-controls="sub-alerts"></button>
+        <div class="nav-children" id="sub-alerts" hidden>
+          <a href="alerts.html" data-product="warehouse">质量预警</a>
+          <a href="rules.html" data-product="warehouse">检核规则</a>
+          <a href="quality-report.html" data-product="warehouse">质量月报</a>
+        </div>
+      </div>
+      <a class="navtab" href="ops.html" data-product="warehouse"><span class="nav-label">自动运维</span><span class="navbadge" id="ops-badge" style="display:none"></span></a>
+    </div>
+  </nav>
+</aside>
+<div class="rail-scrim" hidden></div>
+
+<header class="work-heading">
+  <div class="work-title"><h1>动态活报告</h1></div>
+  <div class="heading-actions">
+    <button type="button" class="btn ghost sm" id="btn-new-kb-doc">+ 新建知识文档</button>
+    <button type="button" class="btn sm" id="btn-ai-new-rep">新建报告</button>
+  </div>
+</header>
+
+<div class="rp-wrap">
+  <aside class="rp-side">
+    <div class="rp-mode-tabs" id="ws-mode-tabs">
+      <button type="button" class="on" data-ws="reports">报告列表</button>
+      <button type="button" data-ws="kb">文档编辑</button>
+    </div>
+    <div id="side-reports" style="display:flex;flex-direction:column;gap:5px">
+
+      <div id="rp-list" style="display:flex;flex-direction:column;gap:5px"></div>
+    </div>
+    <div id="side-kb" style="display:none;flex-direction:column;gap:7px">
+      <input id="kb-kw" placeholder="搜索知识文档标题或正文…" style="height:30px;border:1px solid var(--line);border-radius:7px;padding:0 9px;background:var(--card);color:var(--txt);font-size:12px">
+      <div id="kb-folders" style="display:flex;flex-wrap:wrap;gap:4px"></div>
+      <div id="kb-list" style="display:flex;flex-direction:column;gap:5px"></div>
+    </div>
+  </aside>
+
+  <main class="rp-main">
+    <!-- Toolbar for Living Reports -->
+    <div class="rp-bar" id="bar-reports">
+      <div class="rp-bar-l">
+        <span style="font-size:12px;color:var(--muted)">基准日：</span>
+        <select id="asof-sel" aria-label="数据基准日"></select>
+        <div class="rp-seg" id="view-seg">
+          <button type="button" class="on" data-view="pc">PC 视图</button>
+          <button type="button" data-view="mobile">手机预览</button>
+        </div>
+        <button type="button" class="btn ghost sm" id="btn-edit-toggle">✎ 编辑正文</button>
+        <button type="button" class="btn ghost sm" id="btn-present" style="display:none">▶ 全屏演播</button>
+      </div>
+      <div class="rp-bar-r">
+        <button type="button" class="btn ghost sm" id="btn-save-ver">版本历史</button>
+        <button type="button" class="btn ghost sm" id="btn-share-rep">分享二维码</button>
+        <button type="button" class="btn ghost sm" id="btn-save-kb">沉淀知识库</button>
+        <a class="btn sm" id="btn-dl-word" href="#" style="text-decoration:none">导出 Word</a>
+      </div>
+    </div>
+
+    <!-- Toolbar for Team Knowledge Base -->
+    <div class="rp-bar" id="bar-kb" style="display:none">
+      <div class="rp-bar-l">
+        <b id="kb-cur-title" style="font-size:13.5px">团队知识文档</b>
+        <span id="kb-cur-meta" style="font-size:11.5px;color:var(--muted)">选择左侧文档查看或在线编辑</span>
+      </div>
+      <div class="rp-bar-r">
+        <button type="button" class="btn ghost sm" id="btn-kb-edit-toggle">✎ 编辑文档</button>
+        <button type="button" class="btn sm" id="btn-kb-save" style="display:none">💾 保存修改</button>
+        <a class="btn ghost sm" id="btn-kb-dl" href="#" style="text-decoration:none;display:none">下载原件</a>
+        <button type="button" class="btn danger sm" id="btn-kb-del" style="display:none">删除</button>
+      </div>
+    </div>
+
+    <div class="rp-canvas" id="rp-canvas">
+      <div class="rp-stage" id="rp-stage">
+        <div style="padding:48px;text-align:center;color:var(--muted)">正在读取报告…</div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+(function(){
+  const { esc, toast, apiGet, apiPost, apiPut, apiDelete, openModal, openCopilot, openShareModal, setChartOption } = window.Platform;
+  let WS_MODE = 'reports'; // 'reports' | 'kb'
+  let SCENARIOS = [], REPORT = null, CUR_ID = '', CUR_ASOF = '', SLIDE_IDX = 0, CHARTS = [], PRESENTING = false, EDIT_MODE = false;
+  let ACTIVE_TA = null;
+  let KB_FOLDERS = [], KB_FILES = [], KB_FOLDER_ID = null, KB_CUR = null, KB_EDIT = false;
+
+  function disposeCharts() { CHARTS.forEach(c => { try { c.dispose(); } catch {} }); CHARTS = []; }
+  function mountChart(id, opt) {
+    const el = document.getElementById(id);
+    if (!el || !window.echarts) return;
+    const ch = echarts.init(el);
+    setChartOption(ch, opt, true);
+    CHARTS.push(ch);
+  }
+
+  function renderLiveText(tpl, flash = false) {
+    const vars = (REPORT && REPORT.variables) || {};
+    const safe = esc(tpl || '').replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+    return safe.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_, k) => {
+      const v = vars[k];
+      if (!v) return k;
+      return `<button type="button" class="live-var ${flash ? 'live-flash' : ''}" data-var="${esc(k)}" title="${esc(v.label)} · 点击穿透趋势与明细">${esc(v.display)}</button>`;
+    });
+  }
+
+  function renderSimpleMd(md) {
+    const lines = String(md || '').split('\n');
+    let html = '', inPre = false;
+    for (const raw of lines) {
+      if (raw.trim().startsWith('```')) { html += inPre ? '</code></pre>' : '<pre><code>'; inPre = !inPre; continue; }
+      if (inPre) { html += esc(raw) + '\n'; continue; }
+      const s = esc(raw).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/`([^`]+)`/g, '<code>$1</code>');
+      if (raw.startsWith('### ')) html += `<h3>${s.slice(4)}</h3>`;
+      else if (raw.startsWith('## ')) html += `<h2>${s.slice(3)}</h2>`;
+      else if (raw.startsWith('# ')) html += `<h1>${s.slice(2)}</h1>`;
+      else if (raw.startsWith('> ')) html += `<blockquote style="border-left:3px solid var(--accent);padding:4px 12px;margin:8px 0;background:var(--subtle);color:var(--sub)">${esc(raw.slice(2))}</blockquote>`;
+      else if (raw.startsWith('- ') || raw.startsWith('* ')) html += `<div style="padding-left:14px">• ${s.slice(2)}</div>`;
+      else if (raw.trim()) html += `<p style="margin:6px 0">${s}</p>`;
+    }
+    return html || '<div style="color:var(--muted)">空白文档</div>';
+  }
+
+  function renderKpiStrip(keys, cls = 'rp-kpi-grid') {
+    const vars = (REPORT && REPORT.variables) || {};
+    return `<div class="${cls}">${(keys || []).map(k => {
+      const v = vars[k];
+      if (!v) return '';
+      return `<button type="button" class="rp-kpi" data-var="${esc(k)}" title="点击穿透明细与 30 期趋势">
+        <div class="k">${esc(v.label)}</div>
+        <div class="v">${esc(v.display)}</div>
+        <div class="s">${esc(v.delta || '')}</div>
+      </button>`;
+    }).join('')}</div>`;
+  }
+
+  function renderTableHtml(tbl) {
+    if (!tbl || !tbl.columns) return '';
+    return `
+      <div style="border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:4px">
+        <div style="padding:8px 12px;background:var(--subtle);font-size:12px;font-weight:650;color:var(--muted)">${esc(tbl.title || '')}</div>
+        <table class="rp-tbl">
+          <thead><tr>${tbl.columns.map((c, i) => `<th class="${i === 1 || i === 2 ? 'num' : ''}">${esc(c)}</th>`).join('')}</tr></thead>
+          <tbody>${(tbl.rows || []).map(r => `<tr>${tbl.columns.map((c, i) => {
+            if (i === tbl.columns.length - 1) return `<td><span class="tone-pill tone-${esc(r._tone || 'info')}">${esc(r[c])}</span></td>`;
+            return `<td class="${i === 1 || i === 2 ? 'num' : ''}">${esc(r[c])}</td>`;
+          }).join('')}</tr>`).join('')}</tbody>
+        </table>
+      </div>`;
+  }
+
+  function openDrillModal(varKey) {
+    const vars = (REPORT && REPORT.variables) || {};
+    const v = vars[varKey];
+    if (!v) return;
+    const cid = 'drill-ch-' + Math.random().toString(36).slice(2, 8);
+    const jumpHref = v.drill_type === 'reconcile' ? 'reconcile.html' : (v.drill_type === 'ops' ? 'ops.html' : (v.drill_type === 'rules' ? 'rules.html' : (v.metric_code ? `index.html#metric_code=${encodeURIComponent(v.metric_code)}&CURR_CD=CNY&end_dt=${CUR_ASOF}` : 'index.html')));
+    const bodyHtml = `
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px">
+        <div style="padding:10px 12px;border-radius:8px;background:var(--subtle);border:1px solid var(--line)">
+          <div style="font-size:11px;color:var(--muted)">基准日（${esc(REPORT.as_of)}）实时值</div>
+          <div style="font-size:20px;font-weight:800;color:var(--accent);margin-top:2px">${esc(v.display)}</div>
+        </div>
+        <div style="padding:10px 12px;border-radius:8px;background:var(--subtle);border:1px solid var(--line)">
+          <div style="font-size:11px;color:var(--muted)">动态变化 / 口径说明</div>
+          <div style="font-size:13px;font-weight:650;margin-top:5px">${esc(v.delta || '实时联动')}</div>
+        </div>
+        <div style="padding:10px 12px;border-radius:8px;background:var(--subtle);border:1px solid var(--line)">
+          <div style="font-size:11px;color:var(--muted)">绑定指标 / 物理源表</div>
+          <div style="font-size:12px;font-family:var(--mono);margin-top:5px;word-break:break-all">${esc(v.metric_code || v.table || '实库实时计算')}</div>
+        </div>
+      </div>
+      ${v.series && (v.series.dates || []).length ? `
+        <div style="border:1px solid var(--line);border-radius:9px;padding:10px 12px;margin-bottom:12px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:12px;color:var(--muted)">
+            <span>近 30 期实库走势（${esc(v.series.unit_label || '')}）</span>
+            <label style="display:inline-flex;align-items:center;gap:5px">参考阈值线：<input id="drill-ref-inp" type="number" step="any" placeholder="输入数值" style="width:92px;height:24px;border:1px solid var(--line);border-radius:5px;padding:0 6px;font-size:11.5px;background:var(--card);color:var(--txt)"></label>
+          </div>
+          <div id="${cid}" style="width:100%;height:215px"></div>
+        </div>` : ''}
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <a class="btn sm" href="${esc(jumpHref)}" style="text-decoration:none">进入明细 / 业务工作台 ↗</a>
+        ${v.metric_code ? `<a class="btn ghost sm" href="lineage.html#node=metric.${esc(v.metric_code)}" style="text-decoration:none">定位 7 层血缘链路 ↗</a>` : ''}
+        <button type="button" class="btn ghost sm" id="drill-ask-ai">✨ 唤起源启深度归因</button>
+      </div>`;
+    const { mask, close } = openModal({ title: `活数据即时穿透 · ${v.label}`, bodyHtml, wide: true });
+    mask.querySelector('#drill-ask-ai').onclick = () => {
+      close();
+      openCopilot({ prompt: `深度分析「${v.label}」（基准日 ${REPORT.as_of} 当前值 ${v.display}，${v.delta || ''}）的变化原因与业务建议`, autoSend: true });
+    };
+    if (v.series && (v.series.dates || []).length && window.echarts) {
+      setTimeout(() => {
+        const el = document.getElementById(cid);
+        if (!el) return;
+        const ch = echarts.init(el);
+        const draw = (refVal) => {
+          const markLine = Number.isFinite(refVal) ? { symbol: 'none', lineStyle: { color: '#ef4444', type: 'dashed', width: 1.5 }, label: { formatter: '阈值 ' + refVal, color: '#ef4444' }, data: [{ yAxis: refVal }] } : undefined;
+          setChartOption(ch, {
+            tooltip: { trigger: 'axis' },
+            grid: { left: 54, right: 20, top: 18, bottom: 26 },
+            xAxis: { type: 'category', data: v.series.dates.map(d => d.length > 5 ? d.slice(5) : d) },
+            yAxis: { type: 'value' },
+            series: [{ name: v.label, type: 'line', smooth: true, areaStyle: { opacity: 0.14 }, data: v.series.values, markLine }],
+          }, true);
+        };
+        draw(NaN);
+        const inp = mask.querySelector('#drill-ref-inp');
+        if (inp) inp.addEventListener('change', () => draw(parseFloat(inp.value)));
+      }, 60);
+    }
+  }
+
+  function renderEditorStage() {
+    disposeCharts();
+    const scn = REPORT.scenario;
+    const isPpt = REPORT.body.mode === 'ppt';
+    const items = isPpt ? (REPORT.body.slides || []) : (REPORT.body.sections || []);
+    const vars = REPORT.variables || {};
+    const varPills = Object.keys(vars).map(k => `<button type="button" class="ed-var-pill" data-ins-var="{{${esc(k)}}}" title="插入 ${esc(vars[k].label)}">+ ${esc(vars[k].label)} (${esc(vars[k].display)})</button>`).join('');
+
+    const stage = document.getElementById('rp-stage');
+    stage.innerHTML = `
+      <div class="ed-box">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+          <div style="flex:1;min-width:240px">
+            <div style="font-size:11.5px;color:var(--muted);margin-bottom:4px">活报告标题（编辑保存后同步生效于预览、切日重算与 Word 导出）</div>
+            <input class="ed-inp" id="ed-doc-title" value="${esc(scn.title)}">
+          </div>
+          <div style="display:flex;gap:7px">
+            <button type="button" class="btn ghost sm" id="ed-add-blk">+ 新增${isPpt ? '幻灯片' : '章节'}</button>
+            <button type="button" class="btn sm" id="ed-save-btn">💾 保存并发布新版本</button>
+          </div>
+        </div>
+        <div class="ed-var-bar">
+          <span style="font-size:11.5px;font-weight:700;color:var(--accent)">点击插入实库变量胶囊：</span>
+          ${varPills}
+        </div>
+        <div id="ed-blocks" style="display:flex;flex-direction:column;gap:12px">
+          ${items.map((it, idx) => `
+            <div class="ed-card" data-bidx="${idx}">
+              <div class="ed-card-hd">
+                <span style="font-size:12px;font-weight:700;color:var(--accent)">${isPpt ? `第 ${idx + 1} 页` : `第 ${idx + 1} 节`}</span>
+                ${items.length > 1 ? `<button type="button" class="btn ghost sm" data-del-blk="${idx}" style="color:var(--red)">删除</button>` : ''}
+              </div>
+              <input class="ed-inp" data-f="title" value="${esc(it.title || '')}" placeholder="章节标题">
+              <textarea class="ed-ta" data-f="paragraphs" placeholder="每行一段，可用 {{dep_total}} 绑定实时变量，用 **文字** 加粗">${esc((it.paragraphs || []).join('\n'))}</textarea>
+            </div>`).join('')}
+        </div>
+      </div>`;
+
+    stage.querySelectorAll('.ed-ta').forEach(ta => ta.addEventListener('focus', () => { ACTIVE_TA = ta; }));
+    ACTIVE_TA = stage.querySelector('.ed-ta');
+
+    stage.querySelectorAll('[data-ins-var]').forEach(btn => {
+      btn.onclick = () => {
+        const ta = ACTIVE_TA || stage.querySelector('.ed-ta');
+        if (!ta) return;
+        const tok = btn.dataset.insVar;
+        const s = ta.selectionStart ?? ta.value.length, e = ta.selectionEnd ?? ta.value.length;
+        ta.value = ta.value.slice(0, s) + tok + ta.value.slice(e);
+        ta.focus();
+        ta.setSelectionRange(s + tok.length, s + tok.length);
+        toast(`已插入实库动态变量 ${tok}`, true);
+      };
+    });
+
+    stage.querySelector('#ed-add-blk').onclick = () => {
+      const nextIdx = items.length + 1;
+      const newItem = isPpt
+        ? { index: nextIdx, kicker: `${String(nextIdx).padStart(2, '0')} · 自定义页`, title: `自定义分析页 ${nextIdx}`, subtitle: '', layout: 'audit', kpis: ['dep_total', 'loan_total'], paragraphs: ['截至 {{as_of}}，存款总额 {{dep_total}}，贷款总额 {{loan_total}}。'] }
+        : { id: `sec-${nextIdx}`, title: `自定义章节 ${nextIdx}`, kpis: [], paragraphs: ['截至 {{as_of}}，核心存款规模 {{dep_total}}，实时存贷比 {{ldr}}。'] };
+      items.push(newItem);
+      renderEditorStage();
+    };
+    stage.querySelectorAll('[data-del-blk]').forEach(btn => {
+      btn.onclick = () => { items.splice(Number(btn.dataset.delBlk), 1); renderEditorStage(); };
+    });
+
+    stage.querySelector('#ed-save-btn').onclick = async () => {
+      const newTitle = (stage.querySelector('#ed-doc-title').value || '').trim() || scn.title;
+      const cards = [...stage.querySelectorAll('.ed-card')];
+      const updated = cards.map((card, i) => {
+        const orig = items[i] || {};
+        const t = (card.querySelector('[data-f="title"]').value || '').trim();
+        const ps = (card.querySelector('[data-f="paragraphs"]').value || '').split('\n').map(x => x.trim()).filter(Boolean);
+        return { ...orig, title: t || orig.title, paragraphs: ps.length ? ps : [''] };
+      });
+      const payload = isPpt ? { title: newTitle, slides: updated, note: '在线编辑活PPT正文' } : { title: newTitle, sections: updated, note: '在线编辑活Word正文' };
+      try {
+        const res = await apiPut(`studio/scenarios/${encodeURIComponent(scn.id)}/content`, payload);
+        toast(`已保存新版本 ${res.version_label}，实时变量已重新绑定`, true);
+        EDIT_MODE = false;
+        document.getElementById('btn-edit-toggle').textContent = '✎ 编辑正文';
+        await loadScenarioList();
+        await loadReport(scn.id, CUR_ASOF, true);
+      } catch (e) { toast('保存失败：' + e.message); }
+    };
+  }
+
+  function renderStage(flash = false) {
+    if (!REPORT) return;
+    if (EDIT_MODE) { renderEditorStage(); return; }
+    disposeCharts();
+    const stage = document.getElementById('rp-stage');
+    const body = REPORT.body;
+    const isPpt = body.mode === 'ppt';
+    document.getElementById('btn-present').style.display = isPpt ? '' : 'none';
+    document.getElementById('btn-dl-word').href = `../api/studio/reports/${encodeURIComponent(REPORT.scenario.id)}/export.docx?as_of=${encodeURIComponent(REPORT.as_of)}`;
+
+    if (isPpt) {
+      const slides = body.slides || [];
+      if (SLIDE_IDX >= slides.length) SLIDE_IDX = 0;
+      const s = slides[SLIDE_IDX] || slides[0];
+      let inner = `<div class="ppt-top-accent"></div><div class="ppt-slide">`;
+      inner += `<div class="ppt-kicker">${esc(s.kicker || '')}</div>`;
+      inner += `<h2 class="ppt-title">${esc(s.title || '')}</h2>`;
+      if (s.subtitle) inner += `<div class="ppt-sub">${renderLiveText(s.subtitle, flash)}</div>`;
+
+      if (s.layout === 'cover') {
+        inner += `<div class="cover-grid">
+          <div style="display:flex;flex-direction:column;gap:12px">
+            ${(s.paragraphs || []).map(p => `<p class="ppt-para">${renderLiveText(p, flash)}</p>`).join('')}
+            <div style="margin-top:4px;padding:10px 12px;border-radius:9px;background:var(--subtle);border:1px solid var(--line);font-size:12px;color:var(--muted)">
+              切换基准日可对比各期经营数据。编辑正文时可以插入指标，数值随日期更新。
+            </div>
+          </div>
+          ${renderKpiStrip(s.kpis || [], 'cover-kpis')}
+        </div>`;
+      } else {
+        if ((s.kpis || []).length) inner += renderKpiStrip(s.kpis);
+        if ((s.paragraphs || []).length) inner += s.paragraphs.map(p => `<p class="ppt-para">${renderLiveText(p, flash)}</p>`).join('');
+        if (s.chart) inner += `<div class="rp-chart-card"><div class="rp-chart-hd"><span>${esc(s.chart_title || '')}</span><span>基准日 ${esc(REPORT.as_of)}</span></div><div class="rp-chart" id="ppt-ch-main"></div></div>`;
+        if (s.chart_left && s.chart_right) {
+          inner += `<div class="rp-dual">
+            <div class="rp-chart-card"><div class="rp-chart-hd"><span>${esc(s.chart_left_title || '')}</span></div><div class="rp-chart" id="ppt-ch-l"></div></div>
+            <div class="rp-chart-card"><div class="rp-chart-hd"><span>${esc(s.chart_right_title || '')}</span></div><div class="rp-chart" id="ppt-ch-r"></div></div>
+          </div>`;
+        }
+        if (s.table) inner += renderTableHtml(s.table);
+      }
+      inner += `</div>`;
+      inner += `<div class="ppt-foot">
+        <span>共 ${slides.length} 页 · 支持键盘 ← / → 翻页与在线编辑</span>
+        <div class="ppt-nav-btns">
+          <div class="ppt-dots">${slides.map((_, i) => `<button type="button" class="ppt-dot ${i === SLIDE_IDX ? 'on' : ''}" data-sidx="${i}" aria-label="第 ${i + 1} 页"></button>`).join('')}</div>
+          <button type="button" class="btn ghost sm" id="ppt-prev" ${SLIDE_IDX === 0 ? 'disabled' : ''}>← 上一页</button>
+          <span class="mono">${SLIDE_IDX + 1} / ${slides.length}</span>
+          <button type="button" class="btn ghost sm" id="ppt-next" ${SLIDE_IDX >= slides.length - 1 ? 'disabled' : ''}>下一页 →</button>
+        </div>
+      </div>`;
+      stage.innerHTML = inner;
+      if (s.chart) mountChart('ppt-ch-main', s.chart);
+      if (s.chart_left) mountChart('ppt-ch-l', s.chart_left);
+      if (s.chart_right) mountChart('ppt-ch-r', s.chart_right);
+      const prev = document.getElementById('ppt-prev'), next = document.getElementById('ppt-next');
+      if (prev) prev.onclick = () => { if (SLIDE_IDX > 0) { SLIDE_IDX--; renderStage(); } };
+      if (next) next.onclick = () => { if (SLIDE_IDX < slides.length - 1) { SLIDE_IDX++; renderStage(); } };
+    } else {
+      const secs = body.sections || [];
+      let inner = `<div class="word-doc">
+        <div class="word-hd">
+          <h1>${esc(REPORT.scenario.title)}</h1>
+          <div class="word-meta">
+            <span>数据基准日：<b>${esc(REPORT.as_of)}</b></span>
+            <span>归属主题：${esc(REPORT.scenario.domain)}</span>
+            <span>当前版本：${esc((REPORT.versions[0] || {}).version_label || 'v1.0')}</span>
+            <span style="color:var(--accent)">点击蓝色数字查看指标详情</span>
+          </div>
+        </div>`;
+      secs.forEach((sec, idx) => {
+        inner += `<section class="word-sec"><h2>${esc(sec.title)}</h2>`;
+        if ((sec.kpis || []).length) inner += renderKpiStrip(sec.kpis);
+        inner += (sec.paragraphs || []).map(p => `<p class="ppt-para">${renderLiveText(p, flash)}</p>`).join('');
+        if (sec.chart) inner += `<div class="rp-chart-card"><div class="rp-chart-hd"><span>${esc(sec.chart_title || '')}</span><span>截至 ${esc(REPORT.as_of)}</span></div><div class="rp-chart" id="wd-ch-${idx}"></div></div>`;
+        if (sec.table) inner += renderTableHtml(sec.table);
+        inner += `</section>`;
+      });
+      inner += `</div>`;
+      stage.innerHTML = inner;
+      secs.forEach((sec, idx) => { if (sec.chart) mountChart(`wd-ch-${idx}`, sec.chart); });
+    }
+
+    // Attachments bar below stage
+    let attEl = document.getElementById('rp-attach');
+    if (!attEl) {
+      attEl = document.createElement('div');
+      attEl.id = 'rp-attach';
+      attEl.className = 'rp-attach';
+      document.getElementById('rp-canvas').appendChild(attEl);
+    }
+    attEl.style.display = '';
+    const atts = REPORT.attachments || [];
+    attEl.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px">
+        <b>相关知识文档</b>
+        <button type="button" class="btn ghost sm" id="btn-go-kb-tab">切换团队知识库 →</button>
+      </div>
+      <div class="rp-attach-list">
+        ${atts.map(a => `<button type="button" class="rp-att-chip" data-kb-id="${esc(a.id)}">${esc(a.name)} <span style="color:var(--muted);font-size:11px">(${esc(a.folder)})</span></button>`).join('')}
+      </div>`;
+    attEl.querySelector('#btn-go-kb-tab').onclick = () => switchWorkspace('kb');
+  }
+
+  let reportTicket = 0, itemsTicket = 0, fileTicket = 0;
+  async function loadReport(id, asOf = '', flash = false) {
+    const ticket = ++reportTicket;
+    const qs = new URLSearchParams();
+    if (id || CUR_ID) qs.set('id', id || CUR_ID);
+    if (asOf) qs.set('as_of', asOf);
+    let data;
+    try {
+      data = await apiGet('studio/reports/render?' + qs.toString());
+    } catch (err) {
+      if (ticket !== reportTicket) return;
+      if (REPORT) document.getElementById('asof-sel').value = CUR_ASOF;
+      else document.getElementById('rp-canvas').textContent = '报告读取失败，请重新选择报告。';
+      toast(err.message);
+      return false;
+    }
+    if (ticket !== reportTicket || WS_MODE !== 'reports') return false;
+    REPORT = data;
+    CUR_ID = data.scenario.id;
+    CUR_ASOF = data.as_of;
+    const sel = document.getElementById('asof-sel');
+    sel.innerHTML = (data.available_dates || [data.as_of]).map(d => `<option value="${esc(d)}" ${d === data.as_of ? 'selected' : ''}>${esc(d)}</option>`).join('');
+    document.querySelectorAll('#rp-list .rp-side-item').forEach(b => b.classList.toggle('on', b.dataset.sid === CUR_ID));
+    renderStage(flash);
+    return true;
+  }
+
+  async function loadScenarioList() {
+    const pt = await apiGet('studio/portal?space='+Platform.space);
+    SCENARIOS = (pt.scenarios || []).filter(s => s.kind === 'ppt' || s.kind === 'word');
+    document.getElementById('rp-list').innerHTML = SCENARIOS.map(s => `
+      <button type="button" class="rp-side-item ${s.id === CUR_ID ? 'on' : ''}" data-sid="${esc(s.id)}">
+        <b>${esc(s.title)}</b>
+        <small><span>${esc(s.kind_label)} · ${esc(s.domain)}</span><span>${esc((s.updated_at || '').slice(5, 10))}</span></small>
+      </button>`).join('');
+  }
+
+  /* ================= Integrated Knowledge Base Workspace ================= */
+  async function loadKbData(selectId = null) {
+    const ticket = ++itemsTicket;
+    const kw = (document.getElementById('kb-kw').value || '').trim();
+    const [tree, items] = await Promise.all([
+      apiGet('kb/tree'),
+      apiGet('kb/items?' + new URLSearchParams({ ...(KB_FOLDER_ID ? { folder_id: KB_FOLDER_ID } : {}), ...(kw ? { search: kw } : {}) }).toString()),
+    ]);
+    if (ticket !== itemsTicket || WS_MODE !== 'kb') return;
+    KB_FOLDERS = tree.folders || [];
+    KB_FILES = items.files || [];
+    document.getElementById('kb-folders').innerHTML =
+      `<button type="button" class="scn-icon-btn ${KB_FOLDER_ID === null ? 'starred' : ''}" data-fid="" style="font-size:11px;padding:2px 7px;border-radius:6px;border:1px solid var(--line);background:${KB_FOLDER_ID === null ? 'var(--pri-bg)' : 'var(--card)'};color:${KB_FOLDER_ID === null ? 'var(--accent)' : 'var(--sub)'};cursor:pointer">全部 (${tree.total_files || 0})</button>` +
+      KB_FOLDERS.map(f => `<button type="button" data-fid="${f.id}" style="font-size:11px;padding:2px 7px;border-radius:6px;border:1px solid var(--line);background:${KB_FOLDER_ID === f.id ? 'var(--pri-bg)' : 'var(--card)'};color:${KB_FOLDER_ID === f.id ? 'var(--accent)' : 'var(--sub)'};cursor:pointer">${esc(f.name)} (${f.file_count || 0})</button>`).join('');
+
+    document.getElementById('kb-list').innerHTML = KB_FILES.length ? KB_FILES.map(f => `
+      <button type="button" class="rp-side-item ${KB_CUR && KB_CUR.id === f.id ? 'on' : ''}" data-kb-open="${f.id}">
+        <b>${esc(f.name)}</b>
+        <small><span>${esc(f.folder_path || '根目录')}</span><span>${Math.max(1, Math.round((f.size_bytes || 0) / 1024))} KB</span></small>
+      </button>`).join('') : '<div style="padding:18px;text-align:center;color:var(--muted);font-size:12px">暂无匹配文档</div>';
+
+    if (selectId) await openKbFile(selectId);
+    else if (KB_CUR && KB_FILES.some(f => f.id === KB_CUR.id)) renderKbCanvas();
+    else if (KB_FILES.length) await openKbFile(KB_FILES[0].id);
+    else { fileTicket++; KB_CUR = null; renderKbCanvas(); }
+  }
+
+  async function openKbFile(fid) {
+    const ticket = ++fileTicket;
+    try {
+      const file = await apiGet(`kb/files/${fid}/preview`);
+      if (ticket !== fileTicket || WS_MODE !== 'kb') return;
+      KB_CUR = file;
+      KB_EDIT = false;
+      document.querySelectorAll('#kb-list .rp-side-item').forEach(b => b.classList.toggle('on', Number(b.dataset.kbOpen) === Number(fid)));
+      renderKbCanvas();
+    } catch (e) {
+      if (ticket !== fileTicket || WS_MODE !== 'kb') return;
+      KB_CUR = null;
+      renderKbCanvas();
+      toast('读取文档失败，' + e.message);
+    }
+  }
+
+  function renderKbCanvas() {
+    disposeCharts();
+    const attEl = document.getElementById('rp-attach');
+    if (attEl) attEl.style.display = 'none';
+    const stage = document.getElementById('rp-stage');
+    if (!KB_CUR) {
+      stage.innerHTML = '<div style="padding:48px;text-align:center;color:var(--muted)">请选择左侧知识文档，或点击右上角「+ 新建知识文档」。</div>';
+      return;
+    }
+    document.getElementById('kb-cur-title').textContent = KB_CUR.name;
+    document.getElementById('kb-cur-meta').textContent = `${KB_CUR.folder_path || '根目录'} · 更新于 ${(KB_CUR.updated_at || '').slice(0, 16)} · ${KB_CUR.size_bytes || 0} B · 智能体 kb_search 实时同步`;
+    document.getElementById('btn-kb-edit-toggle').textContent = KB_EDIT ? '👁 返回阅读' : '✎ 编辑文档';
+    document.getElementById('btn-kb-save').style.display = KB_EDIT ? '' : 'none';
+    const dl = document.getElementById('btn-kb-dl');
+    dl.style.display = ''; dl.href = `../api/kb/files/${KB_CUR.id}/download`;
+    document.getElementById('btn-kb-del').style.display = '';
+
+    if (KB_EDIT) {
+      stage.innerHTML = `<div class="kb-editor-pane">
+        <div style="font-size:11.5px;color:var(--muted)">Markdown 在线编辑（保存后即时同步至源启智能体知识检索索引）</div>
+        <textarea class="kb-md-editor" id="kb-md-ta">${esc(KB_CUR.content || '')}</textarea>
+      </div>`;
+    } else {
+      stage.innerHTML = `<div class="kb-editor-pane"><div class="kb-md-view">${renderSimpleMd(KB_CUR.content || '')}</div></div>`;
+    }
+  }
+
+  async function switchWorkspace(mode, kbFileId = null) {
+    reportTicket++; fileTicket++; itemsTicket++;
+    WS_MODE = mode;
+    document.querySelectorAll('#ws-mode-tabs button').forEach(b => b.classList.toggle('on', b.dataset.ws === mode));
+    document.getElementById('side-reports').style.display = mode === 'reports' ? 'flex' : 'none';
+    document.getElementById('side-kb').style.display = mode === 'kb' ? 'flex' : 'none';
+    document.getElementById('bar-reports').style.display = mode === 'reports' ? 'flex' : 'none';
+    document.getElementById('bar-kb').style.display = mode === 'kb' ? 'flex' : 'none';
+    document.getElementById('rp-canvas').classList.remove('mobile-mode');
+    if (mode === 'kb') {
+      await loadKbData(kbFileId);
+    } else if (!REPORT) {
+      await loadReport(SCENARIOS[0]?.id);
+    } else {
+      renderStage(false);
+    }
+  }
+
+  /* ================= Events ================= */
+  document.getElementById('ws-mode-tabs').addEventListener('click', e => {
+    const b = e.target.closest('button[data-ws]');
+    if (b) switchWorkspace(b.dataset.ws);
+  });
+
+  document.getElementById('btn-edit-toggle').onclick = () => {
+    if (!REPORT) return;
+    EDIT_MODE = !EDIT_MODE;
+    document.getElementById('btn-edit-toggle').textContent = EDIT_MODE ? '👁 退出编辑' : '✎ 编辑正文';
+    renderStage(false);
+  };
+
+  document.getElementById('btn-kb-edit-toggle').onclick = () => {
+    if (!KB_CUR) return;
+    KB_EDIT = !KB_EDIT;
+    renderKbCanvas();
+  };
+
+  document.getElementById('btn-kb-save').onclick = async () => {
+    if (!KB_CUR) return;
+    const ta = document.getElementById('kb-md-ta');
+    if (!ta) return;
+    try {
+      KB_CUR = await apiPut(`kb/files/${KB_CUR.id}`, { content: ta.value });
+      KB_EDIT = false;
+      toast('知识文档已保存并同步全文检索索引', true);
+      await loadKbData(KB_CUR.id);
+    } catch (e) { toast('保存失败：' + e.message); }
+  };
+
+  document.getElementById('btn-kb-del').onclick = async () => {
+    if (!KB_CUR) return;
+    if (!confirm(`确认删除知识文档「${KB_CUR.name}」吗？`)) return;
+    try {
+      await apiDelete(`kb/files/${KB_CUR.id}`);
+      toast('文档已删除', true);
+      KB_CUR = null; KB_EDIT = false;
+      await loadKbData();
+    } catch (e) { toast('删除失败：' + e.message); }
+  };
+
+  document.getElementById('kb-kw').addEventListener('input', () => {
+    clearTimeout(window._kbT);
+    window._kbT = setTimeout(() => loadKbData(), 240);
+  });
+
+  document.getElementById('btn-new-kb-doc').onclick = () => {
+    openModal({
+      title: '新建团队知识文档（Markdown）',
+      bodyHtml: `<div style="display:flex;flex-direction:column;gap:10px">
+        <input id="nkb-name" placeholder="文档标题（如：2026年司库流动性考核口径.md）" style="height:34px;border:1px solid var(--line);border-radius:7px;padding:0 10px;background:var(--card);color:var(--txt)">
+        <textarea id="nkb-body" rows="8" placeholder="# 标题\n\n支持 Markdown 格式，保存后源启智能体即可直接检索引用…" style="border:1px solid var(--line);border-radius:7px;padding:10px;background:var(--card);color:var(--txt);font-family:var(--mono);font-size:12.5px"></textarea>
+      </div>`,
+      okText: '创建并打开',
+      onSubmit: async (mask) => {
+        const name = (mask.querySelector('#nkb-name').value || '').trim();
+        const content = mask.querySelector('#nkb-body').value || '';
+        if (!name) { toast('请输入文档标题'); return false; }
+        const res = await apiPost('kb/files/create-note', { space:Platform.space, name, content, folder_id: KB_FOLDER_ID });
+        toast(`已创建「${res.name}」`, true);
+        await switchWorkspace('kb', res.id);
+      },
+    });
+  };
+
+  document.getElementById('asof-sel').addEventListener('change', e => {
+    loadReport(CUR_ID, e.target.value, true).then(ok => ok && toast(`已切换至 ${CUR_ASOF}${Platform.warehouse?"，检核与运维数据取最近记录":""}`, true));
+  });
+
+  document.getElementById('view-seg').addEventListener('click', e => {
+    const b = e.target.closest('button[data-view]');
+    if (!b) return;
+    document.querySelectorAll('#view-seg button').forEach(x => x.classList.toggle('on', x === b));
+    document.getElementById('rp-canvas').classList.toggle('mobile-mode', b.dataset.view === 'mobile');
+    setTimeout(() => CHARTS.forEach(c => { try { c.resize(); } catch {} }), 140);
+  });
+
+  document.getElementById('btn-present').onclick = () => {
+    PRESENTING = !PRESENTING;
+    document.body.classList.toggle('present-mode', PRESENTING);
+    document.getElementById('btn-present').textContent = PRESENTING ? '✕ 退出演播' : '▶ 全屏演播';
+    setTimeout(() => CHARTS.forEach(c => { try { c.resize(); } catch {} }), 120);
+  };
+
+  document.getElementById('btn-share-rep').onclick = () => {
+    if (!REPORT) return;
+    openShareModal({ title: REPORT.scenario.title, url: `${location.origin}${location.pathname}?space=${Platform.space}&id=${encodeURIComponent(REPORT.scenario.id)}&as_of=${encodeURIComponent(REPORT.as_of)}`, subtitle: `基准日 ${REPORT.as_of} · 扫码或复制链接直达实时动态活报告` });
+  };
+
+  document.getElementById('btn-save-ver').onclick = async () => {
+    if (!REPORT) return;
+    const vers = await apiGet(`studio/scenarios/${encodeURIComponent(REPORT.scenario.id)}/versions`);
+    openModal({
+      title: `版本历史与快照 · ${REPORT.scenario.title}`,
+      bodyHtml: `
+        <div style="display:flex;gap:8px;margin-bottom:12px">
+          <input id="ver-note-inp" placeholder="输入版本备注，如：汇报终版定稿" style="flex:1;height:32px;border:1px solid var(--line);border-radius:7px;padding:0 10px;background:var(--card);color:var(--txt)">
+          <button type="button" class="btn sm" id="btn-do-save-ver">保存当前版本</button>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px">
+          ${(vers || []).map(v => `<div style="display:flex;justify-content:space-between;padding:8px 10px;border-radius:7px;background:var(--subtle);border:1px solid var(--line);font-size:12px">
+            <div><b>${esc(v.version_label)}</b> · ${esc(v.note)}</div><span style="color:var(--muted)">${esc((v.created_at || '').slice(0, 16))}</span>
+          </div>`).join('')}
+        </div>`,
+    });
+    setTimeout(() => {
+      const b = document.getElementById('btn-do-save-ver');
+      if (b) b.onclick = async () => {
+        const note = (document.getElementById('ver-note-inp').value || '').trim() || `基准日 ${REPORT.as_of} 手工快照`;
+        const res = await apiPost(`studio/scenarios/${encodeURIComponent(REPORT.scenario.id)}/versions`, { note });
+        toast(`已归档新版本 ${res.version_label}`, true);
+        loadReport(CUR_ID, CUR_ASOF);
+      };
+    }, 30);
+  };
+
+  document.getElementById('btn-save-kb').onclick = async () => {
+    if (!REPORT) return;
+    const items = REPORT.body.mode === 'ppt' ? REPORT.body.slides : REPORT.body.sections;
+    const md = [`# ${REPORT.scenario.title}`, `> 数据基准日：${REPORT.as_of} · 由活报告工坊实时生成`, ''];
+    const vars = REPORT.variables || {};
+    const resolve = t => String(t || '').replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_, k) => (vars[k] ? vars[k].display : k));
+    items.forEach(it => {
+      md.push(`## ${it.title || ''}`);
+      (it.paragraphs || []).forEach(p => md.push(resolve(p)));
+      md.push('');
+    });
+    try {
+      const res = await apiPost('agent/execute-action', { action: 'save_to_kb', payload: { title: `${REPORT.scenario.title}_${REPORT.as_of}`, content: md.join('\n') } });
+      toast(res.summary || '已沉淀至知识库', true);
+    } catch (e) { toast('归档失败：' + e.message); }
+  };
+
+  document.getElementById('btn-ai-new-rep').onclick = () => {
+    openModal({
+      title: '✨ AI 一句话新建动态活报告（按主题智能装配）',
+      bodyHtml: `<div style="display:flex;flex-direction:column;gap:10px">
+        <div style="font-size:12px;color:var(--muted)">系统会按主题意图自动装配专属章节、实库图表与蓝色动态变量，支持生成后继续在线编辑。</div>
+        <input id="ai-rep-prompt" placeholder="${Platform.warehouse?'本月检核与运维复盘':'信贷投放与同业授信额度专题汇报'}" style="height:36px;border:1px solid var(--line);border-radius:8px;padding:0 12px;background:var(--card);color:var(--txt)">
+        <div style="display:flex;gap:8px">
+          <label style="font-size:12px"><input type="radio" name="ai-rep-kind" value="ppt" checked> 动态 PPT</label>
+          <label style="font-size:12px"><input type="radio" name="ai-rep-kind" value="word"> 在线活 Word</label>
+        </div>
+      </div>`,
+      okText: '立即生成',
+      onSubmit: async (mask) => {
+        const prompt = (mask.querySelector('#ai-rep-prompt').value || '').trim();
+        const kind = (mask.querySelector('input[name="ai-rep-kind"]:checked') || {}).value || 'ppt';
+        if (!prompt) { toast('请输入活报告主题'); return false; }
+        const res = await apiPost('studio/scenarios', { prompt, title:prompt, kind, space:Platform.space });
+        toast(`已按主题装配「${res.title}」`, true);
+        SLIDE_IDX = 0; EDIT_MODE = false;
+        await loadScenarioList();
+        await loadReport(res.id, CUR_ASOF, true);
+      },
+    });
+  };
+
+  document.body.addEventListener('click', e => {
+    const sidBtn = e.target.closest('[data-sid]');
+    if (sidBtn) { SLIDE_IDX = 0; EDIT_MODE = false; document.getElementById('btn-edit-toggle').textContent = '✎ 编辑正文'; return loadReport(sidBtn.dataset.sid, CUR_ASOF); }
+    const sidxBtn = e.target.closest('[data-sidx]');
+    if (sidxBtn) { SLIDE_IDX = Number(sidxBtn.dataset.sidx); return renderStage(); }
+    const varBtn = e.target.closest('[data-var]');
+    if (varBtn) return openDrillModal(varBtn.dataset.var);
+    const kbBtn = e.target.closest('[data-kb-id]');
+    if (kbBtn) return switchWorkspace('kb', Number(kbBtn.dataset.kbId));
+    const kbOpen = e.target.closest('[data-kb-open]');
+    if (kbOpen) return openKbFile(Number(kbOpen.dataset.kbOpen));
+    const fidBtn = e.target.closest('[data-fid]');
+    if (fidBtn) { KB_FOLDER_ID = fidBtn.dataset.fid ? Number(fidBtn.dataset.fid) : null; return loadKbData(); }
+  });
+
+  document.addEventListener('keydown', e => {
+    if (WS_MODE !== 'reports' || EDIT_MODE || !REPORT || REPORT.body.mode !== 'ppt') return;
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes((document.activeElement || {}).tagName)) return;
+    const total = (REPORT.body.slides || []).length;
+    if (e.key === 'ArrowRight' && SLIDE_IDX < total - 1) { SLIDE_IDX++; renderStage(); }
+    else if (e.key === 'ArrowLeft' && SLIDE_IDX > 0) { SLIDE_IDX--; renderStage(); }
+    else if (e.key === 'Escape' && PRESENTING) { PRESENTING = false; document.body.classList.remove('present-mode'); document.getElementById('btn-present').textContent = '▶ 全屏演播'; }
+  });
+
+  window.addEventListener('resize', () => CHARTS.forEach(c => { try { c.resize(); } catch {} }));
+  Platform.loadAlertBadge();
+  const params = new URLSearchParams(location.search);
+  const hashParams = Platform.parseHash();
+  (async () => {
+    const scenarios = loadScenarioList().catch(err => toast('报告列表加载失败，' + err.message));
+    if (params.get('tab') === 'kb' || hashParams.get('tab') === 'kb') {
+      await switchWorkspace('kb', Number(params.get('file')) || null);
+    } else {
+      await scenarios;
+      if (WS_MODE !== 'reports') return;
+      await loadReport(params.get('id') || (SCENARIOS[0] && SCENARIOS[0].id) || '', params.get('as_of') || '');
+    }
+  })().catch(e => toast('工作区加载失败，' + e.message));
+})();
+</script>
+</body>
+</html>

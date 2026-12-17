@@ -1,13 +1,13 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-product="business">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>明细自助分析 · 数据资产管理与应用平台</title>
+<title>明细分析 · 企业数据资产与智能体平台</title>
 <link rel="icon" href="brand.svg" type="image/svg+xml">
-<link rel="stylesheet" href="platform.css?v=2.7.1">
+<link rel="stylesheet" href="platform.css?v=5.1.0">
 <script src="echarts.min.js"></script>
-<script src="platform.js?v=2.7.1"></script>
+<script src="platform.js?v=5.1.0"></script>
 <style>
 
 .panel.tbl-panel{flex:0 1 44%;min-height:220px}
@@ -54,6 +54,7 @@
 .ctxbar .ctitle{font-size:15px;font-weight:600;color:var(--txt);letter-spacing:-.01em}
 .ctxbar .ccode{font-family:var(--mono);font-size:12px;color:var(--muted);background:var(--subtle);padding:2px 7px;border-radius:4px;border:1px solid var(--line)}
 .ctxbar .cmeta{font-size:12px;color:var(--faint);font-variant-numeric:tabular-nums}
+#finance-proof{flex-basis:100%;padding-top:8px;border-top:1px solid var(--line);font-size:13px;line-height:1.7;font-variant-numeric:tabular-nums}
 .ctxbar .clinks{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
 
 /* 拖拽分析架 */
@@ -101,32 +102,68 @@ th .th-sub{display:block;font-size:10px;font-weight:400;color:var(--faint);font-
 .sqlbox{margin-top:10px;background:var(--code-bg);color:var(--code-fg);font-family:var(--mono);font-size:11.5px;line-height:1.65;padding:12px 14px;border-radius:8px;white-space:pre-wrap;word-break:break-all;display:none}
 
 </style>
-<link rel="stylesheet" href="query-workspace.css?v=2.7.0">
+<link rel="stylesheet" href="query-workspace.css?v=3.0.0">
 </head>
 <body>
 <aside class="app-rail" id="app-rail" aria-label="平台导航">
   <nav aria-label="主导航">
-    <div class="nav-group" role="group" aria-label="数据分析">
-      <a class="navtab" href="index.html"><span class="nav-label">指标查询</span></a>
-      <a class="navtab" href="metrics.html"><span class="nav-label">指标信息</span></a>
-      <a class="navtab" href="explore.html" aria-current="page"><span class="nav-label">明细分析</span></a>
+    <div class="nav-group" role="group" aria-label="决策与协作">
+      <a class="navtab" href="portal.html" data-product="shared"><span class="nav-label">智能工作台</span></a>
+      <a class="navtab" href="cockpit.html" data-product="business"><span class="nav-label">经营驾驶舱</span></a>
+      <a class="navtab" href="reports.html" data-product="shared"><span class="nav-label">经营报告</span></a>
+      <a class="navtab" href="kb.html" data-product="shared"><span class="nav-label">团队知识库</span></a>
+      <a class="navtab" href="agent.html" data-product="shared"><span class="nav-label">源启智能体</span></a>
     </div>
-    <div class="nav-group" role="group" aria-label="资产治理">
-      <a class="navtab" href="catalog.html"><span class="nav-label">资产目录</span></a>
-      <a class="navtab" href="mdm.html"><span class="nav-label">主数据</span></a>
-      <a class="navtab" href="standards.html"><span class="nav-label">数据标准</span></a>
-      <a class="navtab" href="ontology.html"><span class="nav-label">本体图谱</span></a>
-      <a class="navtab" href="lineage.html"><span class="nav-label">元数据与血缘</span></a>
+    <div class="nav-group" role="group" aria-label="分析与业务">
+      <a class="navtab" href="index.html" data-product="business"><span class="nav-label">指标查询</span></a>
+      <div class="nav-branch">
+        <a class="navtab" href="metrics.html" data-product="shared"><span class="nav-label">指标体系</span></a>
+        <button type="button" class="nav-expand" aria-label="指标体系子菜单" aria-expanded="false" aria-controls="sub-metrics"></button>
+        <div class="nav-children" id="sub-metrics" hidden>
+          <a href="metrics.html" data-product="shared">指标目录与口径</a>
+          <a href="mindmap.html" data-product="business">指标体系树</a>
+          <a href="dimensions.html" data-product="warehouse">维度管理</a>
+        </div>
+      </div>
+      <a class="navtab" href="explore.html" aria-current="page" data-product="business"><span class="nav-label">明细分析</span></a>
+      <a class="navtab" href="reconcile.html" data-product="business"><span class="nav-label">业财对账</span><span class="navbadge" id="recon-badge" style="display:none"></span></a>
+      <a class="navtab" href="bulu.html" data-product="business"><span class="nav-label">数据补录</span></a>
     </div>
-    <div class="nav-group" role="group" aria-label="质量管控">
-      <a class="navtab" href="alerts.html"><span class="nav-label">质量预警</span><span class="navbadge" id="alert-badge" style="display:none"></span></a>
-      <a class="navtab" href="reconcile.html"><span class="nav-label">业财对账</span><span class="navbadge" id="recon-badge" style="display:none"></span></a>
+    <div class="nav-group" role="group" aria-label="治理与运维">
+      <div class="nav-branch">
+        <a class="navtab" href="catalog.html" data-product="warehouse"><span class="nav-label">资产与标准</span></a>
+        <button type="button" class="nav-expand" aria-label="资产与标准子菜单" aria-expanded="false" aria-controls="sub-catalog"></button>
+        <div class="nav-children" id="sub-catalog" hidden>
+          <a href="catalog.html" data-product="warehouse">资产目录</a>
+          <a href="mdm.html" data-product="warehouse">主数据</a>
+          <a href="standards.html" data-product="warehouse">数据标准与码表</a>
+        </div>
+      </div>
+      <div class="nav-branch">
+        <a class="navtab" href="lineage.html" data-product="warehouse"><span class="nav-label">血缘与研发</span></a>
+        <button type="button" class="nav-expand" aria-label="血缘与研发子菜单" aria-expanded="false" aria-controls="sub-lineage"></button>
+        <div class="nav-children" id="sub-lineage" hidden>
+          <a href="lineage.html" data-product="warehouse">数据血缘</a>
+          <a href="ontology.html" data-product="warehouse">本体图谱</a>
+          <a href="devstudio.html" data-product="warehouse">数仓研发</a>
+        </div>
+      </div>
+      <div class="nav-branch">
+        <a class="navtab" href="alerts.html" data-product="warehouse"><span class="nav-label">数据质量</span><span class="navbadge" id="alert-badge" style="display:none"></span></a>
+        <button type="button" class="nav-expand" aria-label="数据质量子菜单" aria-expanded="false" aria-controls="sub-alerts"></button>
+        <div class="nav-children" id="sub-alerts" hidden>
+          <a href="alerts.html" data-product="warehouse">质量预警</a>
+          <a href="rules.html" data-product="warehouse">检核规则</a>
+          <a href="quality-report.html" data-product="warehouse">质量月报</a>
+        </div>
+      </div>
+      <a class="navtab" href="ops.html" data-product="warehouse"><span class="nav-label">自动运维</span><span class="navbadge" id="ops-badge" style="display:none"></span></a>
     </div>
   </nav>
 </aside>
 <div class="rail-scrim" hidden></div>
 <header class="work-heading">
-  <div class="work-title"><div class="work-group">数据分析</div><h1>明细自助分析</h1></div>
+  <div class="work-title"><h1>明细分析</h1></div>
   <div class="heading-actions"><span class="hdr-meta" id="hdr-meta"></span></div>
 </header>
 
@@ -152,6 +189,7 @@ th .th-sub{display:block;font-size:10px;font-weight:400;color:var(--faint);font-
       <span class="ccode" id="ctx-id" style="display:none"></span>
       <span class="cmeta" id="ctx-meta"></span>
       <div class="clinks" id="ctx-links"></div>
+      <div id="finance-proof" hidden aria-live="polite"></div>
     </section>
 
     <section class="card shelfcard">
@@ -201,7 +239,7 @@ th .th-sub{display:block;font-size:10px;font-weight:400;color:var(--faint);font-
       <div class="actionbar">
         <div class="fld" id="dt-box" style="display:none">
           <span id="dt-lbl">日期</span>
-          <input type="date" id="start" aria-label="开始日期"><span>至</span><input type="date" id="end" aria-label="结束日期">
+          <input type="text" data-stable-date id="start" placeholder="YYYY-MM-DD" aria-label="开始日期"><span>至</span><input type="text" data-stable-date id="end" placeholder="YYYY-MM-DD" aria-label="结束日期">
         </div>
         <div class="quick" id="quick" style="display:none"></div>
         <div class="fld">
@@ -255,6 +293,7 @@ const state = {
   layerCounts: {},
   curTable: null,     // {schema, table, cn, ...}
   columns: [],        // [{name, cn, type, role, code_set, ...}]
+  activeRequest: 0, financeContext: null,
   defaultDateCol: null,
   dateCompact: false,
   minDt: null,
@@ -308,7 +347,7 @@ async function loadTables() {
       const h = parseHash();
       const hs = h.get('schema'), ht = h.get('table');
       if (hs && ht) {
-        selectTable(hs, ht);
+        selectTable(hs, ht, h);
       } else if (state.tables.length) {
         const pref = state.tables.find(x => x.table.toLowerCase() === 'dwd_agr_crd_loan')
           || state.tables.find(x => x.table.toLowerCase() === 'dwd_sts_dep')
@@ -339,11 +378,28 @@ function renderTableList() {
   box.querySelectorAll('.titem').forEach(el => el.onclick = () => selectTable(el.dataset.s, el.dataset.t));
 }
 
-async function selectTable(schema, table) {
+async function selectTable(schema, table, context) {
+  const requestId = ++state.activeRequest;
+  state.financeContext = null;
+  state.curTable = null; state.last = null;
+  $('#finance-proof').hidden = true;
+  $('#start').disabled = $('#end').disabled = false;
+  $('#btn-go').disabled = $('#btn-csv').disabled = true;
   $('#collist').innerHTML = '<div class="loading-box"><div class="spinner"></div>加载字段结构…</div>';
   try {
     const data = await apiGet(`explore/schema/${encodeURIComponent(schema)}/${encodeURIComponent(table)}`);
+    const rule = context && context.get('rule');
+    const ruleParams = rule ? {id:rule, date:context.get('date'), days:Number(context.get('days') || 60), rmb_only:context.get('rmb_only') !== '0'} : null;
+    let scope, proof;
+    if (ruleParams) {
+      const args = new URLSearchParams({date:ruleParams.date, days:String(ruleParams.days), rmb_only:ruleParams.rmb_only ? '1':'0', proof:'true'});
+      const detail = await apiGet('reconcile/rule/' + encodeURIComponent(rule) + '?' + args.toString());
+      scope = detail.finance_scope; proof = detail.source_proof;
+      if (schema !== 'dwd' || table.toLowerCase() !== scope.table) throw new Error('当前表与对账规则来源不一致');
+    }
+    if (requestId !== state.activeRequest) return;
     state.curTable = data.table;
+    state.financeContext = ruleParams;
     $('#btn-go').disabled = false;
     $('#btn-csv').disabled = false;
     state.columns = data.columns || [];
@@ -361,8 +417,51 @@ async function selectTable(schema, table) {
     renderColumns();
     renderShelves();
     setupDateBar();
+    const batchColumn = context?.get('date_col');
+    if (batchColumn && !scope) {
+      const meta = colMeta(batchColumn);
+      if (!meta) throw new Error('无法按预警使用的批次列核查，请从预警重新打开');
+      state.defaultDateCol = meta.name;
+      state.dateCompact = ['ETL_DATE','ETL_DT'].includes(meta.name.toUpperCase()) && !/date|time/i.test(meta.type || '');
+      setupDateBar();
+    }
+    if (context && state.defaultDateCol) {
+      const start = context.get('start_dt'), end = context.get('end_dt');
+      if (/^\d{4}-\d{2}-\d{2}$/.test(start) && /^\d{4}-\d{2}-\d{2}$/.test(end) && start <= end) {
+        $('#start').value = start;
+        $('#end').value = end;
+        $('#quick').querySelectorAll('.on').forEach(button => button.classList.remove('on'));
+        history.replaceState(null, '', '#' + context.toString());
+      }
+    }
+    if (scope) {
+      state.defaultDateCol = scope.date_col;
+      state.dateCompact = false;
+      const fields = [scope.date_col, 'SUBJ_ID', 'SUBJ_NAME', scope.amount, ...(scope.core ? ['DATA_SRC','CURR_CD'] : [])];
+      state.selectCols = fields.filter(key=>colMeta(key));
+      setupDateBar();
+      $('#start').value = scope.start; $('#end').value = scope.end;
+      $('#start').disabled = $('#end').disabled = true;
+      $('#quick').style.display = 'none';
+      const box = $('#finance-proof');
+      const amount = proof.value == null ? '无可复算值' : fmtNum(proof.value);
+      const ruleValue = scope.reference == null ? '无可比值' : fmtNum(scope.reference);
+      const difference = proof.value == null || scope.reference == null ? '缺少一侧数据' :
+        Math.abs(Number(proof.value)-Number(scope.reference)) < 0.005 ? '按两位小数核对相符' : '差额 ' + fmtNum(Number(proof.value)-Number(scope.reference));
+      const currency = scope.core ? (scope.rmb ? '人民币（含空币种）' : '全币种') : '总账科目表既有口径';
+      const formula = scope.denominator.length ? `分子 ${fmtNum(proof.sum)} ÷ 分母 ${fmtNum(proof.denominator_sum)} × 100` :
+        `合计 ${fmtNum(proof.sum)}${scope.divide_days > 1 ? ' ÷ ' + scope.divide_days + ' 个自然日' : ''}`;
+      box.hidden = false;
+      box.innerText = `${scope.rule_name} · ${scope.label}\n${scope.start} 至 ${scope.end}（${scope.date_col}） · ${scope.core ? '核心分户账 · ' : ''}${currency} · 科目 ${scope.numerator.join(' + ')}${scope.denominator.length ? ' / '+scope.denominator.join(' + ') : ''}\n全范围 ${proof.rows} 行 · ${formula} · 源表复算 ${amount} · 对账单 ${ruleValue} · ${difference}`;
+      renderShelves();
+      history.replaceState(null, '', '#' + context.toString());
+    }
     doQuery();
   } catch (e) {
+    if (requestId !== state.activeRequest) return;
+    state.curTable = null;
+    $('#btn-go').disabled = $('#btn-csv').disabled = true;
+    $('#tblwrap').textContent = '未能载入所选核查范围';
     toast('加载表结构失败：' + e.message);
     $('#collist').innerHTML = `<div class="empty" style="color:var(--red)">${esc(e.message)}</div>`;
   }
@@ -608,6 +707,7 @@ function buildPayload() {
   return {
     schema: state.curTable.schema,
     table: state.curTable.table,
+    reconcile: state.financeContext,
     select_cols: state.selectCols,
     group_by: state.groupBy,
     metrics: state.metrics,
@@ -624,17 +724,18 @@ async function doQuery() {
   if (!state.curTable) return;
   if (state.loading) { state.pendingQuery = true; return; }
   state.loading = true;
+  const tableRequest = state.activeRequest;
   state.pendingQuery = false;
   const btn = $('#btn-go'); btn.disabled = true; btn.textContent = '查询中…';
   $('#tblwrap').innerHTML = '<div class="loading-box"><div class="spinner"></div>正在向数据库执行查询…</div>';
   try {
     const data = await apiPost('explore/query', buildPayload());
-    if (state.pendingQuery) return;
+    if (state.pendingQuery || tableRequest !== state.activeRequest) return;
     state.last = data;
     state.page = 1;
     renderResult();
   } catch (e) {
-    if (state.pendingQuery) return;
+    if (state.pendingQuery || tableRequest !== state.activeRequest) return;
     state.last = null;
     $('#rmeta').textContent = '';
     $('#btn-sql').disabled = true;
@@ -642,7 +743,7 @@ async function doQuery() {
     ['#chartwrap', '#chartseg', '#res-kpis', '#pager', '#btn-copysql', '#sqlbox'].forEach(id => $(id).style.display = 'none');
     $('#tblwrap').innerHTML = `<div class="empty" style="color:var(--red)">查询失败：${esc(e.message)}</div>`;
   } finally {
-    state.loading = false; btn.disabled = false; btn.textContent = '执行查询';
+    state.loading = false; btn.disabled = !state.curTable; btn.textContent = '执行查询';
     if (state.pendingQuery) doQuery();
   }
 }

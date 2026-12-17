@@ -11,7 +11,9 @@ const DimEditor = (() => {
     etl_date:'采集日期', dim:'维度字段', dim_name:'维度名称'
   };
   const required = {standard:['standard_no','standard_name','dw_code','dw_comment'],
-    values:['dwd_table','dwd_column','field_code','field_label','evidence'],dwd:['dwd_table','dwd_column'], ods:['ods_sys','ods_table','ods_column','ods_code','ods_comment','standard_no','dwd_code'],
+    values:['dwd_table','dwd_column','field_code','field_label','evidence'],
+    ods_values:['ods_table','ods_column','field_code','field_label','evidence'],
+    dwd:['dwd_table','dwd_column'], ods:['ods_sys','ods_table','ods_column','ods_code','ods_comment','standard_no','dwd_code'],
     dws:['dim','standard_no']};
   let current, request = 0, timer, preset = {};
   async function load(page=1, refresh=false) {
@@ -31,7 +33,7 @@ const DimEditor = (() => {
       el('dim-rows').innerHTML = d.items.length ? '<table><thead><tr><th>维护</th><th>校验</th>'+
         d.columns.map(k=>'<th>'+esc(terms[k]||k)+'</th>').join('')+'</tr></thead><tbody>'+
         d.items.map((r,i)=>'<tr><td><button class="link-sm" data-edit="'+i+'">编辑</button>'+
-          (kind==='dwd' && d.physical[i] ? ' · <button class="link-sm" data-profile="'+i+'">枚举分布</button>' : '')+'</td>'+
+          ((kind==='dwd' && d.physical[i]) || kind==='ods_values' ? ' · <button class="link-sm" data-profile="'+i+'">枚举分布</button>' : '')+'</td>'+
           '<td>'+ (d.problems[i] ? '<span class="enum-warning">'+esc(d.problems[i])+'</span>' : '—')+'</td>'+
           d.columns.map(k=>'<td>'+esc(r[k] ?? '—')+'</td>').join('')+'</tr>').join('')+'</tbody></table>' : '<div class="empty">无匹配记录</div>';
       const pages = Math.max(1,Math.ceil(d.total/40));
@@ -71,8 +73,9 @@ const DimEditor = (() => {
     preset=kind==='ods'?{ods_sys:t.table.split('_')[1]?.toUpperCase(),ods_table:t.table.toUpperCase(),ods_table_name:t.cn,ods_column:c.name}:
       {dwd_table:t.table.toUpperCase(),dwd_table_name:t.cn,dwd_column:c.name,dwd_column_name:c.cn};
     if(kind==='values')preset={dwd_table:t.table.toUpperCase(),dwd_column:c.name};
+    if(kind==='ods_values')preset={ods_table:t.table.toUpperCase(),ods_column:c.name};
     el('dim-binding').value='live';
-    el('dim-kind').value=kind;el('dim-q').value=t.table.replace(/^ods_[^_]+_/i,'')+' '+c.name;
+    el('dim-kind').value=kind;el('dim-q').value=(kind==='ods_values'?t.table:t.table.replace(/^ods_[^_]+_/i,''))+' '+c.name;
     el('dim-issues').checked=false;switchTab('dim');
   }
   function focusStandard(no) {
@@ -105,7 +108,11 @@ const DimEditor = (() => {
       const profile=e.target.closest('[data-profile]');
       if (profile) {
         const row=current.items[Number(profile.dataset.profile)];
-        showDistribution({schema:'dwd',table:row.dwd_table.toLowerCase()},row.dwd_column);
+        if (el('dim-kind').value === 'ods_values') {
+          showDistribution({schema:'ods',table:row.ods_table.toLowerCase()},row.ods_column);
+        } else {
+          showDistribution({schema:'dwd',table:row.dwd_table.toLowerCase()},row.dwd_column);
+        }
         return;
       }
       const editButton=e.target.closest('[data-edit]');

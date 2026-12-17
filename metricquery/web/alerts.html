@@ -1,13 +1,13 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-product="warehouse">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>质量预警 · 数据资产管理与应用平台</title>
+<title>质量预警 · 企业数据资产与智能体平台</title>
 <link rel="icon" href="brand.svg" type="image/svg+xml">
-<link rel="stylesheet" href="platform.css?v=2.7.1">
+<link rel="stylesheet" href="platform.css?v=5.1.0">
 <script src="echarts.min.js"></script>
-<script src="platform.js?v=2.7.1"></script>
+<script src="platform.js?v=5.1.0"></script>
 <style>
 .sl-dot{display:inline-block;width:6px;height:6px;border-radius:50%;flex-shrink:0}
 .scan-notice{margin:0;padding:10px 14px;color:var(--amber);border:1px solid var(--amber-bd);border-radius:var(--radius);background:var(--amber-bg);font-size:12px}
@@ -46,7 +46,7 @@
   .al-tabs{gap:14px}
   .al-tabs button{padding:9px 0}
   .al-filters{padding:8px 12px}
-  .al-filters .fld:has(#f-kw){flex:1 1 160px}
+  .al-filters .keyword-filter{flex:1 1 160px}
   .al-filters .search-inp{width:100%}
   .tbl-scroll{max-height:350px}
 }
@@ -72,7 +72,7 @@ th .arr{font-size:9px;margin-left:3px;color:var(--txt)}
 .d-chip{font-size:11px;font-family:var(--mono);padding:2px 6px;border-radius:4px;background:var(--subtle);color:var(--sub)}
 
 .row-select{display:block;text-align:left;padding:0;background:transparent;border:0;color:var(--txt);font:inherit;font-weight:600;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.row-select:is(:hover,:focus-visible){color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+.row-select:hover,.row-select:focus-visible{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
 .sort-key{padding:0;background:transparent;border:0;color:inherit;font:inherit;cursor:pointer}
 .back-to-list{display:none}
 @media(max-width:1220px){
@@ -80,39 +80,78 @@ th .arr{font-size:9px;margin-left:3px;color:var(--txt)}
   #detailcard{scroll-margin-top:12px}
 }
 </style>
+<link rel="stylesheet" href="inspections.css?v=5.1.0">
+<script defer src="inspections.js?v=5.1.0"></script>
 </head>
 <body>
 <aside class="app-rail" id="app-rail" aria-label="平台导航">
   <nav aria-label="主导航">
-    <div class="nav-group" role="group" aria-label="数据分析">
-      <a class="navtab" href="index.html"><span class="nav-label">指标查询</span></a>
-      <a class="navtab" href="metrics.html"><span class="nav-label">指标信息</span></a>
-      <a class="navtab" href="explore.html"><span class="nav-label">明细分析</span></a>
+    <div class="nav-group" role="group" aria-label="决策与协作">
+      <a class="navtab" href="portal.html" data-product="shared"><span class="nav-label">智能工作台</span></a>
+      <a class="navtab" href="cockpit.html" data-product="business"><span class="nav-label">经营驾驶舱</span></a>
+      <a class="navtab" href="reports.html" data-product="shared"><span class="nav-label">经营报告</span></a>
+      <a class="navtab" href="kb.html" data-product="shared"><span class="nav-label">团队知识库</span></a>
+      <a class="navtab" href="agent.html" data-product="shared"><span class="nav-label">源启智能体</span></a>
     </div>
-    <div class="nav-group" role="group" aria-label="资产治理">
-      <a class="navtab" href="catalog.html"><span class="nav-label">资产目录</span></a>
-      <a class="navtab" href="mdm.html"><span class="nav-label">主数据</span></a>
-      <a class="navtab" href="standards.html"><span class="nav-label">数据标准</span></a>
-      <a class="navtab" href="ontology.html"><span class="nav-label">本体图谱</span></a>
-      <a class="navtab" href="lineage.html"><span class="nav-label">元数据与血缘</span></a>
+    <div class="nav-group" role="group" aria-label="分析与业务">
+      <a class="navtab" href="index.html" data-product="business"><span class="nav-label">指标查询</span></a>
+      <div class="nav-branch">
+        <a class="navtab" href="metrics.html" data-product="shared"><span class="nav-label">指标体系</span></a>
+        <button type="button" class="nav-expand" aria-label="指标体系子菜单" aria-expanded="false" aria-controls="sub-metrics"></button>
+        <div class="nav-children" id="sub-metrics" hidden>
+          <a href="metrics.html" data-product="shared">指标目录与口径</a>
+          <a href="mindmap.html" data-product="business">指标体系树</a>
+          <a href="dimensions.html" data-product="warehouse">维度管理</a>
+        </div>
+      </div>
+      <a class="navtab" href="explore.html" data-product="business"><span class="nav-label">明细分析</span></a>
+      <a class="navtab" href="reconcile.html" data-product="business"><span class="nav-label">业财对账</span><span class="navbadge" id="recon-badge" style="display:none"></span></a>
+      <a class="navtab" href="bulu.html" data-product="business"><span class="nav-label">数据补录</span></a>
     </div>
-    <div class="nav-group" role="group" aria-label="质量管控">
-      <a class="navtab" href="alerts.html" aria-current="page"><span class="nav-label">质量预警</span></a>
-      <a class="navtab" href="reconcile.html"><span class="nav-label">业财对账</span><span class="navbadge" id="recon-badge" style="display:none"></span></a>
+    <div class="nav-group" role="group" aria-label="治理与运维">
+      <div class="nav-branch">
+        <a class="navtab" href="catalog.html" data-product="warehouse"><span class="nav-label">资产与标准</span></a>
+        <button type="button" class="nav-expand" aria-label="资产与标准子菜单" aria-expanded="false" aria-controls="sub-catalog"></button>
+        <div class="nav-children" id="sub-catalog" hidden>
+          <a href="catalog.html" data-product="warehouse">资产目录</a>
+          <a href="mdm.html" data-product="warehouse">主数据</a>
+          <a href="standards.html" data-product="warehouse">数据标准与码表</a>
+        </div>
+      </div>
+      <div class="nav-branch">
+        <a class="navtab" href="lineage.html" data-product="warehouse"><span class="nav-label">血缘与研发</span></a>
+        <button type="button" class="nav-expand" aria-label="血缘与研发子菜单" aria-expanded="false" aria-controls="sub-lineage"></button>
+        <div class="nav-children" id="sub-lineage" hidden>
+          <a href="lineage.html" data-product="warehouse">数据血缘</a>
+          <a href="ontology.html" data-product="warehouse">本体图谱</a>
+          <a href="devstudio.html" data-product="warehouse">数仓研发</a>
+        </div>
+      </div>
+      <div class="nav-branch active">
+        <a class="navtab" href="alerts.html" data-product="warehouse"><span class="nav-label">数据质量</span><span class="navbadge" id="alert-badge" style="display:none"></span></a>
+        <button type="button" class="nav-expand" aria-label="数据质量子菜单" aria-expanded="true" aria-controls="sub-alerts"></button>
+        <div class="nav-children" id="sub-alerts">
+          <a href="alerts.html" aria-current="page" data-product="warehouse">质量预警</a>
+          <a href="rules.html" data-product="warehouse">检核规则</a>
+          <a href="quality-report.html" data-product="warehouse">质量月报</a>
+        </div>
+      </div>
+      <a class="navtab" href="ops.html" data-product="warehouse"><span class="nav-label">自动运维</span><span class="navbadge" id="ops-badge" style="display:none"></span></a>
     </div>
   </nav>
 </aside>
 <div class="rail-scrim" hidden></div>
 <header class="work-heading">
-  <div class="work-title"><div class="work-group">质量管控</div><h1>质量预警</h1></div>
+  <div class="work-title"><h1>质量预警</h1></div>
   <div class="heading-actions">
       <span class="sync-meta" id="scanmeta"></span>
-      <button type="button" class="btn ghost sm" id="btn-export">导出 CSV</button>
+      <button type="button" class="btn ghost sm" id="btn-export" disabled title="按当前筛选和排序导出">导出清单</button>
       <button type="button" class="btn sm" id="btn-rescan">重新扫描</button>
   </div>
 </header>
 
 <div class="page">
+  <section class="iw" data-inspections="inline" data-role="ops" aria-label="智能体巡检">正在读取巡检记录…</section>
   <section class="stat-strip">
     <div class="stat-items" id="kpis">
       <button type="button" class="stat-item click active" data-kpi="all"><span class="sl">全部预警</span><span class="sv" id="kv-total">—</span></button>
@@ -150,7 +189,7 @@ th .arr{font-size:9px;margin-left:3px;color:var(--txt)}
             <option value="val_anomaly">数值异动</option>
             <option value="row_anomaly">行数异动</option>
             <option value="missing">日期缺失</option>
-            <option value="stale">停更滞后</option>
+            <option value="stale">停更滞后</option><option value="quiet_flow">流水间隔观察</option>
             <option value="dirty">脏数据/空值</option>
             <option value="empty">空表</option>
           </select>
@@ -164,6 +203,13 @@ th .arr{font-size:9px;margin-left:3px;color:var(--txt)}
           </select>
         </div>
         <div class="fld">
+          <select id="f-delivery" aria-label="批次核查依据">
+            <option value="all">全部核查依据</option><option value="registered">已核定晚批窗口</option>
+            <option value="observed">按自然批次实绩核查</option><option value="scheduled">已定位生产调度</option>
+            <option value="source">已核对来源日期</option><option value="unknown">应到时限待核</option>
+          </select>
+        </div>
+        <div class="fld">
           <select id="f-days" aria-label="监控窗口">
             <option value="30">近 30 天</option>
             <option value="60" selected>近 60 天</option>
@@ -171,7 +217,7 @@ th .arr{font-size:9px;margin-left:3px;color:var(--txt)}
             <option value="365">近 1 年</option>
           </select>
         </div>
-        <div class="fld">
+        <div class="fld keyword-filter">
           <input id="f-kw" class="search-inp" placeholder="搜索指标、表名、编码或日期" aria-label="搜索预警" autocomplete="off">
         </div>
         <button type="button" class="al-clear" id="btn-reset">清空筛选</button>
@@ -201,7 +247,7 @@ const state = {
   days: 60,
   layer: 'all',
   domain: 'all',
-  category: 'all',
+  category: 'all', delivery: 'all',
   severity: 'all',
   kw: '',
   selectedId: null,
@@ -259,9 +305,10 @@ function filteredAlerts() {
     if (state.layer !== 'all' && a.layer !== state.layer) return false;
     if (state.layer === 'ods' && state.domain !== 'all' && a.domain !== state.domain) return false;
     if (state.category !== 'all' && a.category !== state.category) return false;
+    if (state.delivery !== 'all' && a.delivery?.kind !== state.delivery) return false;
     if (state.severity !== 'all' && a.severity !== state.severity) return false;
     if (kw) {
-      const hay = `${a.object_code} ${a.object_name} ${a.domain} ${a.category_label} ${a.date_summary} ${a.detail}`.toLowerCase();
+      const hay = `${a.object_code} ${a.object_name} ${a.domain} ${a.category_label} ${a.date_summary} ${a.detail} ${a.delivery?.label || ''} ${a.delivery?.basis || ''}`.toLowerCase();
       if (!hay.includes(kw)) return false;
     }
     return true;
@@ -296,7 +343,7 @@ function syncKpiActive() {
     b.classList.toggle('on', on);
     b.setAttribute('aria-selected', String(on));
   });
-  $('#btn-reset').hidden = !state.kw && [state.layer, state.domain, state.category, state.severity].every(value => value === 'all');
+  $('#btn-reset').hidden = !state.kw && [state.layer, state.domain, state.category, state.severity, state.delivery].every(value => value === 'all');
   const domBox = $('#fld-domain');
   if (domBox) {
     domBox.style.display = state.layer === 'ods' ? '' : 'none';
@@ -304,6 +351,7 @@ function syncKpiActive() {
     $('#f-domain').value = state.domain;
   }
   $('#f-cat').value = state.category;
+  $('#f-delivery').value = state.delivery;
   $('#f-sev').value = state.severity;
 }
 
@@ -348,7 +396,10 @@ function renderSummary() {
   const ms = state.data.scan_ms != null ? `${(state.data.scan_ms / 1000).toFixed(1)}s` : '';
   const sched = state.data.schedule_label || '';
   const odsPart = s.ods_checked != null ? ` / ${fmtInt(s.ods_checked)} ODS` : '';
-  metaEl.textContent = `基准日 ${state.data.ref_date || '—'} · 已检 ${s.dws_checked ?? 0} 指标 / ${s.dwd_checked ?? 0} DWD${odsPart}`;
+  const fullMeta = `指标参考日 ${state.data.ref_date || '—'} · 表批次核查至 ${state.data.table_ref || '—'} · 已检 ${s.dws_checked ?? 0} 指标 / ${s.dwd_checked ?? 0} DWD${odsPart}`;
+  metaEl.textContent = `基准日 ${state.data.ref_date || '—'} · 已检 ${s.dws_checked ?? 0}指标/${s.dwd_checked ?? 0}DWD${odsPart ? '/' + s.ods_checked + 'ODS' : ''}`;
+  metaEl.title = fullMeta;
+  if (state.data.delivery_notice) metaEl.textContent += ' · ' + state.data.delivery_notice;
   metaEl.title = `最近扫描：${state.data.generated_at || '—'}${ms ? ' (' + ms + ')' : ''}${sched ? ' · ' + sched + '自动检核' : ''}`;
 
   showScanNotice(state.data.errors, '质量扫描未完整执行');
@@ -358,6 +409,7 @@ function renderTable() {
   syncKpiActive();
   if (!state.data) return;
   const list = filteredAlerts();
+  $('#btn-export').disabled = !list.length;
   const total = (state.data && state.data.alerts ? state.data.alerts.length : 0);
   $('#list-cnt').textContent = list.length === total ? `${total} 条` : `${list.length} / ${total} 条`;
 
@@ -366,7 +418,7 @@ function renderTable() {
     if (unavailable) $('#list-cnt').textContent = '待扫描';
     const heading = unavailable ? '暂无可用的扫描结果' : total ? '未找到匹配的预警' : '当前监控窗口内无异常预警';
     const hint = unavailable ? '连接数据源后可重新扫描。' : total ? '调整级别、类型或关键词可查看其他预警。' : '';
-    $('#tblwrap').innerHTML = `<table aria-label="预警清单"><thead><tr><th>级别</th><th>层级</th><th>类型</th><th>监控对象</th><th>最新日期</th><th>天数</th><th>异常摘要</th></tr></thead></table><div class="result-empty"><b>${heading}</b>${hint ? `<p>${hint}</p>` : ''}</div>`;
+    $('#tblwrap').innerHTML = `<table aria-label="预警清单"><thead><tr><th>级别</th><th>层级</th><th>类型</th><th>监控对象</th><th>最新日期</th><th>观察数量</th><th>异常摘要</th></tr></thead></table><div class="result-empty"><b>${heading}</b>${hint ? `<p>${hint}</p>` : ''}</div>`;
     renderDetail(null);
     return;
   }
@@ -389,7 +441,7 @@ function renderTable() {
     + thSort('category_label', '类型')
     + thSort('object_name', '监控对象')
     + thSort('latest_dt', '最新日期')
-    + thSort('anomaly_days', '天数', 'num')
+    + thSort('anomaly_days', '观察数量', 'num')
     + `<th>异常摘要</th>`
     + `</tr></thead><tbody>`
     + list.map(a => {
@@ -402,8 +454,8 @@ function renderTable() {
         + `<td style="color:var(--sub);white-space:nowrap">${esc(a.category_label)}</td>`
         + `<td><button type="button" class="row-select obj-nm" title="${esc(a.object_name)}">${esc(a.object_name)}</button><div class="obj-cd" title="${esc(a.object_code)}">${esc(a.object_code)}</div></td>`
         + `<td class="mono" style="font-size:11.5px;color:var(--faint);white-space:nowrap">${esc(a.latest_dt || '—')}</td>`
-        + `<td class="num" style="color:var(--sub)">${a.anomaly_days}</td>`
-        + `<td><div class="brief-cell" title="${esc(a.detail)}">${esc(brief)}</div></td>`
+        + `<td class="num" style="color:var(--sub)">${a.anomaly_days} ${a.period_unit || '天'}</td>`
+        + `<td><div class="brief-cell" title="${esc(a.detail)}">${esc(brief)}</div>${a.delivery ? '<small>'+esc(a.delivery.label)+'</small>' : ''}</td>`
         + `</tr>`;
     }).join('')
     + `</tbody></table>`;
@@ -439,6 +491,11 @@ function renderTable() {
 
   const active = list.find(a => a.id === state.selectedId) || list[0];
   renderDetail(active);
+  const selTr = $('#tblwrap tbody tr.sel');
+  if (selTr && state.scrollToSelected) {
+    state.scrollToSelected = false;
+    selTr.scrollIntoView({ block: 'nearest' });
+  }
 }
 
 function buildCalendarSeries(alert) {
@@ -509,6 +566,9 @@ function renderDetail(alert) {
     : '';
 
   const adates = alert.anomaly_dates || [];
+  const adjacent = alert.adjacent;
+  const batchText = r => r ? r[0] + '（' + fmtInt(isDws ? r[2] : r[1]) + ' 行）' : '窗口内未见';
+
   const defaultShow = alert.category === 'missing' ? 10 : 6;
   const showLim = state.expandDates ? adates.length : defaultShow;
   const chipLabel = alert.category === 'missing' ? '缺失日期' : '异常日期';
@@ -543,13 +603,14 @@ function renderDetail(alert) {
     </div>
 
     <div class="kv-row">
-      <div><div class="k">异常天数</div><div class="v">${alert.anomaly_days}</div></div>
+      <div><div class="k">${alert.period_unit ? '缺少报告期' : '观察天数'}</div><div class="v">${alert.anomaly_days} ${alert.period_unit || '天'}</div></div>
       <div><div class="k">最新数据日</div><div class="v mono">${esc(alert.latest_dt || '—')}</div></div>
       <div><div class="k">监控窗口</div><div class="v">近 ${state.days} 天</div></div>
     </div>
 
     <div class="d-brief">${esc(alert.detail || briefDetail(alert))}</div>
 
+    ${alert.delivery ? `<div class="d-brief"><b>${esc(alert.delivery.label)}</b> · 核查参考日 ${esc(alert.delivery.reference)}<br>${esc(alert.delivery.basis)}</div>` : ''}
     <div class="chart-sec">
       <div class="chartbar">
         <b>${isDws ? (state.chartMode === 'cnt' ? '日级明细行数趋势' : '日级指标趋势') : '日级批次行数趋势'}</b>
@@ -559,11 +620,13 @@ function renderDetail(alert) {
     </div>
 
     ${chipsHtml}
+    ${adjacent ? `<div class="d-brief">围绕 ${esc(adjacent.target)} 核查 · 前次有数 ${esc(batchText(adjacent.before))} · 后次有数 ${esc(batchText(adjacent.after))}</div>` : ''}
 
     <div class="sd-foot">
-      ${isDws ? `<a class="sd-link pri" href="${jumpHref}" target="_blank" rel="noopener">指标下钻 →</a>` : `<a class="sd-link pri" href="explore.html#schema=${tblSchema}&table=${encodeURIComponent(alert.object_code)}" target="_blank" rel="noopener">明细核查 →</a>`}
+      <button type="button" class="sd-link pri" id="btn-ai-alert">✨ AI 排查此预警</button>
+      ${isDws ? `<a class="sd-link" href="${jumpHref}" target="_blank" rel="noopener">指标下钻 →</a>` : `<a class="sd-link" href="explore.html#schema=${tblSchema}&table=${encodeURIComponent(alert.object_code)}&amp;date_col=${encodeURIComponent(alert.batch_column || '')}&amp;start_dt=${encodeURIComponent(alert.jump_start || (alert.anomaly_dates || [])[0] || alert.latest_dt)}&amp;end_dt=${encodeURIComponent(alert.jump_end || (alert.anomaly_dates || []).slice(-1)[0] || alert.latest_dt)}" target="_blank" rel="noopener">明细核查 →</a>`}
       <a class="sd-link" href="lineage.html#node=${encodeURIComponent((isDws ? 'metric.' : tblSchema + '.') + alert.object_code)}" target="_blank" rel="noopener">血缘溯源</a>
-      ${!isDws ? `<a class="sd-link" href="catalog.html#table=${encodeURIComponent(tblSchema + '.' + alert.object_code.toLowerCase())}" target="_blank" rel="noopener">表详情</a>` : ''}
+      <a class="sd-link" href="ops.html">自动运维</a>
       <button type="button" class="sd-link" id="btn-copy-diag" style="margin-left:auto">复制摘要</button>
     </div>
   `;
@@ -585,6 +648,14 @@ function renderDetail(alert) {
   }
   const expBtn = $('#btn-exp-dt');
   if (expBtn) expBtn.onclick = () => { state.expandDates = !state.expandDates; renderDetail(alert); };
+
+  const aiAl = $('#btn-ai-alert');
+  if (aiAl) aiAl.onclick = () => Platform.openCopilot({
+    prompt: `排查质量趋势预警「${alert.object_name}（${alert.object_code}，${alert.category_label}）」的根因并评估是否需要触发自动运维巡检`,
+    context: { focus_label: `${alert.object_name} (${alert.object_code})`, table: isDws ? '' : `${tblSchema}.${alert.object_code}` },
+    persona: 'auditor',
+    autoSend: true,
+  });
 
   $('#btn-copy-diag').onclick = () => {
     const txt = `[${alert.severity}][${layerLabel}][${alert.category_label}] ${alert.object_name} (${alert.object_code})\n`
@@ -702,6 +773,7 @@ function drawTrendChart(alert) {
 async function loadAlerts(refresh = false) {
   if (state.loading) return;
   state.loading = true;
+  $('#btn-export').disabled = true;
   const btn = $('#btn-rescan');
   btn.disabled = true; btn.textContent = '扫描中…';
   if (refresh || !state.data) {
@@ -730,11 +802,22 @@ async function loadAlerts(refresh = false) {
 }
 
 function init() {
+  const params = new URLSearchParams(location.search);
+  if (params.get('alert')) {
+    state.selectedId = params.get('alert');
+    state.scrollToSelected = true;
+  }
+  if (params.get('kw')) {
+    state.kw = params.get('kw');
+    $('#f-kw').value = state.kw;
+  }
+  if (['all', 'dws', 'dwd', 'ods'].includes(params.get('layer'))) state.layer = params.get('layer');
+  if (['all', 'P0', 'P1'].includes(params.get('severity'))) state.severity = params.get('severity');
   $('#btn-rescan').onclick = () => loadAlerts(true);
   $('#kpis').onclick = e => {
     const card = e.target.closest('.stat-item'); if (!card) return;
     const k = card.dataset.kpi;
-    state.category = 'all';
+    state.category = state.delivery = 'all';
     if (k === 'all') { state.layer = 'all'; state.severity = 'all'; }
     else if (k === 'p0') { state.layer = 'all'; state.severity = 'P0'; }
     else if (k === 'p1') { state.layer = 'all'; state.severity = 'P1'; }
@@ -752,15 +835,30 @@ function init() {
   $('#f-domain').onchange = e => { state.domain = e.target.value; renderTable(); };
   $('#f-cat').onchange = e => { state.category = e.target.value; renderTable(); };
   $('#f-sev').onchange = e => { state.severity = e.target.value; renderTable(); };
+  $('#f-delivery').onchange = e => { state.delivery = e.target.value; renderTable(); };
   $('#f-days').onchange = e => { state.days = Number(e.target.value) || 60; loadAlerts(false); };
   $('#f-kw').addEventListener('input', e => { state.kw = e.target.value; renderTable(); });
   $('#btn-reset').onclick = () => {
+    state.delivery = 'all';
     state.layer = 'all'; state.domain = 'all'; state.category = 'all'; state.severity = 'all'; state.kw = '';
     $('#f-kw').value = '';
     renderTable();
   };
-  $('#btn-export').onclick = () => {
-    window.location = `../api/alerts.csv?days=${state.days}&layer=${encodeURIComponent(state.layer)}`;
+  $('#btn-export').onclick = async () => {
+    if (!state.data || state.loading) return;
+    const rows = filteredAlerts(), stamp = state.data.generated_at;
+    const button = $('#btn-export'); button.disabled = true;
+    try {
+      const resp = await fetch(`../api/alerts.csv?days=${state.days}&generated_at=${encodeURIComponent(stamp)}`, {
+        method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(rows.map(a => a.id))
+      });
+      if (!resp.ok) throw new Error(resp.status === 409 ? '扫描结果已更新，请刷新清单后导出' : '导出失败，请重试');
+      const url = URL.createObjectURL(await resp.blob());
+      const link = document.createElement('a'); link.href = url; link.download = `质量预警_${stamp.slice(0,10)}_${rows.length}条.csv`;
+      document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1500);
+      toast(`已导出当前清单 ${rows.length} 条`, true);
+    } catch (err) { toast(err.message); }
+    finally { button.disabled = state.loading || !state.data || !filteredAlerts().length; }
   };
   window.addEventListener('resize', () => { state.chart && state.chart.resize(); });
 

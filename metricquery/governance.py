@@ -14,6 +14,8 @@
 """
 from __future__ import annotations
 
+import csv
+import io
 import json
 import logging
 import re
@@ -22,11 +24,21 @@ import time
 from collections import Counter, deque
 from typing import Any, Optional
 
-from . import asset_enums, db, dim_codes, gov_store, monitor
+from . import asset_enums, db, dim_codes, gov_store, monitor, xlsx_writer
 
 logger = logging.getLogger(__name__)
 
 ALLOWED_LIVE_SCHEMAS = frozenset(gov_store.ALLOWED_LIVE_SCHEMAS)
+_CATALOG_SCHEMA_SQL = (
+    "LOWER(schema_name) NOT IN ('stg', 'mig', 'bf', 'tmp') "
+    "AND LOWER(schema_name) NOT LIKE 'rs\\_%' ESCAPE '\\'"
+)
+
+
+def is_catalog_excluded_schema(schema: str) -> bool:
+    """资产目录默认过滤 STG、MIG、BF(备份库)、TMP 与 RS_* 分层。"""
+    sl = (schema or "").strip().lower()
+    return sl in ("stg", "mig", "bf", "tmp") or sl.startswith("rs_")
 _IDENT_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]{0,127}$")
 _SENSITIVE_COL_TOKENS = ("password", "passwd", "pwd", "secret", "token", "private_key", "app_key")
 
@@ -68,6 +80,27 @@ def is_sensitive_col(name: str) -> bool:
     return any(tok in nl for tok in _SENSITIVE_COL_TOKENS)
 
 
+def _node_layer_key(n: dict[str, Any]) -> str:
+    nt = str(n.get("node_type") or "table").lower()
+    if nt == "metric":
+        return "metric"
+    if nt == "bi_view":
+        return "bi"
+    return str(n.get("schema") or "").lower()
+
+
+def _safe_json_obj(raw: Any, default: Any) -> Any:
+    if isinstance(raw, (dict, list)):
+        return raw
+    if not raw:
+        return default
+    try:
+        v = json.loads(str(raw))
+        return v if isinstance(v, type(default)) else default
+    except Exception:
+        return default
+
+
 # --------------------------------------------------------------- 血缘邻接索引(基于 SQLite 动态构建)
 def _get_lineage_index() -> dict[str, Any]:
     if "lineage" in _indexes:
@@ -76,13 +109,16 @@ def _get_lineage_index() -> dict[str, Any]:
         if "lineage" in _indexes:
             return _indexes["lineage"]
         raw_nodes = gov_store.query_all(
-            "SELECT id, schema_name, name, cn, layer_rank, layer_label, node_type FROM lineage_nodes"
+            "SELECT id, schema_name, name, cn, layer_rank, layer_label, node_type, meta_json FROM lineage_nodes"
         )
         raw_edges = gov_store.query_all(
-            "SELECT src, tgt, origin, job, col_count, verify, edge_level FROM lineage_edges"
+            "SELECT src, tgt, origin, job, col_count, verify, edge_level, detail_json FROM lineage_edges"
         )
+        core_all = set(gov_store.CORE_LINEAGE_ALL_LAYERS)
         nodes: dict[str, dict[str, Any]] = {}
+        layer_counts: Counter[str] = Counter()
         for r in raw_nodes:
+            meta = _safe_json_obj(r.get("meta_json"), {})
             n = {
                 "id": r["id"],
                 "schema": r["schema_name"],
@@ -91,16 +127,21 @@ def _get_lineage_index() -> dict[str, Any]:
                 "layer_rank": int(r["layer_rank"]),
                 "layer_label": r["layer_label"],
                 "node_type": r["node_type"],
+                "meta": meta,
             }
+            lk = _node_layer_key(n)
+            n["layer_key"] = lk
+            n["is_core"] = lk in core_all
             nodes[n["id"]] = n
+            layer_counts[lk] += 1
 
         out_edges: dict[str, list[dict[str, Any]]] = {}
         in_edges: dict[str, list[dict[str, Any]]] = {}
+        pure_table_edges: list[dict[str, Any]] = []
         metric_edge_count = 0
         for e in raw_edges:
             elvl = e.get("edge_level") or ("metric" if str(e["src"]).startswith("metric.") and str(e["tgt"]).startswith("bi.") else "table")
-            if elvl == "metric":
-                metric_edge_count += 1
+            detail = _safe_json_obj(e.get("detail_json"), {})
             edge = {
                 "src": e["src"],
                 "tgt": e["tgt"],
@@ -109,7 +150,19 @@ def _get_lineage_index() -> dict[str, Any]:
                 "col_count": int(e["col_count"] or 0),
                 "verify": e["verify"],
                 "edge_level": elvl,
+                "detail": detail,
             }
+            sn = nodes.get(edge["src"], {})
+            tn = nodes.get(edge["tgt"], {})
+            is_metric_rel = (
+                elvl == "metric"
+                or sn.get("node_type") == "metric"
+                or tn.get("node_type") == "metric"
+            )
+            if is_metric_rel:
+                metric_edge_count += 1
+            else:
+                pure_table_edges.append(edge)
             out_edges.setdefault(edge["src"], []).append(edge)
             in_edges.setdefault(edge["tgt"], []).append(edge)
 
@@ -119,15 +172,27 @@ def _get_lineage_index() -> dict[str, Any]:
             out_list = out_edges.get(nid, [])
             up_n = len(in_list)
             dn_n = len(out_list)
-            m_up = sum(1 for e in in_list if e["edge_level"] == "metric" and str(e["src"]).startswith("metric."))
-            bi_dn = sum(1 for e in out_list if e["edge_level"] == "metric" and str(e["tgt"]).startswith("bi."))
+            tbl_up = sum(
+                1 for e in in_list
+                if e["edge_level"] != "metric" and nodes.get(e["src"], {}).get("node_type") != "metric"
+            )
+            tbl_dn = sum(
+                1 for e in out_list
+                if e["edge_level"] != "metric" and nodes.get(e["tgt"], {}).get("node_type") != "metric"
+            )
+            m_up = sum(1 for e in in_list if str(e["src"]).startswith("metric."))
+            bi_dn = sum(1 for e in out_list if str(e["tgt"]).startswith("bi."))
             node_list.append({
                 **n,
                 "up_count": up_n,
                 "down_count": dn_n,
+                "table_up_count": tbl_up,
+                "table_down_count": tbl_dn,
                 "degree": up_n + dn_n,
+                "table_degree": tbl_up + tbl_dn,
                 "metric_up_count": m_up,
                 "bi_down_count": bi_dn,
+                "hub_metric_count": m_up if nid.lower() in gov_store.DWS_METRIC_HUB_TABLES else 0,
             })
 
         idx = {
@@ -135,9 +200,12 @@ def _get_lineage_index() -> dict[str, Any]:
             "node_list": node_list,
             "out_edges": out_edges,
             "in_edges": in_edges,
+            "pure_table_edges": pure_table_edges,
             "edge_count": len(raw_edges),
             "metric_edge_count": metric_edge_count,
-            "table_edge_count": len(raw_edges) - metric_edge_count,
+            "table_edge_count": len(pure_table_edges),
+            "layer_counts": dict(layer_counts),
+            "core_node_count": sum(1 for n in nodes.values() if n["is_core"]),
         }
         _indexes["lineage"] = idx
         return idx
@@ -313,11 +381,27 @@ def get_sync_history(limit: int = 20) -> dict[str, Any]:
 
 
 # --------------------------------------------------------------- 1. 数据资产目录与本体 API 服务
+_DWD_COMMENT_CHUNK = 120
+
+
 def dwd_comment_coverage(live_tables):
-    """按实际 DWD 物理表核对中文名，包含空表；沿用现有表目录缓存。"""
+    """按实际 DWD 物理表核对中文名，包含空表；沿用现有表目录缓存。
+
+    GBase 8a 的 information_schema.columns 只按 table_schema 过滤会扫描全库元数据（实测约 16s），
+    带上 table_name IN (...) 后走元数据索引（整批约 60ms），因此按实库 DWD 表名分批查询。
+    """
     tables = {k: v for k, v in live_tables.items() if v["schema"] == "dwd" and v["type"] == "TABLE"}
+    names = sorted({v["table"] for v in tables.values()})
+    rows = []
     try:
-        rows = db.fetch_all("SELECT table_name,column_comment FROM information_schema.columns WHERE table_schema='dwd'")
+        for i in range(0, len(names), _DWD_COMMENT_CHUNK):
+            chunk = names[i:i + _DWD_COMMENT_CHUNK]
+            ph = ",".join("?" for _ in chunk)
+            rows.extend(db.fetch_all(
+                "SELECT table_name,column_comment FROM information_schema.columns "
+                f"WHERE table_schema='dwd' AND table_name IN ({ph})",
+                chunk,
+            ))
     except Exception:
         logger.info("DWD 实库字段覆盖率暂不可用", exc_info=True)
         return None
@@ -329,24 +413,24 @@ def dwd_comment_coverage(live_tables):
 
 def catalog_overview() -> dict[str, Any]:
     live_map, live_ok = get_live_tables()
-    live_map = {k:v for k,v in live_map.items() if v["schema"] != "stg"}
+    live_map = {k: v for k, v in live_map.items() if not is_catalog_excluded_schema(v["schema"])}
     live_by_layer = Counter(v["schema"] for v in live_map.values())
 
-    # 1. 全部分层动态汇总
-    layer_rows = gov_store.query_all("""
+    # 1. 全部分层动态汇总（过滤 STG / MIG / RS_*）
+    layer_rows = gov_store.query_all(f"""
         SELECT layer,
                COUNT(*) AS table_count,
                SUM(CASE WHEN is_temp=0 THEN 1 ELSE 0 END) AS active_count,
                SUM(CASE WHEN is_temp=0 AND COALESCE(NULLIF(custom_cn,''), NULLIF(db_comment,'')) IS NOT NULL THEN 1 ELSE 0 END) AS cn_count,
                SUM(CASE WHEN is_temp=0 THEN col_count ELSE 0 END) AS col_count
-        FROM meta_tables WHERE schema_name != 'stg'
+        FROM meta_tables WHERE {_CATALOG_SCHEMA_SQL}
         GROUP BY layer
     """)
     layer_stats = {r["layer"]: r for r in layer_rows}
     layers = []
     for ldef in gov_store.LAYER_DEFS:
         lid = ldef["id"]
-        if lid == "stg":
+        if is_catalog_excluded_schema(lid):
             continue
         st = layer_stats.get(lid) or {}
         layers.append({
@@ -374,21 +458,21 @@ def catalog_overview() -> dict[str, Any]:
         ods_systems.append({"prefix": pref, "code": cd, "name": nm, "count": cnt})
 
     # 3. 动态统计业务主题分布
-    dom_rows = gov_store.query_all("""
+    dom_rows = gov_store.query_all(f"""
         SELECT COALESCE(NULLIF(domain,''), '未分类') AS name, COUNT(*) AS count
-        FROM meta_tables WHERE schema_name != 'stg' AND is_temp=0
+        FROM meta_tables WHERE {_CATALOG_SCHEMA_SQL} AND is_temp=0
         GROUP BY COALESCE(NULLIF(domain,''), '未分类')
         ORDER BY count DESC
     """)
 
-    tot = gov_store.query_one("""
+    tot = gov_store.query_one(f"""
         SELECT COUNT(*) AS total_tables,
                SUM(CASE WHEN is_temp=0 THEN 1 ELSE 0 END) AS active_tables,
                SUM(CASE WHEN is_temp=1 THEN 1 ELSE 0 END) AS temp_tables,
                SUM(col_count) AS total_columns,
                SUM(CASE WHEN layer='ods' THEN col_count ELSE 0 END) AS ods_columns,
                SUM(CASE WHEN layer!='ods' THEN col_count ELSE 0 END) AS core_columns
-        FROM meta_tables WHERE schema_name != 'stg'
+        FROM meta_tables WHERE {_CATALOG_SCHEMA_SQL}
     """) or {}
 
     std_tot = gov_store.query_one("""
@@ -417,7 +501,7 @@ def catalog_overview() -> dict[str, Any]:
                (SELECT COUNT(*) FROM ont_bl_tables) AS bl_tables
     """) or {}
 
-    chg_cnt = (gov_store.query_one("SELECT COUNT(*) AS c FROM meta_change_log WHERE schema_name != 'stg'") or {}).get("c", 0)
+    chg_cnt = (gov_store.query_one(f"SELECT COUNT(*) AS c FROM meta_change_log WHERE {_CATALOG_SCHEMA_SQL}") or {}).get("c", 0)
     alert_sum = monitor.cached_summary()
 
     return {
@@ -444,39 +528,64 @@ def catalog_overview() -> dict[str, Any]:
     }
 
 
-def search_tables(
+def _query_catalog_tables(
+    *,
     layer: str = "all",
     domain: str = "all",
     source_sys: str = "all",
     kw: str = "",
     include_temp: bool = False,
     only_live: bool = False,
-    page: int = 1,
-    page_size: int = 50,
-) -> dict[str, Any]:
+    only_missing_enum: bool = False,
+    table_ids: Optional[list[str]] = None,
+) -> tuple[list[dict[str, Any]], bool]:
     lin_idx = _get_lineage_index()
     live_map, live_ok = get_live_tables()
-    live_map = {k:v for k,v in live_map.items() if v["schema"] != "stg"}
+    live_map = {k: v for k, v in live_map.items() if not is_catalog_excluded_schema(v["schema"])}
+    try:
+        from . import enum_workflow
+        missing_map = enum_workflow.get_table_missing_counts()
+    except Exception:
+        missing_map = {}
 
-    conds: list[str] = ["schema_name != 'stg'"]
+    conds: list[str] = [_CATALOG_SCHEMA_SQL]
     params: list[Any] = []
-    layer_l = (layer or "all").strip().lower()
+    layer_raw = (layer or "all").strip().lower()
+    layer_set: set[str] | None = None
+    if layer_raw and layer_raw != "all":
+        parts = [p.strip() for p in layer_raw.split(",") if p.strip()]
+        valid_layers = [p for p in parts if not is_catalog_excluded_schema(p)]
+        if not valid_layers:
+            return [], live_ok
+        layer_set = set(valid_layers)
+        placeholders = ",".join("?" for _ in valid_layers)
+        conds.append(f"LOWER(layer) IN ({placeholders})")
+        params.extend(valid_layers)
+
+    wanted_ids: set[str] | None = None
+    if table_ids:
+        cleaned = [
+            tid.strip().lower()
+            for tid in table_ids
+            if tid and "." in tid and not is_catalog_excluded_schema(tid.split(".", 1)[0])
+        ]
+        if not cleaned:
+            return [], live_ok
+        wanted_ids = set(cleaned)
+
     dom_l = (domain or "all").strip()
     sys_l = (source_sys or "all").strip()
     kw_l = (kw or "").strip().lower()
 
-    if not include_temp:
+    if not include_temp and wanted_ids is None:
         conds.append("is_temp = 0")
-    if layer_l != "all":
-        conds.append("layer = ?")
-        params.append(layer_l)
-    if dom_l != "all":
+    if dom_l != "all" and wanted_ids is None:
         conds.append("domain = ?")
         params.append(dom_l)
-    if sys_l != "all":
+    if sys_l != "all" and wanted_ids is None:
         conds.append("source_sys LIKE ?")
         params.append(f"%{sys_l}%")
-    if kw_l:
+    if kw_l and wanted_ids is None:
         conds.append("(LOWER(id) LIKE ? OR LOWER(table_name) LIKE ? OR LOWER(db_comment) LIKE ? OR LOWER(custom_cn) LIKE ? OR LOWER(domain) LIKE ? OR LOWER(source_sys) LIKE ? OR LOWER(pk_cols) LIKE ?)")
         lk = f"%{kw_l}%"
         params.extend([lk] * 7)
@@ -489,13 +598,26 @@ def search_tables(
     for r in rows:
         t = _row_to_table_dict(r)
         tid = t["id"]
+        if is_catalog_excluded_schema(t["schema"]) or is_catalog_excluded_schema(t["layer"]):
+            continue
         known_ids.add(tid)
+        if wanted_ids is not None and tid not in wanted_ids:
+            continue
+        if gov_store._is_temp_name(t["table"]):
+            if not include_temp and wanted_ids is None:
+                continue
+            t["is_temp"] = True
         in_live = (tid in live_map) if live_ok else t["in_live"]
         if only_live and not (tid in live_map if live_ok else False):
             continue
         t["in_live"] = in_live
         t["up_count"] = sum(not e["src"].lower().startswith("stg.") for e in lin_idx["in_edges"].get(tid, []))
         t["down_count"] = sum(not e["tgt"].lower().startswith("stg.") for e in lin_idx["out_edges"].get(tid, []))
+        m_info = missing_map.get(tid.lower())
+        t["missing_enum_cnt"] = m_info["missing_codes"] if m_info else 0
+        t["missing_enum_fields"] = m_info["missing_fields"] if m_info else 0
+        if only_missing_enum and wanted_ids is None and not t["missing_enum_cnt"]:
+            continue
         items.append(t)
 
     # 若实时库有尚未采集入库的新表，也即时合并展示
@@ -503,15 +625,21 @@ def search_tables(
         for lid, lv in live_map.items():
             if lid in known_ids:
                 continue
+            if wanted_ids is not None and lid not in wanted_ids:
+                continue
             tl = lv["table"].lower()
             is_tmp = bool(gov_store._is_temp_name(tl))
-            if not include_temp and is_tmp:
+            if not include_temp and wanted_ids is None and is_tmp:
                 continue
-            if layer_l != "all" and lv["schema"] != layer_l:
+            if layer_set is not None and lv["schema"] not in layer_set:
                 continue
-            if dom_l not in ("all", "自动发现"):
+            if wanted_ids is None and dom_l not in ("all", "自动发现"):
                 continue
-            if kw_l and kw_l not in f"{lid} {lv['comment']}".lower():
+            if wanted_ids is None and kw_l and kw_l not in f"{lid} {lv['comment']}".lower():
+                continue
+            m_info = missing_map.get(lid.lower())
+            m_cnt = m_info["missing_codes"] if m_info else 0
+            if only_missing_enum and wanted_ids is None and not m_cnt:
                 continue
             items.append({
                 "id": lid, "schema": lv["schema"], "table": lv["table"],
@@ -523,18 +651,37 @@ def search_tables(
                 "queryable": not is_tmp, "updated_at": "",
                 "up_count": sum(not e["src"].lower().startswith("stg.") for e in lin_idx["in_edges"].get(lid, [])),
                 "down_count": sum(not e["tgt"].lower().startswith("stg.") for e in lin_idx["out_edges"].get(lid, [])),
+                "missing_enum_cnt": m_cnt,
+                "missing_enum_fields": m_info["missing_fields"] if m_info else 0,
             })
 
     order_rank = {
-        "dwd": 0, "dws": 1, "dim": 2, "ads": 3, "rs_dwd": 4,
-        "rs_app": 5, "jg_dm": 6, "rec": 7, "ods": 8, "mig": 9, "stg": 10,
+        "dwd": 0, "dws": 1, "dim": 2, "ads": 3, "jg_dm": 4, "rec": 5, "ods": 6,
     }
     items.sort(key=lambda x: (
         order_rank.get(x.get("layer", ""), 99),
         -(x.get("up_count", 0) + x.get("down_count", 0)),
         x.get("table", "").lower(),
     ))
+    return items, live_ok
 
+
+def search_tables(
+    layer: str = "all",
+    domain: str = "all",
+    source_sys: str = "all",
+    kw: str = "",
+    include_temp: bool = False,
+    only_live: bool = False,
+    only_missing_enum: bool = False,
+    page: int = 1,
+    page_size: int = 50,
+) -> dict[str, Any]:
+    items, live_ok = _query_catalog_tables(
+        layer=layer, domain=domain, source_sys=source_sys, kw=kw,
+        include_temp=include_temp, only_live=only_live,
+        only_missing_enum=only_missing_enum,
+    )
     total = len(items)
     ps = max(10, min(int(page_size or 50), 200))
     pg = max(1, int(page or 1))
@@ -546,6 +693,230 @@ def search_tables(
         "live_connected": live_ok,
         "items": items[start:start + ps],
     }
+
+
+def _fetch_live_columns_batch(pairs: list[tuple[str, str]]) -> dict[str, list[dict[str, Any]]]:
+    """对 meta_columns 尚未缓存的实库表，按 schema 批量拉取字段定义（只读）。"""
+    if not pairs:
+        return {}
+    by_schema: dict[str, list[str]] = {}
+    for sch, tbl in pairs:
+        sl = sch.strip().lower()
+        if sl in ALLOWED_LIVE_SCHEMAS and not is_catalog_excluded_schema(sl):
+            by_schema.setdefault(sl, []).append(tbl.strip().lower())
+    out: dict[str, list[dict[str, Any]]] = {}
+    for sch, tbls in by_schema.items():
+        # 分批 IN 查询避免过长 SQL
+        for i in range(0, len(tbls), 120):
+            chunk = tbls[i:i + 120]
+            ph = ",".join("?" for _ in chunk)
+            try:
+                rows = db.fetch_all(
+                    f"SELECT LOWER(table_name), ordinal_position, column_name, column_type, "
+                    f"is_nullable, column_key, COALESCE(column_comment, '') "
+                    f"FROM information_schema.columns "
+                    f"WHERE LOWER(table_schema) = ? AND LOWER(table_name) IN ({ph}) "
+                    f"ORDER BY LOWER(table_name), ordinal_position",
+                    [sch] + chunk,
+                )
+            except Exception:
+                logger.warning("批量读取 %s 实库列定义失败，跳过补全", sch, exc_info=True)
+                continue
+            for r in rows:
+                tid = f"{sch}.{str(r[0]).lower()}"
+                out.setdefault(tid, []).append({
+                    "ordinal_pos": int(str(r[1])) if r[1] is not None else 0,
+                    "column_name": str(r[2] or ""),
+                    "data_type": str(r[3] or ""),
+                    "is_nullable": str(r[4] or ""),
+                    "is_pk": 1 if str(r[5] or "").upper() == "PRI" else 0,
+                    "db_comment": str(r[6] or ""),
+                    "custom_cn": "",
+                    "de_code": "",
+                    "code_set": "",
+                    "code_set_name": "",
+                    "col_desc": "",
+                    "issue_note": "",
+                })
+    return out
+
+
+def export_catalog_assets(
+    *,
+    content: str = "both",
+    fmt: str = "xlsx",
+    layer: str = "all",
+    domain: str = "all",
+    source_sys: str = "all",
+    kw: str = "",
+    include_temp: bool = False,
+    only_live: bool = False,
+    only_missing_enum: bool = False,
+    table_ids: Optional[list[str]] = None,
+) -> tuple[bytes, str, str, dict[str, int]]:
+    """批量导出资产目录的表清单与/或表结构（支持 .xlsx 与 .csv，自动排除 STG/MIG/RS_*）。"""
+    content_l = (content or "both").strip().lower()
+    if content_l not in ("both", "tables", "columns"):
+        raise ValueError("导出内容仅支持 both / tables / columns")
+    fmt_l = (fmt or "xlsx").strip().lower()
+    if fmt_l not in ("xlsx", "csv"):
+        raise ValueError("导出格式仅支持 xlsx / csv")
+    if content_l == "both" and fmt_l == "csv":
+        fmt_l = "xlsx"
+
+    items, live_ok = _query_catalog_tables(
+        layer=layer, domain=domain, source_sys=source_sys, kw=kw,
+        include_temp=include_temp, only_live=only_live,
+        only_missing_enum=only_missing_enum, table_ids=table_ids,
+    )
+    if not items:
+        raise ValueError("当前条件或勾选项下没有可导出的数据表")
+
+    # 统一按 分层 -> 表名 排序，方便清单与结构对应查阅
+    order_rank = {"dim": 0, "dwd": 1, "dws": 2, "ads": 3, "rec": 4, "ods": 5, "jg_dm": 6}
+    items.sort(key=lambda x: (order_rank.get(x.get("layer", ""), 99), x.get("table", "").lower()))
+
+    # 批量读取字段定义（如需导出表结构，或用于补充字段计数）
+    cols_by_tid: dict[str, list[dict[str, Any]]] = {}
+    tids = [t["id"] for t in items]
+    for i in range(0, len(tids), 400):
+        chunk = tids[i:i + 400]
+        ph = ",".join("?" for _ in chunk)
+        crows = gov_store.query_all(
+            f"SELECT table_id, ordinal_pos, column_name, data_type, is_nullable, "
+            f"db_comment, custom_cn, is_pk, de_code, code_set, code_set_name, issue_note, col_desc "
+            f"FROM meta_columns WHERE table_id IN ({ph}) ORDER BY table_id, ordinal_pos",
+            chunk,
+        )
+        for cr in crows:
+            cols_by_tid.setdefault(cr["table_id"], []).append(dict(cr))
+
+    # 对缺少缓存列定义的实库表，补充一次实库批量查询
+    if live_ok and content_l in ("both", "columns"):
+        missing_pairs = [
+            (t["schema"], t["table"])
+            for t in items
+            if t.get("in_live") and not cols_by_tid.get(t["id"])
+        ]
+        if missing_pairs:
+            live_cols_map = _fetch_live_columns_batch(missing_pairs)
+            for tid, clist in live_cols_map.items():
+                if clist:
+                    cols_by_tid[tid] = clist
+
+    table_headers = [
+        "序号", "分层", "对象类型", "表英文名", "全限定表名", "表中文名",
+        "数据库原注释", "业务主题", "来源系统", "字段数", "中文注释列数",
+        "落标列数", "逻辑主键", "加载策略", "责任部门", "状态", "业务说明",
+    ]
+    table_rows: list[list[Any]] = []
+    for idx, t in enumerate(items, start=1):
+        tid = t["id"]
+        c_list = cols_by_tid.get(tid) or []
+        col_cnt = len(c_list) if c_list else int(t.get("col_count") or 0)
+        cn_name = (t.get("custom_cn") or t.get("cn") or t.get("db_comment") or "").strip()
+        db_cmt = "" if (t.get("db_comment") or "").strip().upper() == "VIEW" else (t.get("db_comment") or "").strip()
+        obj_type = "视图(VIEW)" if str(t.get("type") or "").upper() == "VIEW" else "物理表(TABLE)"
+        status_txt = "在线" if t.get("in_live") else "已收录"
+        if t.get("is_temp"):
+            status_txt += " / 临时表"
+        table_rows.append([
+            idx,
+            str(t.get("layer") or t.get("schema") or "").upper(),
+            obj_type,
+            t.get("table", ""),
+            f"{t.get('schema', '')}.{t.get('table', '')}",
+            cn_name,
+            db_cmt,
+            t.get("domain", ""),
+            t.get("source_sys", ""),
+            col_cnt,
+            int(t.get("cn_col_count") or 0),
+            int(t.get("std_col_count") or 0),
+            t.get("pk", ""),
+            t.get("load_strategy", ""),
+            t.get("owner_dept", ""),
+            status_txt,
+            t.get("biz_desc", ""),
+        ])
+
+    col_headers = [
+        "分层", "表英文名", "表中文名", "字段序号", "字段英文名", "字段中文名",
+        "数据库原注释", "数据类型", "是否可空", "主键", "数据元编号",
+        "代码集编号", "代码集名称", "说明",
+    ]
+    col_rows: list[list[Any]] = []
+    if content_l in ("both", "columns"):
+        for t in items:
+            tid = t["id"]
+            t_cn = (t.get("custom_cn") or t.get("cn") or t.get("db_comment") or "").strip()
+            layer_u = str(t.get("layer") or t.get("schema") or "").upper()
+            for pos_i, c in enumerate(cols_by_tid.get(tid) or [], start=1):
+                c_cn = (c.get("custom_cn") or c.get("db_comment") or "").strip()
+                col_rows.append([
+                    layer_u,
+                    t.get("table", ""),
+                    t_cn,
+                    int(c.get("ordinal_pos") or pos_i),
+                    c.get("column_name", ""),
+                    c_cn,
+                    c.get("db_comment") or "",
+                    c.get("data_type") or "",
+                    c.get("is_nullable") or "",
+                    "PK" if c.get("is_pk") else "",
+                    c.get("de_code") or "",
+                    c.get("code_set") or "",
+                    c.get("code_set_name") or "",
+                    c.get("col_desc") or c.get("issue_note") or "",
+                ])
+
+    stamp = time.strftime("%Y%m%d")
+    if table_ids and len(items) == 1:
+        prefix = f"{items[0]['schema']}_{items[0]['table']}"
+    elif layer and layer.strip().lower() != "all" and not table_ids:
+        prefix = "_".join(p.strip().upper() for p in layer.split(",") if p.strip())
+    else:
+        prefix = "数据资产目录"
+
+    kind_label = {"both": "表清单与表结构", "tables": "表清单", "columns": "表结构"}[content_l]
+    stats = {"tables": len(items), "columns": len(col_rows)}
+
+    if fmt_l == "csv":
+        buf = io.StringIO()
+        w = csv.writer(buf)
+        if content_l == "tables":
+            w.writerow(table_headers)
+            w.writerows(table_rows)
+        else:
+            w.writerow(col_headers)
+            w.writerows(col_rows)
+        data_bytes = ("\ufeff" + buf.getvalue()).encode("utf-8")
+        return data_bytes, f"{prefix}_{kind_label}_{stamp}.csv", "text/csv; charset=utf-8", stats
+
+    sheets: list[dict[str, Any]] = []
+    if content_l in ("both", "tables"):
+        sheets.append({
+            "name": "表清单",
+            "headers": table_headers,
+            "rows": table_rows,
+            "widths": [7, 10, 15, 32, 36, 30, 30, 16, 18, 9, 12, 10, 22, 14, 14, 14, 34],
+            "int_cols": {0, 9, 10, 11},
+        })
+    if content_l in ("both", "columns"):
+        sheets.append({
+            "name": "表结构",
+            "headers": col_headers,
+            "rows": col_rows,
+            "widths": [10, 32, 28, 10, 28, 28, 28, 18, 10, 8, 14, 14, 20, 30],
+            "int_cols": {3},
+        })
+    xlsx_bytes = xlsx_writer.build_xlsx(sheets)
+    return (
+        xlsx_bytes,
+        f"{prefix}_{kind_label}_{stamp}.xlsx",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        stats,
+    )
 
 
 def get_table_detail(schema: str, table: str, *, refresh: bool = False) -> dict[str, Any]:
@@ -855,7 +1226,11 @@ def preview_table(schema: str, table: str, limit: int = 20) -> dict[str, Any]:
         raise ValueError("该表无可展示的非敏感列")
 
     col_sql = ", ".join(f"`{c['name']}`" for c in safe_cols)
-    sql = f"SELECT {col_sql} FROM `{sl}`.`{tl}` LIMIT {lim}"
+    source = f"`{sl}`.`{tl}`"
+    batch_col = next((c["name"] for c in live_cols if c["name"].upper() == "ETL_DATE"), None)
+    scope = (f" JOIN (SELECT MAX(`{batch_col}`) AS latest_batch FROM {source}) latest"
+             f" ON sample.`{batch_col}` = latest.latest_batch") if batch_col else ""
+    sql = f"SELECT {col_sql} FROM {source} sample{scope} LIMIT {lim}"
     t0 = time.time()
     raw = db.fetch_all(sql)
     rows = [[db.norm_cell(v) for v in r] for r in raw]
@@ -880,6 +1255,7 @@ def preview_table(schema: str, table: str, limit: int = 20) -> dict[str, Any]:
         "rows": rows,
         "sql": sql,
         "elapsed_ms": int((time.time() - t0) * 1000),
+        "sample_scope": "最新 ETL_DATE 批次" if batch_col else "未限定批次",
         "truncated_cols": len(live_cols) > len(safe_cols),
     }
 
@@ -956,8 +1332,8 @@ def get_ontology() -> dict[str, Any]:
 _ONT_DOMAIN_META = {
     "ODS": {"id": "ODS", "label": "核心原库 ODS", "schema": "ods", "order": 0, "desc": "源系统贴源原库层，供溯源与补表设计"},
     "DWD": {"id": "DWD", "label": "中台明细 DWD", "schema": "dwd", "order": 1, "desc": "标准化主题明细与协议状态出数主层"},
-    "BL": {"id": "BL", "label": "示例补录 BL", "schema": "bl", "order": 2, "desc": "债券、同业、回购、基金等人工补录台账层"},
-    "DM": {"id": "DM", "label": "监管集市 DM", "schema": "jg_dm", "order": 3, "desc": "监管报送目标表与映射"},
+    "BL": {"id": "BL", "label": "业务补录 BL", "schema": "bl", "order": 2, "desc": "债券、同业、回购、基金等人工补录台账层"},
+    "DM": {"id": "DM", "label": "监管集市 DM", "schema": "jg_dm", "order": 3, "desc": "39 张监管报送目标表与定档矩阵"},
     "DWS": {"id": "DWS", "label": "轻汇指标 DWS", "schema": "dws", "order": 4, "desc": "财务公司与司库统一轻汇指标汇总层"},
     "DIM": {"id": "DIM", "label": "公共维度 DIM", "schema": "dim", "order": 5, "desc": "标准码表、机构树、汇率与科目维表"},
     "ADS": {"id": "ADS", "label": "应用集市 ADS", "schema": "ads", "order": 6, "desc": "面向业务部门台账与分析应用集市层"},
@@ -1023,7 +1399,7 @@ def _infer_biz_cluster(domain: str, table_name: str, cn: str = "", biz_domain: s
 
 
 def get_ontology_graph() -> dict[str, Any]:
-    """构建动态融合的本体拓扑图谱(物理表级关联 + 监管映射 + 维度/编号挂载 + 实时治理库元数据)."""
+    """构建动态融合的本体拓扑图谱(物理表级关联 + 监管39表 + 维度/编号挂载 + 实时治理库元数据)."""
     gov_store.ensure_initialized()
     lin_idx = _get_lineage_index()
     live_map, live_ok = get_live_tables()
@@ -1147,11 +1523,11 @@ def get_ontology_graph() -> dict[str, Any]:
         "key": "ROOT",
         "type": "DATASOURCE",
         "domain": "ALL",
-        "label": "示例数据本体链路",
-        "sub": "中台 GBase 8a × 示例监管集市",
+        "label": "企业数据本体链路",
+        "sub": "企业数仓 × 监管集市",
         "parent_id": "",
         "status": "VERIFIED",
-        "note": "示例目录、业务维度与字段关系",
+        "note": "融合生产元数据库、实测编号体系、维度模型与监管39表定档",
     })
 
     used_domains = sorted(
@@ -1387,7 +1763,7 @@ def get_ontology_graph() -> dict[str, Any]:
 
     return {
         "meta": {
-            "name": "演示财务本体图谱",
+            "name": "企业金融本体图谱",
             "schema_align": "SQ_ONTOLOGY_*",
             "domain_count": len(domains_out),
             "cluster_count": len(clusters_out),
@@ -1647,7 +2023,7 @@ def search_ontology(kw: str = "", limit: int = 20) -> dict[str, Any]:
 
 
 def export_ontology_bundle() -> dict[str, Any]:
-    """导出对齐平台 SQ_ONTOLOGY_* 规范的完整本体 JSON 包(维度/术语/关系/编号/表拓扑)。"""
+    """导出对齐智慧监督 SQ_ONTOLOGY_* 规范的完整本体 JSON 包(维度/术语/关系/编号/表拓扑)。"""
     ont = get_ontology()
     graph = get_ontology_graph()
     return {
@@ -1685,59 +2061,383 @@ _FIBO_DOMAINS: list[dict[str, Any]] = [
 ]
 _FIBO_DOMAIN_BY_ID = {d["id"]: d for d in _FIBO_DOMAINS}
 
-_FIN_OBJECT_TYPES = [{'id': 'Organization',
-  'name': '组织',
-  'domain': 'BE',
-  'primary_key': 'htorganization_id',
-  'primary_table': 'ods.ods_mdm_htorganization',
-  'backing_tables': ['ods.ods_mdm_htorganization'],
-  'regulatory_tables': [],
-  'fibo_class': 'fibo-be-le-fbo:Organization',
-  'description': '组织的演示对象。'},
- {'id': 'DepositAccount',
-  'name': '存款账户',
-  'domain': 'FBC',
-  'primary_key': 'DPST_AGMT_ID',
-  'primary_table': 'dwd.dwd_sts_dep',
-  'backing_tables': ['dwd.dwd_sts_dep'],
-  'regulatory_tables': [],
-  'fibo_class': 'fibo-fbc-pas-caa:DepositAccount',
-  'description': '存款账户的演示对象。'},
- {'id': 'Loan',
-  'name': '贷款',
-  'domain': 'LOAN',
-  'primary_key': 'PROM_NOTE_ID',
-  'primary_table': 'dwd.dwd_sts_crd_loan_prom_note',
-  'backing_tables': ['dwd.dwd_sts_crd_loan_prom_note'],
-  'regulatory_tables': [],
-  'fibo_class': 'fibo-loan-ln-ln:Loan',
-  'description': '贷款的演示对象。'}]
+_FIN_OBJECT_TYPES: list[dict[str, Any]] = [
+    # BE: 主体与组织 (6)
+    {
+        "id": "CorporateCustomer", "name": "法人客户", "domain": "BE", "fibo_class": "fibo-be-le-cb:Corporation",
+        "primary_key": "CUST_ID", "primary_table": "dwd.dwd_clt_sng_corp_bsc_stas",
+        "backing_tables": ["dwd.dwd_clt_sng_corp_bsc_stas", "ads.ads_jds_dm_gskhxx", "jg_dm.DM_GSKHXX"],
+        "regulatory_tables": ["DM_GSKHXX"],
+        "description": "集团成员单位及对公法人客户主档，沉淀统一客户编码、机构类型、二级母体继承、行业分类、企业规模与资信属性。",
+    },
+    {
+        "id": "RelatedParty", "name": "股东与关联方", "domain": "BE", "fibo_class": "fibo-be-oac-cctl:CorporateControl",
+        "primary_key": "CUST_ID, REL_TYPE", "primary_table": "dwd.dwd_org_shdr_corlt_pty_info",
+        "backing_tables": ["dwd.dwd_org_shdr_corlt_pty_info", "ads.ads_jds_dm_zygdjgl", "jg_dm.DM_ZYGDJGL"],
+        "regulatory_tables": ["DM_ZYGDJGL"],
+        "description": "法人客户的股权结构、重要股东及集团关联关系档案，支撑集中度与关联交易识别。",
+    },
+    {
+        "id": "FinancialInstitution", "name": "同业金融机构", "domain": "BE", "fibo_class": "fibo-fbc-fct-fse:FinancialInstitution",
+        "primary_key": "INT_BANK_CUST_ID", "primary_table": "dwd.dwd_clt_int_bank_info",
+        "backing_tables": ["dwd.dwd_clt_int_bank_info", "ads.ads_jds_dm_tykhxx", "jg_dm.DM_TYKHXX"],
+        "regulatory_tables": ["DM_TYKHXX"],
+        "description": "商业银行、证券、基金、信托等金融同业交易对手标准化主档，贯通人行支付行号、金融许可证与内部评级。",
+    },
+    {
+        "id": "Organization", "name": "内部组织机构", "domain": "BE", "fibo_class": "fibo-be-le-fbo:Organization",
+        "primary_key": "ORG_ID", "primary_table": "dwd.dwd_org_info",
+        "backing_tables": ["dwd.dwd_org_info", "dim.dim_tms_adminorganization"],
+        "regulatory_tables": [],
+        "description": "财务公司及集团多级组织机构树，作为核算归属、权限隔离与业务汇总的权威组织维度。",
+    },
+    {
+        "id": "GroupMasterData", "name": "集团主数据体系", "domain": "BE", "fibo_class": "fibo-be-le-fbo:FormallyConstitutedOrganization",
+        "primary_key": "HTORGANIZATION_ID", "primary_table": "ods.ods_mdm_htorganization",
+        "backing_tables": [
+            "ods.ods_mdm_htorganization", "ods.ods_mdm_htemployee", "ods.ods_mdm_htstation",
+            "ods.ods_mdm_htaccount", "ods.ods_mdm_htaccountbook", "ods.ods_mdm_htacctitle",
+            "ods.ods_mdm_htbank", "ods.ods_mdm_htbanktype", "ods.ods_mdm_htcurrency", "ods.ods_mdm_htcodeitems",
+        ],
+        "regulatory_tables": [],
+        "description": "集团统一主数据落地与转发层，覆盖行政组织、人员、岗位、核算组织、账簿、会计科目、银行机构与币种 13 类权威主数据。",
+    },
+    {
+        "id": "ExternalEnterpriseCredit", "name": "外部企业征信主体", "domain": "BE", "fibo_class": "fibo-be-le-lp:LegalEntity",
+        "primary_key": "EID", "primary_table": "ods.ods_qxb_t_enterprise",
+        "backing_tables": ["ods.ods_qxb_t_enterprise", "rec.rec_qxb_eid_keyname"],
+        "regulatory_tables": [],
+        "description": "基于 13 张源表汇总的外部交易对手与成员单位工商征信档案，提供统一社会信用代码、行政区划、成员及非法人实体识别。",
+    },
+    # FBC: 账户与结算 (6)
+    {
+        "id": "DepositAccount", "name": "存款分户账户", "domain": "FBC", "fibo_class": "fibo-fbc-pas-caa:DepositAccount",
+        "primary_key": "SUB_ACCT_NO, CURR_CD, ETL_DATE", "primary_table": "dwd.dwd_sts_dep",
+        "backing_tables": ["dwd.dwd_sts_dep", "ads.ads_jds_dm_zhxx", "jg_dm.DM_ZHXX"],
+        "regulatory_tables": ["DM_ZHXX", "DM_NBFHZ"],
+        "description": "成员单位在财务公司开立的活期、定期、通知及保证金存款分户日终余额、应付利息与账户状态。",
+    },
+    {
+        "id": "DepositAgreement", "name": "存款协议", "domain": "FBC", "fibo_class": "fibo-fbc-pas-fpas:FinancialServiceAgreement",
+        "primary_key": "DPST_AGMT_ID, SUB_ACCT_NO", "primary_table": "dwd.dwd_agr_dep",
+        "backing_tables": ["dwd.dwd_agr_dep", "ads.ads_jds_dm_zhxx"],
+        "regulatory_tables": ["DM_ZHXX"],
+        "description": "约定存款产品类型、存单内码、起息日、到期日、利率定价与自动转存条款的存款合约主档。",
+    },
+    {
+        "id": "CustomerAccountMaster", "name": "客户内部账户主档", "domain": "FBC", "fibo_class": "fibo-fbc-pas-caa:Account",
+        "primary_key": "ACCT_NO, CUST_NO", "primary_table": "dwd.dwd_agr_cust_acct_info",
+        "backing_tables": ["dwd.dwd_agr_cust_acct_info", "ads.ads_jds_dm_zhxx", "ads.ads_jds_dm_nbfhz"],
+        "regulatory_tables": ["DM_ZHXX", "DM_NBFHZ"],
+        "description": "客户内部账户开销户属性、协定存款协议利率与额度、冻结状态及银行账户性质的统一协议主档。",
+    },
+    {
+        "id": "AccountTransaction", "name": "账户交易流水", "domain": "FBC", "fibo_class": "fibo-fbc-pas-caa:AccountTransaction",
+        "primary_key": "TRAD_SEQ_ID", "primary_table": "dwd.dwd_trad_oth_trad_seq",
+        "backing_tables": ["dwd.dwd_trad_oth_trad_seq", "ads.ads_jds_dm_zhjy", "ads.ads_jds_dm_nbfhzjy", "jg_dm.DM_ZHJY"],
+        "regulatory_tables": ["DM_ZHJY", "DM_NBFHZJY"],
+        "description": "账户资金收付、内部转账与外部结算的逐笔明细交易流水，贯通核心流水与监管账户交易报送。",
+    },
+    {
+        "id": "TreasuryBankAccount", "name": "司库银行账户", "domain": "FBC", "fibo_class": "fibo-fbc-pas-caa:BankAccount",
+        "primary_key": "ACCOUNT_NO, OPENUNITCODE, CRNCYCODE, DAYIDX", "primary_table": "dwd.dwd_sts_tms_clt_bnk_acct",
+        "backing_tables": ["dwd.dwd_sts_tms_clt_bnk_acct"],
+        "regulatory_tables": [],
+        "description": "集团成员单位在外部商业银行开立的司库直联银行账户余额、境内外归属、资金归集与中文报送范围分类视图。",
+    },
+    {
+        "id": "TreasuryBankTransaction", "name": "司库银行交易流水", "domain": "FBC", "fibo_class": "fibo-fbc-pas-caa:LedgerEntry",
+        "primary_key": "ACCOUNTNO, ACNTMCODE, TRANSDATE", "primary_table": "dwd.dwd_trd_tms_clt_bnk_acct",
+        "backing_tables": ["dwd.dwd_trd_tms_clt_bnk_acct"],
+        "regulatory_tables": [],
+        "description": "集团成员单位外部银行账户的收付款明细流水，承载国资委报送范围、收付方向、结算路径与对方归属分析。",
+    },
+    # LOAN: 信贷与担保 (10)
+    {
+        "id": "CreditFacility", "name": "授信额度协议", "domain": "LOAN", "fibo_class": "fibo-loan-ln-ln:CreditFacility",
+        "primary_key": "CRDT_GRTN_ID, CUST_ID", "primary_table": "dwd.dwd_agr_crd_crdt_grtn",
+        "backing_tables": ["dwd.dwd_agr_crd_crdt_grtn", "ads.ads_jds_dm_edxx", "jg_dm.DM_EDXX"],
+        "regulatory_tables": ["DM_EDXX", "DM_EDZYSFMX"],
+        "description": "面向集团成员单位核定的综合授信额度、共享授信品种及用信客户生效注销状态管理。",
+    },
+    {
+        "id": "CreditUsageEvent", "name": "授信额度占用明细", "domain": "LOAN", "fibo_class": "fibo-loan-ln-ln:CommitmentToFund",
+        "primary_key": "CRDT_AGMT_ID, PROM_NOTE_ID, ETL_DATE", "primary_table": "dwd.dwd_sts_crd_crdt_grtn_detail",
+        "backing_tables": ["dwd.dwd_sts_crd_crdt_grtn_detail", "ads.ads_jds_dm_edzysfmx", "jg_dm.DM_EDZYSFMX"],
+        "regulatory_tables": ["DM_EDZYSFMX", "DM_EDXX"],
+        "description": "授信品种明细项下借据、承兑与保函的滚存额度占用、释放事件及未动拨额度台账。",
+    },
+    {
+        "id": "LoanContract", "name": "自营贷款协议", "domain": "LOAN", "fibo_class": "fibo-loan-ln-ln:Loan",
+        "primary_key": "LOAN_AGMT_ID", "primary_table": "dwd.dwd_agr_crd_loan",
+        "backing_tables": ["dwd.dwd_agr_crd_loan", "ads.ads_jds_dm_dkhtxx", "jg_dm.DM_DKHTXX"],
+        "regulatory_tables": ["DM_DKHTXX"],
+        "description": "流动资金贷款、固定资产贷款等自营信贷主合同，涵盖合同金额、期限、利率产品生效日、担保方式与合同注销终止日。",
+    },
+    {
+        "id": "LoanReceipt", "name": "贷款借据台账", "domain": "LOAN", "fibo_class": "fibo-loan-ln-ln:LoanDrawdown",
+        "primary_key": "LOAN_AGMT_ID, PROM_NOTE_ID, ETL_DATE", "primary_table": "dwd.dwd_sts_crd_loan_prom_note",
+        "backing_tables": ["dwd.dwd_sts_crd_loan_prom_note", "ads.ads_jds_dm_dkbnmx", "ads.ads_jds_dm_dkhx", "jg_dm.DM_DKBNMX"],
+        "regulatory_tables": ["DM_DKBNMX", "DM_XDFHZXX", "DM_DKHX"],
+        "description": "贷款合同项下每笔提款借据的每日余额、五级分类、受托支付、减值准备、逾期欠息与核销状态。",
+    },
+    {
+        "id": "EntrustedLoan", "name": "委托贷款协议", "domain": "LOAN", "fibo_class": "fibo-loan-ln-ln:SyndicatedLoan",
+        "primary_key": "CMT_LOAN_AGMT_ID, PROM_NOTE_ID", "primary_table": "dwd.dwd_agr_crd_cmt_loan",
+        "backing_tables": ["dwd.dwd_agr_crd_cmt_loan", "ads.ads_jds_dm_wtywxx", "jg_dm.DM_WTYWXX"],
+        "regulatory_tables": ["DM_WTYWXX"],
+        "description": "集团成员单位委托财务公司发放的委托贷款合约、委托人/借款人关系、实收手续费及表外余额。",
+    },
+    {
+        "id": "LoanTransaction", "name": "信贷放还款流水", "domain": "LOAN", "fibo_class": "fibo-loan-ln-ln:LoanPaymentSchedule",
+        "primary_key": "TRD_ID, PROM_NOTE_ID", "primary_table": "dwd.dwd_trd_crd_loan",
+        "backing_tables": ["dwd.dwd_trd_crd_loan", "dwd.dwd_sts_crd_paybk", "ads.ads_jds_dm_hkmx", "jg_dm.DM_HKMX"],
+        "regulatory_tables": ["DM_HKMX"],
+        "description": "信贷放款发放、本金归还、结息扣款及还款申请核销关联记录。",
+    },
+    {
+        "id": "GuaranteeCollateral", "name": "担保与抵质押", "domain": "LOAN", "fibo_class": "fibo-loan-ln-ln:Collateral",
+        "primary_key": "GUART_AGMT_ID, CLATRL_ID", "primary_table": "dwd.dwd_agr_crd_loan_guart",
+        "backing_tables": [
+            "dwd.dwd_agr_crd_loan_guart", "dwd.dwd_rsc_clatrl_clatrl",
+            "ads.ads_jds_dm_dbhtxx", "ads.ads_jds_dm_dzymx", "ads.ads_jds_dm_bzrmx", "jg_dm.DM_DBHTXX",
+        ],
+        "regulatory_tables": ["DM_DBHTXX", "DM_DZYMX", "DM_BZRMX"],
+        "description": "以 AC 从合同为枢纽的保证合同、保证人明细、抵押物与质押品估值及风险缓释覆盖关系。",
+    },
+    {
+        "id": "GuaranteeLetter", "name": "保函业务协议", "domain": "LOAN", "fibo_class": "fibo-fbc-dae-gty:Guarantee",
+        "primary_key": "BIZ_NO", "primary_table": "dwd.dwd_agr_crd_guart",
+        "backing_tables": ["dwd.dwd_agr_crd_guart", "ads.ads_jds_dm_edxx", "ads.ads_jds_dm_dkbwmx"],
+        "regulatory_tables": ["DM_EDXX", "DM_DKBWMX"],
+        "description": "融资性保函与非融资性保函协议主档，区分单项与授信项下额度占用及实收保函手续费。",
+    },
+    {
+        "id": "FinancialLease", "name": "融资租赁与租金计划", "domain": "LOAN", "fibo_class": "fibo-fbc-dae-dbt:Lease",
+        "primary_key": "PYMT_PLAN_NUM, CONT_CODE", "primary_table": "dwd.dwd_sts_fnls_pymt_plan",
+        "backing_tables": ["dwd.dwd_sts_fnls_pymt_plan", "ads.ads_jds_dm_hkjhb", "jg_dm.DM_HKJHB"],
+        "regulatory_tables": ["DM_HKJHB"],
+        "description": "融资租赁合同及分期租金支付计划，覆盖期次、应还本息、起息日与到期日。",
+    },
+    {
+        "id": "InsuranceAgencyPolicy", "name": "保险代理保单", "domain": "LOAN", "fibo_class": "fibo-fbc-fi-fi:FinancialInstrument",
+        "primary_key": "PLCY_NO", "primary_table": "dwd.dwd_agr_ins_agcy_plcy",
+        "backing_tables": ["dwd.dwd_agr_ins_agcy_plcy", "ads.ads_jds_dm_dkbwmx"],
+        "regulatory_tables": ["DM_DKBWMX"],
+        "description": "保单代理业务主档，记录保单实际签发日、承保期限及关联表外信贷业务明细。",
+    },
+    # BILL: 票据与贸融 (3)
+    {
+        "id": "CommercialBill", "name": "司库商业汇票", "domain": "BILL", "fibo_class": "fibo-fbc-fi-fi:PromissoryNote",
+        "primary_key": "BILL_NO, SUB_RANGE, ETL_DATE", "primary_table": "dwd.dwd_sts_tms_bill_rcvb",
+        "backing_tables": ["dwd.dwd_sts_tms_bill_rcvb", "dwd.dwd_sts_tms_bill_pybl"],
+        "regulatory_tables": [],
+        "description": "集团司库统一纳管的应收票据与应付票据持仓状态、票面金额与到期结构。",
+    },
+    {
+        "id": "AcceptanceBill", "name": "承兑汇票协议", "domain": "BILL", "fibo_class": "fibo-fbc-fi-fi:NegotiableInstrument",
+        "primary_key": "BILL_NO, SUB_RANGE", "primary_table": "dwd.dwd_agr_crd_acpt",
+        "backing_tables": ["dwd.dwd_agr_crd_acpt", "dwd.dwd_sts_crd_bill", "ads.ads_jds_dm_dkbwmx", "ads.ads_jds_dm_pjjbxx", "jg_dm.DM_DKBWMX"],
+        "regulatory_tables": ["DM_DKBWMX", "DM_PJJBXX"],
+        "description": "财务公司承兑开立的商业汇票协议、保证金比例、电票结清与节假日顺延及表外风险敞口。",
+    },
+    {
+        "id": "FactoringContract", "name": "保理与贸易融资", "domain": "BILL", "fibo_class": "fibo-fbc-dae-dbt:CreditAgreement",
+        "primary_key": "FACT_ID", "primary_table": "dwd.dwd_agr_ti_fact",
+        "backing_tables": ["dwd.dwd_agr_ti_fact", "ods.ods_ftms_ti_factinfo", "ads.ads_jds_dm_myrzxx", "jg_dm.DM_MYRZXX"],
+        "regulatory_tables": ["DM_MYRZXX"],
+        "description": "基于应收账款转让的国内买卖方保理及贸易融资协议、买方信用代码与融资回款管理。",
+    },
+    # SEC: 证券与同业 (6)
+    {
+        "id": "BondInstrument", "name": "债券与存单工具", "domain": "SEC", "fibo_class": "fibo-sec-dbt-bnd:DebtInstrument",
+        "primary_key": "BOND_CD", "primary_table": "dwd.dwd_prd_mkt_bond_bsc_info",
+        "backing_tables": [
+            "dwd.dwd_prd_mkt_bond_bsc_info", "dwd.dwd_prd_mkt_fin_instrm",
+            "ads.ads_jds_dm_zqjcxx", "ads.ads_jds_dm_jrgjxx",
+        ],
+        "regulatory_tables": ["DM_ZQJCXX", "DM_JRGJXX"],
+        "description": "债券、同业存单及公募基金等金融市场工具统一主档，涵盖发行人、评级、期限与票息要素。",
+    },
+    {
+        "id": "BondHolding", "name": "债券投资持仓", "domain": "SEC", "fibo_class": "fibo-sec-dbt-bnd:Bond",
+        "primary_key": "BOND_CD, ETL_DATE", "primary_table": "dwd.dwd_sts_mkt_bond_pos",
+        "backing_tables": ["dwd.dwd_sts_mkt_bond_pos", "ads.ads_jds_dm_cyzqtcmx", "jg_dm.DM_CYZQTCMX"],
+        "regulatory_tables": ["DM_CYZQTCMX"],
+        "description": "财务公司自营债券投资头寸、账面余额、公允价值、票面利率与久期持仓明细。",
+    },
+    {
+        "id": "FundInvestment", "name": "基金与非债投资", "domain": "SEC", "fibo_class": "fibo-sec-fund-fund:InvestmentFund",
+        "primary_key": "BIZ_NO, ETL_DATE", "primary_table": "dwd.dwd_sts_mkt_non_bond_invmt",
+        "backing_tables": ["dwd.dwd_sts_mkt_non_bond_invmt", "dwd.dwd_prd_mkt_fin_instrm", "ads.ads_jds_dm_fztzmx", "jg_dm.DM_FZTZMX"],
+        "regulatory_tables": ["DM_FZTZMX"],
+        "description": "货币基金、债券基金、权益及其他非债金融工具投资份额、账面净值与损益持仓。",
+    },
+    {
+        "id": "RepoContract", "name": "债券回购合约", "domain": "SEC", "fibo_class": "fibo-sec-dbt-dbti:RepurchaseAgreement",
+        "primary_key": "BIZ_NO, ETL_DATE", "primary_table": "dwd.dwd_sts_mkt_repo",
+        "backing_tables": ["dwd.dwd_sts_mkt_repo", "ads.ads_jds_dm_hgywmx", "jg_dm.DM_HGYWMX"],
+        "regulatory_tables": ["DM_HGYWMX"],
+        "description": "银行间市场质押式与买断式回购成交合约、质押券、对手方、起息到期日与回购利率。",
+    },
+    {
+        "id": "InterbankPlacement", "name": "同业资金往来", "domain": "SEC", "fibo_class": "fibo-fbc-pas-caa:InterbankDeposit",
+        "primary_key": "BIZ_NO, ETL_DATE", "primary_table": "dwd.dwd_sts_mkt_int_bank_fund",
+        "backing_tables": ["dwd.dwd_sts_mkt_int_bank_fund", "ads.ads_jds_dm_tyzjywmx", "jg_dm.DM_TYZJYWMX"],
+        "regulatory_tables": ["DM_TYZJYWMX", "DM_NBFHZ"],
+        "description": "同业存单、存放同业、同业拆借与同业银行账户的统一流动性头寸、减值准备与计息明细。",
+    },
+    {
+        "id": "MarketFundTransaction", "name": "资金与市场交易流水", "domain": "SEC", "fibo_class": "fibo-fbc-pas-caa:TransactionEvent",
+        "primary_key": "TRAD_NO", "primary_table": "dwd.dwd_trd_mkt_fund",
+        "backing_tables": ["dwd.dwd_trd_mkt_fund", "ads.ads_jds_dm_zjjy", "ads.ads_jds_dm_nbfhzjy"],
+        "regulatory_tables": ["DM_ZJJY", "DM_NBFHZJY"],
+        "description": "金融市场自营资金交易、存单与基金申赎及内部户资金往来逐笔交易流水。",
+    },
+    # FND: 财务与总账 (5)
+    {
+        "id": "LedgerSubject", "name": "会计科目体系", "domain": "FND", "fibo_class": "fibo-fnd-acc-aeq:AccountingAccount",
+        "primary_key": "ORG_ID, SUBJ_ID", "primary_table": "dwd.dwd_fin_subj_info",
+        "backing_tables": ["dwd.dwd_fin_subj_info"],
+        "regulatory_tables": [],
+        "description": "多级树状会计科目字典，定义上下级科目归属、余额方向与资产负债损益分类。",
+    },
+    {
+        "id": "LedgerBalance", "name": "总账与分户余额", "domain": "FND", "fibo_class": "fibo-fnd-acc-cur:MonetaryAmount",
+        "primary_key": "SUBJ_ID, ETL_DATE", "primary_table": "dwd.dwd_fin_subj_bal",
+        "backing_tables": ["dwd.dwd_fin_subj_bal", "dwd.dwd_fin_genr_ldgr_acont_asb", "ads.ads_jds_dm_zzhb", "jg_dm.DM_ZZHB"],
+        "regulatory_tables": ["DM_ZZHB", "DM_NBFHZ"],
+        "description": "日终总账科目汇总余额与内部核算分户账，支撑财务报表、监管总账核对与业财总分勾稽。",
+    },
+    {
+        "id": "InterestAccrual", "name": "每日计提与结息", "domain": "FND", "fibo_class": "fibo-fbc-dae-dbt:Interest",
+        "primary_key": "INTR_REC_ID", "primary_table": "dwd.dwd_trad_fin_intr_accr",
+        "backing_tables": ["dwd.dwd_trad_fin_intr_accr", "ads.ads_jds_dm_jxjxmx"],
+        "regulatory_tables": ["DM_JXJXMX"],
+        "description": "存款计提、存款结息与贷款计提结息四源统一流水，贯通 JT/LX/JX 单号与利息收支核算。",
+    },
+    {
+        "id": "AccountingVoucher", "name": "总账凭证与分录", "domain": "FND", "fibo_class": "fibo-fnd-acc-aeq:AccountingTransaction",
+        "primary_key": "VCHR_NO, ETL_DATE", "primary_table": "dwd.dwd_trad_oth_vchr_daily",
+        "backing_tables": ["dwd.dwd_trad_oth_vchr_daily", "dwd.dwd_trad_oth_vchr_entry", "ads.ads_jds_dm_xdfhzmx"],
+        "regulatory_tables": ["DM_XDFHZMX"],
+        "description": "总账业务凭证主表与借贷分录明细，支撑信贷分户账流水溯源与日备付金资金流入流出加工。",
+    },
+    {
+        "id": "ExchangeRatePricing", "name": "汇率与市场定价基准", "domain": "FND", "fibo_class": "fibo-fnd-acc-cur:ExchangeRate",
+        "primary_key": "ORIG_CURR, CVRT_CURR, ETL_DATE", "primary_table": "dim.dim_exch_rate",
+        "backing_tables": ["dim.dim_exch_rate", "dwd.dwd_prd_prc", "ods.ods_mkt_market_rates"],
+        "regulatory_tables": ["DM_HL"],
+        "description": "外管局汇率中间价、LPR 与 SHIBOR 等外部市场利率及产品定价基准表，支撑外币折算与贷款定价分析。",
+    },
+    # IND: 指标、预警与监管 (4)
+    {
+        "id": "FinanceMetric", "name": "财司经营指标", "domain": "IND", "fibo_class": "fibo-ind-ind-ind:FinancialIndicator",
+        "primary_key": "METRIC_CODE, DATA_DT", "primary_table": "dws.dws_metric_val",
+        "backing_tables": ["dws.dws_metric_val", "dws.dws_metric_info"],
+        "regulatory_tables": [],
+        "description": "面向财务公司经营管理与监管监测的统一轻汇指标结果层与指标定义目录，支持多维动态切片。",
+    },
+    {
+        "id": "TreasuryMetric", "name": "司库经营指标", "domain": "IND", "fibo_class": "fibo-ind-ind-ind:EconomicIndicator",
+        "primary_key": "METRIC_CODE, DATA_DT", "primary_table": "dws.dws_metric_val_st",
+        "backing_tables": ["dws.dws_metric_val_st", "dws.dws_metric_info"],
+        "regulatory_tables": [],
+        "description": "面向集团司库资金归集、银行账户、票据与债务融资的统一指标结果层与口径目录。",
+    },
+    {
+        "id": "PaymentRiskEvent", "name": "支付风险预警事件", "domain": "IND", "fibo_class": "fibo-fnd-arr-asmt:AssessmentEvent",
+        "primary_key": "EVENT_KEY", "primary_table": "ads.ads_risk_event",
+        "backing_tables": ["ads.ads_risk_event", "ads.ads_risk_metric"],
+        "regulatory_tables": [],
+        "description": "覆盖 23 条支付风险规则与 208 项监测指标的异常支付预警事件与规则命中台账。",
+    },
+    {
+        "id": "LiquidityForecast", "name": "流动性流出预测", "domain": "IND", "fibo_class": "fibo-ind-ind-ind:MarketRate",
+        "primary_key": "ETL_DATE, PRED_MONTH", "primary_table": "ads.ads_tfd_liquidity_pred",
+        "backing_tables": ["ads.ads_tfd_liquidity_pred", "ads.ads_tfd_daily_liquidity"],
+        "regulatory_tables": [],
+        "description": "基于总账分录日备付金底稿与高斯核密度估计产出的滚动 12 个月大额资金流出预测结果。",
+    },
+]
 _FIN_OBJECT_BY_ID = {o["id"]: o for o in _FIN_OBJECT_TYPES}
 
-_FIN_LINK_TYPES = [{'id': 'organization_depositaccount',
-  'source': 'Organization',
-  'target': 'DepositAccount',
-  'predicate': 'manages',
-  'label': '管理',
-  'cardinality': '1:N',
-  'join_key': 'ORG_ID',
-  'kind': 'ASSOCIATION'},
- {'id': 'organization_loan',
-  'source': 'Organization',
-  'target': 'Loan',
-  'predicate': 'manages',
-  'label': '管理',
-  'cardinality': '1:N',
-  'join_key': 'ORG_ID',
-  'kind': 'ASSOCIATION'}]
+_FIN_LINK_TYPES: list[dict[str, Any]] = [
+    # 组织与主数据关联
+    {"id": "org_customer", "source": "Organization", "target": "CorporateCustomer", "predicate": "manages", "label": "管辖客户", "cardinality": "1:N", "join_key": "ORG_ID", "kind": "ASSOCIATION"},
+    {"id": "org_mdm", "source": "GroupMasterData", "target": "Organization", "predicate": "standardizes", "label": "主数据同步组织", "cardinality": "1:1", "join_key": "HTORGANIZATION_CODE", "kind": "ASSOCIATION"},
+    {"id": "org_subject", "source": "Organization", "target": "LedgerSubject", "predicate": "definesAccount", "label": "设置科目", "cardinality": "1:N", "join_key": "ORG_ID", "kind": "ASSOCIATION"},
+    {"id": "org_fund", "source": "Organization", "target": "FundInvestment", "predicate": "investsIn", "label": "持有基金投资", "cardinality": "1:N", "join_key": "ORG_ID", "kind": "ASSOCIATION"},
+    {"id": "cust_rel", "source": "CorporateCustomer", "target": "RelatedParty", "predicate": "hasRelatedParty", "label": "股权与关联方", "cardinality": "1:N", "join_key": "CUST_ID", "kind": "ASSOCIATION"},
+    {"id": "cust_ext_credit", "source": "CorporateCustomer", "target": "ExternalEnterpriseCredit", "predicate": "enrichedBy", "label": "工商征信映射", "cardinality": "1:1", "join_key": "UNFY_SCTY_CRDT_CODE", "kind": "ASSOCIATION"},
+    # 客户与账户/结算关联
+    {"id": "cust_acct_master", "source": "CorporateCustomer", "target": "CustomerAccountMaster", "predicate": "opensAccount", "label": "开立内部账户", "cardinality": "1:N", "join_key": "CUST_NO", "kind": "ASSOCIATION"},
+    {"id": "cust_dep", "source": "CorporateCustomer", "target": "DepositAccount", "predicate": "holdsAccount", "label": "持有存款分户", "cardinality": "1:N", "join_key": "CUST_ID", "kind": "ASSOCIATION"},
+    {"id": "acct_master_dep", "source": "CustomerAccountMaster", "target": "DepositAccount", "predicate": "governsBalance", "label": "主档对应分户", "cardinality": "1:N", "join_key": "ACCT_NO", "kind": "ASSOCIATION"},
+    {"id": "cust_bank", "source": "CorporateCustomer", "target": "TreasuryBankAccount", "predicate": "holdsBankAccount", "label": "持有银行账户", "cardinality": "1:N", "join_key": "CUST_ID", "kind": "ASSOCIATION"},
+    {"id": "bank_acct_tx", "source": "TreasuryBankAccount", "target": "TreasuryBankTransaction", "predicate": "generatesBankFlow", "label": "银行账户流水", "cardinality": "1:N", "join_key": "ACCOUNT_NO", "kind": "ASSOCIATION"},
+    {"id": "dep_agmt", "source": "DepositAccount", "target": "DepositAgreement", "predicate": "governedBy", "label": "适用存款协议", "cardinality": "N:1", "join_key": "DPST_AGMT_ID", "kind": "ASSOCIATION"},
+    {"id": "dep_tx", "source": "DepositAccount", "target": "AccountTransaction", "predicate": "generates", "label": "产生交易流水", "cardinality": "1:N", "join_key": "SUB_ACCT_NO", "kind": "ASSOCIATION"},
+    {"id": "dep_subj", "source": "DepositAccount", "target": "LedgerSubject", "predicate": "postsTo", "label": "归属会计科目", "cardinality": "N:1", "join_key": "SUBJ_ID", "kind": "ASSOCIATION"},
+    {"id": "dep_intr", "source": "DepositAccount", "target": "InterestAccrual", "predicate": "accruesInterest", "label": "存款计提结息", "cardinality": "1:N", "join_key": "SUB_ACCT_NO", "kind": "ASSOCIATION"},
+    # 客户与信贷/担保/保函/租赁/保单关联
+    {"id": "cust_facility", "source": "CorporateCustomer", "target": "CreditFacility", "predicate": "grantedFacility", "label": "获批授信", "cardinality": "1:N", "join_key": "CUST_ID", "kind": "ASSOCIATION"},
+    {"id": "facility_usage", "source": "CreditFacility", "target": "CreditUsageEvent", "predicate": "tracksUsage", "label": "授信占用明细", "cardinality": "1:N", "join_key": "CRDT_AGMT_ID", "kind": "ASSOCIATION"},
+    {"id": "cust_loan", "source": "CorporateCustomer", "target": "LoanContract", "predicate": "borrowsVia", "label": "签署贷款协议", "cardinality": "1:N", "join_key": "CUST_ID", "kind": "ASSOCIATION"},
+    {"id": "cust_cmt_loan", "source": "CorporateCustomer", "target": "EntrustedLoan", "predicate": "entrustsLoan", "label": "委托贷款关系", "cardinality": "1:N", "join_key": "CUST_ID", "kind": "ASSOCIATION"},
+    {"id": "cust_guart_letter", "source": "CorporateCustomer", "target": "GuaranteeLetter", "predicate": "appliesGuarantee", "label": "申请保函协议", "cardinality": "1:N", "join_key": "CUST_ID", "kind": "ASSOCIATION"},
+    {"id": "cust_lease", "source": "CorporateCustomer", "target": "FinancialLease", "predicate": "leasesVia", "label": "融资租赁合同", "cardinality": "1:N", "join_key": "CUST_ID", "kind": "ASSOCIATION"},
+    {"id": "cust_ins_plcy", "source": "CorporateCustomer", "target": "InsuranceAgencyPolicy", "predicate": "insuresVia", "label": "投保代理保单", "cardinality": "1:N", "join_key": "CUST_ID", "kind": "ASSOCIATION"},
+    {"id": "facility_loan", "source": "CreditFacility", "target": "LoanContract", "predicate": "authorizes", "label": "占用授信额度", "cardinality": "1:N", "join_key": "CRDT_GRTN_ID", "kind": "ASSOCIATION"},
+    {"id": "facility_acpt", "source": "CreditFacility", "target": "AcceptanceBill", "predicate": "authorizes", "label": "占用承兑额度", "cardinality": "1:N", "join_key": "CRDT_GRTN_ID", "kind": "ASSOCIATION"},
+    {"id": "facility_guart_letter", "source": "CreditFacility", "target": "GuaranteeLetter", "predicate": "authorizesGuarantee", "label": "占用保函额度", "cardinality": "1:N", "join_key": "CRDT_GRTN_ID", "kind": "ASSOCIATION"},
+    {"id": "loan_receipt", "source": "LoanContract", "target": "LoanReceipt", "predicate": "executesAs", "label": "放款形成借据", "cardinality": "1:N", "join_key": "LOAN_AGMT_ID", "kind": "ASSOCIATION"},
+    {"id": "loan_guart", "source": "LoanContract", "target": "GuaranteeCollateral", "predicate": "securedBy", "label": "关联担保押品", "cardinality": "1:N", "join_key": "LOAN_AGMT_ID", "kind": "ASSOCIATION"},
+    {"id": "receipt_tx", "source": "LoanReceipt", "target": "LoanTransaction", "predicate": "recordsFlow", "label": "放还款流水", "cardinality": "1:N", "join_key": "PROM_NOTE_ID", "kind": "ASSOCIATION"},
+    {"id": "receipt_intr", "source": "LoanReceipt", "target": "InterestAccrual", "predicate": "accruesLoanInterest", "label": "贷款计提结息", "cardinality": "1:N", "join_key": "PROM_NOTE_ID", "kind": "ASSOCIATION"},
+    {"id": "loan_pricing", "source": "ExchangeRatePricing", "target": "LoanContract", "predicate": "benchmarksRate", "label": "LPR定价基准", "cardinality": "1:N", "join_key": "PRICE_STRUCT", "kind": "ASSOCIATION"},
+    # 票据与保理关联
+    {"id": "cust_bill", "source": "CorporateCustomer", "target": "CommercialBill", "predicate": "holdsBill", "label": "持有商业汇票", "cardinality": "1:N", "join_key": "CUST_ID", "kind": "ASSOCIATION"},
+    {"id": "cust_factoring", "source": "CorporateCustomer", "target": "FactoringContract", "predicate": "financesVia", "label": "办理保理融资", "cardinality": "1:N", "join_key": "CUST_ID", "kind": "ASSOCIATION"},
+    # 证券与同业金融市场关联
+    {"id": "fi_interbank", "source": "FinancialInstitution", "target": "InterbankPlacement", "predicate": "counterpartyOf", "label": "同业资金对手", "cardinality": "1:N", "join_key": "INT_BANK_CUST_ID", "kind": "ASSOCIATION"},
+    {"id": "fi_repo", "source": "FinancialInstitution", "target": "RepoContract", "predicate": "counterpartyOf", "label": "回购交易对手", "cardinality": "1:N", "join_key": "INT_BANK_CUST_ID", "kind": "ASSOCIATION"},
+    {"id": "fi_bond_instrm", "source": "FinancialInstitution", "target": "BondInstrument", "predicate": "issuesInstrument", "label": "发行债券存单", "cardinality": "1:N", "join_key": "INT_BANK_CUST_ID", "kind": "ASSOCIATION"},
+    {"id": "instrm_bond_pos", "source": "BondInstrument", "target": "BondHolding", "predicate": "heldAsPosition", "label": "形成债券持仓", "cardinality": "1:N", "join_key": "BOND_CD", "kind": "ASSOCIATION"},
+    {"id": "instrm_fund_pos", "source": "BondInstrument", "target": "FundInvestment", "predicate": "heldAsFund", "label": "形成非债投资", "cardinality": "1:N", "join_key": "FIN_INSTRM_CD", "kind": "ASSOCIATION"},
+    {"id": "bond_repo", "source": "BondHolding", "target": "RepoContract", "predicate": "pledgedIn", "label": "质押用于回购", "cardinality": "1:N", "join_key": "BOND_CD", "kind": "ASSOCIATION"},
+    {"id": "interbank_mkt_tx", "source": "InterbankPlacement", "target": "MarketFundTransaction", "predicate": "settlesVia", "label": "资金交割流水", "cardinality": "1:N", "join_key": "BIZ_NO", "kind": "ASSOCIATION"},
+    {"id": "bond_mkt_tx", "source": "BondHolding", "target": "MarketFundTransaction", "predicate": "tradesVia", "label": "债券交易流水", "cardinality": "1:N", "join_key": "BOND_CD", "kind": "ASSOCIATION"},
+    # 财务总账与凭证/汇率关联
+    {"id": "subj_bal", "source": "LedgerSubject", "target": "LedgerBalance", "predicate": "summarizesTo", "label": "层级上卷余额", "cardinality": "1:N", "join_key": "SUBJ_ID", "kind": "AGGREGATE"},
+    {"id": "voucher_bal", "source": "AccountingVoucher", "target": "LedgerBalance", "predicate": "postsBalance", "label": "凭证过账总账", "cardinality": "N:1", "join_key": "SUBJ_ID", "kind": "AGGREGATE"},
+    {"id": "fx_bal", "source": "ExchangeRatePricing", "target": "LedgerBalance", "predicate": "convertsCurrency", "label": "外币折算汇率", "cardinality": "1:N", "join_key": "ORIG_CURR", "kind": "ASSOCIATION"},
+    {"id": "voucher_liq", "source": "AccountingVoucher", "target": "LiquidityForecast", "predicate": "drivesForecast", "label": "备付金驱动预测", "cardinality": "N:1", "join_key": "VCHR_DT", "kind": "AGGREGATE"},
+    # 经营指标与风险监控汇总关联
+    {"id": "tx_pay_risk", "source": "AccountTransaction", "target": "PaymentRiskEvent", "predicate": "triggersAlert", "label": "触发支付预警", "cardinality": "N:1", "join_key": "CUST_ACC_CODE", "kind": "AGGREGATE"},
+    {"id": "dep_fmetric", "source": "DepositAccount", "target": "FinanceMetric", "predicate": "aggregatesTo", "label": "汇总存款指标", "cardinality": "N:1", "join_key": "FC-DEP-*", "kind": "AGGREGATE"},
+    {"id": "loan_fmetric", "source": "LoanContract", "target": "FinanceMetric", "predicate": "aggregatesTo", "label": "汇总信贷指标", "cardinality": "N:1", "join_key": "FC-CRD-*", "kind": "AGGREGATE"},
+    {"id": "cmt_fmetric", "source": "EntrustedLoan", "target": "FinanceMetric", "predicate": "aggregatesTo", "label": "汇总委贷指标", "cardinality": "N:1", "join_key": "FC-CRD-*", "kind": "AGGREGATE"},
+    {"id": "acpt_fmetric", "source": "AcceptanceBill", "target": "FinanceMetric", "predicate": "aggregatesTo", "label": "汇总承兑指标", "cardinality": "N:1", "join_key": "FC-CRD-*", "kind": "AGGREGATE"},
+    {"id": "interbank_fmetric", "source": "InterbankPlacement", "target": "FinanceMetric", "predicate": "aggregatesTo", "label": "汇总资金资产指标", "cardinality": "N:1", "join_key": "FC-AST-*", "kind": "AGGREGATE"},
+    {"id": "bal_fmetric", "source": "LedgerBalance", "target": "FinanceMetric", "predicate": "aggregatesTo", "label": "汇总财务指标", "cardinality": "N:1", "join_key": "FC-FNS-*", "kind": "AGGREGATE"},
+    {"id": "cust_fmetric", "source": "CorporateCustomer", "target": "FinanceMetric", "predicate": "slicesMetric", "label": "客户维度切片", "cardinality": "1:N", "join_key": "CUST_ID", "kind": "AGGREGATE"},
+    {"id": "bill_tmetric", "source": "CommercialBill", "target": "TreasuryMetric", "predicate": "aggregatesTo", "label": "汇总票据指标", "cardinality": "N:1", "join_key": "ST-BIL-*", "kind": "AGGREGATE"},
+    {"id": "bank_tmetric", "source": "TreasuryBankAccount", "target": "TreasuryMetric", "predicate": "aggregatesTo", "label": "汇总账户指标", "cardinality": "N:1", "join_key": "ST-ACS-*", "kind": "AGGREGATE"},
+    {"id": "bank_tx_tmetric", "source": "TreasuryBankTransaction", "target": "TreasuryMetric", "predicate": "aggregatesTo", "label": "汇总结算流量指标", "cardinality": "N:1", "join_key": "ST-ACS-*", "kind": "AGGREGATE"},
+    {"id": "bond_fmetric", "source": "BondHolding", "target": "FinanceMetric", "predicate": "aggregatesTo", "label": "汇总债券投资指标", "cardinality": "N:1", "join_key": "FC-AST-*", "kind": "AGGREGATE"},
+]
 
-_FIN_SHARED_DIMENSIONS = [{'id': 'curr_cd',
-  'name': '币种',
-  'dim_type': 'CODE',
-  'column': 'CURR_CD',
-  'source_table': 'dwd.dwd_sts_dep',
-  'code_set': 'DEMO_CURR_CD',
-  'description': '余额记录的币种。'}]
+_FIN_SHARED_DIMENSIONS: list[dict[str, Any]] = [
+    {"id": "cust_id", "name": "统一客户标识", "dim_type": "ENTITY", "column": "CUST_ID", "source_table": "dwd.dwd_clt_sng_corp_bsc_stas", "code_set": "", "description": "贯通法人客户主档、存款账户、授信、贷款、票据与经营指标的唯一主体标识。"},
+    {"id": "int_bank_cust_id", "name": "同业金融机构标识", "dim_type": "ENTITY", "column": "INT_BANK_CUST_ID", "source_table": "dwd.dwd_clt_int_bank_info", "code_set": "", "description": "贯通银行、券商、基金、信托同业客户档案、债券发行、回购及同业资金往来的统一同业编号。"},
+    {"id": "org_id", "name": "组织机构维度", "dim_type": "ENTITY", "column": "ORG_ID", "source_table": "dwd.dwd_org_info", "code_set": "", "description": "多级组织机构树与业务归属口径，用于核算单元汇总与跨机构对比分析。"},
+    {"id": "sub_acct_no", "name": "存款分户账号", "dim_type": "ENTITY", "column": "SUB_ACCT_NO", "source_table": "dwd.dwd_sts_dep", "code_set": "", "description": "财务公司内部账户唯一编号，关联存款分户、存款协议、账户流水、计提结息与总分核对。"},
+    {"id": "bond_cd", "name": "债券与存单代码", "dim_type": "ENTITY", "column": "BOND_CD", "source_table": "dwd.dwd_prd_mkt_bond_bsc_info", "code_set": "", "description": "统一标识债券与同业存单的基础金融工具编码，贯通发行信息、自营持仓、质押回购与资金交易。"},
+    {"id": "subj_id", "name": "会计科目维度", "dim_type": "HIERARCHY", "column": "SUBJ_ID", "source_table": "dwd.dwd_fin_subj_info", "code_set": "", "description": "支持父级科目自动上卷与资产/负债/权益/损益方向判定的标准树形科目体系。"},
+    {"id": "curr_cd", "name": "币种代码维度", "dim_type": "CODE", "column": "CURR_CD", "source_table": "dwd.dwd_sts_dep", "code_set": "DM0029", "description": "ISO 三位标准币种编码（CNY/USD/EUR/HKD 等），用于多币种余额折算与分币种核算。"},
+    {"id": "etl_date", "name": "业务切片日期", "dim_type": "TIME", "column": "ETL_DATE", "source_table": "dwd.dwd_fin_subj_bal", "code_set": "", "description": "全库统一日终数据切片键（YYYYMMDD / YYYY-MM-DD），保证时点余额与期间流量口径一致。"},
+]
 
 
 def _is_bound_enum_std(std_txt: str) -> bool:
@@ -1760,7 +2460,7 @@ def _load_enum_governance_summary() -> dict[str, Any]:
     fcnt = int(st_row.get("fcnt") or 0)
     bcnt = int(st_row.get("bcnt") or 0)
     return {
-        "snapshot_date": "",
+        "snapshot_date": "2026-12-11",
         "dwd_tables": int(st_row.get("tcnt") or 0),
         "enum_fields": fcnt,
         "bound_fields": bcnt,
@@ -1977,13 +2677,13 @@ def get_ontology_model() -> dict[str, Any]:
 
     return {
         "meta": {
-            "name": "演示财务金融本体模型",
-            "namespace": "https://example.org/metricquery/ontology#",
+            "name": "企业金融本体模型",
+            "namespace": "https://ascf.internal/ontology#",
             "version": "3.0.0",
             "standard_alignment": ["EDM Council FIBO", "Palantir Foundry Ontology", "W3C JSON-LD", "MCP 2024-11-05"],
             "layers": [
-                {"code": "L1", "name": "概念语义层", "en": "Conceptual Ontology", "desc": "示例金融业务对象、语义关系与共享维度"},
-                {"code": "L2", "name": "物理映射与治理层", "en": "Physical Binding & Governance", "desc": "关联示例物理表、指标定义及字段值域"},
+                {"code": "L1", "name": "概念语义层", "en": "Conceptual Ontology", "desc": "对齐 FIBO 的 7 大金融业务域、40 类业务对象、56 条语义关系与 8 项共享维度"},
+                {"code": "L2", "name": "物理映射与治理层", "en": "Physical Binding & Governance", "desc": "贯通中台 DWD/DWS/ADS/MDM 物理表、全量指标口径定义及 754 项资产目录实测码值分析"},
                 {"code": "L3", "name": "语义服务层", "en": "Ontology Service", "desc": "提供 MCP JSON-RPC 2.0、JSON Schema、W3C JSON-LD 与跨端 AI 智能体上下文服务"},
             ],
             "domain_count": len(domains_out),
@@ -2017,7 +2717,7 @@ def get_ontology_model() -> dict[str, Any]:
             "object_endpoint": "/api/ontology/object/{object_id}",
             "field_enums_endpoint": "/api/ontology/field-enums",
             "metrics_endpoint": "/api/ontology/metrics",
-            "mcp_server_name": "metricquery-financial-ontology",
+            "mcp_server_name": "ascf-financial-ontology",
             "mcp_tools": [
                 {"name": "list_ontology_objects", "desc": "按金融域列出 40 类业务对象、主表、指标数与码值覆盖率"},
                 {"name": "get_object_schema", "desc": "查询对象的属性字典、实测枚举分布、数据标准、语义关系与指标定义"},
@@ -2028,12 +2728,12 @@ def get_ontology_model() -> dict[str, Any]:
                 {"name": "query_metric_definitions", "desc": "检索全量 DWS/财司/司库指标定义、口径说明、计算表达式与允许维度"},
             ],
             "mcp_resources": [
-                {"uri": "ontology://metricquery/model", "name": "完整金融本体模型 v3.0 (JSON)"},
-                {"uri": "ontology://metricquery/jsonld", "name": "W3C JSON-LD 语义图谱"},
-                {"uri": "ontology://metricquery/domains", "name": "FIBO 金融业务域分层"},
-                {"uri": "ontology://metricquery/dimensions", "name": "共享基准维度标准"},
-                {"uri": "ontology://metricquery/enum-governance", "name": "资产目录 DWD 码值治理总览"},
-                {"uri": "ontology://metricquery/metrics", "name": "全量现行指标定义目录"},
+                {"uri": "ontology://ascf/model", "name": "完整金融本体模型 v3.0 (JSON)"},
+                {"uri": "ontology://ascf/jsonld", "name": "W3C JSON-LD 语义图谱"},
+                {"uri": "ontology://ascf/domains", "name": "FIBO 金融业务域分层"},
+                {"uri": "ontology://ascf/dimensions", "name": "共享基准维度标准"},
+                {"uri": "ontology://ascf/enum-governance", "name": "资产目录 DWD 码值治理总览"},
+                {"uri": "ontology://ascf/metrics", "name": "全量现行指标定义目录"},
             ],
         },
     }
@@ -2448,40 +3148,40 @@ def build_ontology_jsonld() -> dict[str, Any]:
     graph_nodes: list[dict[str, Any]] = []
     for d in model["domains"]:
         graph_nodes.append({
-            "@id": f"metricquery:domain/{d['id']}",
+            "@id": f"ascf:domain/{d['id']}",
             "@type": "skos:ConceptScheme",
             "rdfs:label": d["name"],
             "schema:alternateName": d["en"],
             "rdfs:comment": d["desc"],
-            "metricquery:fiboModule": d["fibo"],
+            "ascf:fiboModule": d["fibo"],
         })
     links_by_src: dict[str, list[dict[str, Any]]] = {}
     for lk in model["links"]:
         links_by_src.setdefault(lk["source"], []).append(lk)
     for o in model["objects"]:
         node: dict[str, Any] = {
-            "@id": f"metricquery:{o['id']}",
+            "@id": f"ascf:{o['id']}",
             "@type": ["owl:Class", o["fibo_class"]],
             "rdfs:label": o["name"],
             "rdfs:comment": o["description"],
-            "skos:inScheme": {"@id": f"metricquery:domain/{o['domain']}"},
-            "metricquery:primaryKey": o["primary_key"],
-            "metricquery:primaryTable": o["primary_table"],
-            "metricquery:backingTables": o["backing_tables"],
-            "metricquery:propertyCount": o["col_count"],
-            "metricquery:metricCount": o["metric_count"],
+            "skos:inScheme": {"@id": f"ascf:domain/{o['domain']}"},
+            "ascf:primaryKey": o["primary_key"],
+            "ascf:primaryTable": o["primary_table"],
+            "ascf:backingTables": o["backing_tables"],
+            "ascf:propertyCount": o["col_count"],
+            "ascf:metricCount": o["metric_count"],
         }
         if o["regulatory_tables"]:
-            node["metricquery:regulatoryReports"] = o["regulatory_tables"]
+            node["ascf:regulatoryReports"] = o["regulatory_tables"]
         out_lks = links_by_src.get(o["id"], [])
         if out_lks:
-            node["metricquery:relations"] = [
+            node["ascf:relations"] = [
                 {
-                    "metricquery:predicate": lk["predicate"],
+                    "ascf:predicate": lk["predicate"],
                     "rdfs:label": lk["label"],
-                    "metricquery:target": {"@id": f"metricquery:{lk['target']}"},
-                    "metricquery:cardinality": lk["cardinality"],
-                    "metricquery:joinKey": lk["join_key"],
+                    "ascf:target": {"@id": f"ascf:{lk['target']}"},
+                    "ascf:cardinality": lk["cardinality"],
+                    "ascf:joinKey": lk["join_key"],
                 }
                 for lk in out_lks
             ]
@@ -2493,9 +3193,9 @@ def build_ontology_jsonld() -> dict[str, Any]:
             "skos": "http://www.w3.org/2004/02/skos/core#",
             "schema": "https://schema.org/",
             "fibo": "https://spec.edmcouncil.org/fibo/ontology/",
-            "metricquery": "https://example.org/metricquery/ontology#",
+            "ascf": "https://ascf.internal/ontology#",
         },
-        "@id": "https://example.org/metricquery/ontology",
+        "@id": "https://ascf.internal/ontology",
         "rdfs:label": model["meta"]["name"],
         "schema:version": model["meta"]["version"],
         "@graph": graph_nodes,
@@ -2579,7 +3279,7 @@ def handle_ontology_mcp_rpc(payload: dict[str, Any]) -> dict[str, Any]:
     if method == "initialize":
         return _ok({
             "protocolVersion": "2024-11-05",
-            "serverInfo": {"name": "metricquery-financial-ontology", "version": "3.0.0"},
+            "serverInfo": {"name": "ascf-financial-ontology", "version": "3.0.0"},
             "capabilities": {"resources": {"subscribe": False, "listChanged": False}, "tools": {"listChanged": False}},
         })
     if method in ("notifications/initialized", "ping"):
@@ -2587,32 +3287,32 @@ def handle_ontology_mcp_rpc(payload: dict[str, Any]) -> dict[str, Any]:
     if method == "resources/list":
         return _ok({
             "resources": [
-                {"uri": "ontology://metricquery/model", "name": "Financial Ontology Model v3.0", "description": "三层金融本体完整模型(对象、关系、物理表与指标)", "mimeType": "application/json"},
-                {"uri": "ontology://metricquery/jsonld", "name": "Financial Ontology JSON-LD", "description": "W3C JSON-LD 标准金融本体语义图谱", "mimeType": "application/ld+json"},
-                {"uri": "ontology://metricquery/domains", "name": "FIBO Financial Domains", "description": "FIBO 对齐的 7 大金融业务域分层目录", "mimeType": "application/json"},
-                {"uri": "ontology://metricquery/dimensions", "name": "Shared Dimensions", "description": "跨业务域 共享维度定义", "mimeType": "application/json"},
-                {"uri": "ontology://metricquery/enum-governance", "name": "DWD Enum Governance Summary", "description": "资产目录 示例码值字段治理覆盖率与同码多义冲突清单", "mimeType": "application/json"},
-                {"uri": "ontology://metricquery/metrics", "name": "Active Metric Definitions", "description": "全量现行有效指标定义、口径说明、计算表达式与允许维度", "mimeType": "application/json"},
+                {"uri": "ontology://ascf/model", "name": "Financial Ontology Model v3.0", "description": "三层金融本体完整模型(40 FIBO对象/56关系/物理表/指标/码值治理)", "mimeType": "application/json"},
+                {"uri": "ontology://ascf/jsonld", "name": "Financial Ontology JSON-LD", "description": "W3C JSON-LD 标准金融本体语义图谱", "mimeType": "application/ld+json"},
+                {"uri": "ontology://ascf/domains", "name": "FIBO Financial Domains", "description": "FIBO 对齐的 7 大金融业务域分层目录", "mimeType": "application/json"},
+                {"uri": "ontology://ascf/dimensions", "name": "Shared Dimensions", "description": "跨业务域 8 项共享权威维度定义", "mimeType": "application/json"},
+                {"uri": "ontology://ascf/enum-governance", "name": "DWD Enum Governance Summary", "description": "资产目录 754 DWD 物理码值字段治理覆盖率与同码多义冲突清单", "mimeType": "application/json"},
+                {"uri": "ontology://ascf/metrics", "name": "Active Metric Definitions", "description": "全量现行有效指标定义、口径说明、计算表达式与允许维度", "mimeType": "application/json"},
             ]
         })
     if method == "resources/read":
         uri = str(params.get("uri") or "").strip()
-        if uri == "ontology://metricquery/model":
+        if uri == "ontology://ascf/model":
             text = json.dumps(get_ontology_model(), ensure_ascii=False, indent=2)
             mime = "application/json"
-        elif uri == "ontology://metricquery/jsonld":
+        elif uri == "ontology://ascf/jsonld":
             text = json.dumps(build_ontology_jsonld(), ensure_ascii=False, indent=2)
             mime = "application/ld+json"
-        elif uri == "ontology://metricquery/domains":
+        elif uri == "ontology://ascf/domains":
             text = json.dumps(get_ontology_model()["domains"], ensure_ascii=False, indent=2)
             mime = "application/json"
-        elif uri == "ontology://metricquery/dimensions":
+        elif uri == "ontology://ascf/dimensions":
             text = json.dumps(_FIN_SHARED_DIMENSIONS, ensure_ascii=False, indent=2)
             mime = "application/json"
-        elif uri == "ontology://metricquery/enum-governance":
+        elif uri == "ontology://ascf/enum-governance":
             text = json.dumps(get_ontology_field_enums(limit=200), ensure_ascii=False, indent=2)
             mime = "application/json"
-        elif uri == "ontology://metricquery/metrics":
+        elif uri == "ontology://ascf/metrics":
             text = json.dumps(get_ontology_metrics(active_only=True, limit=200), ensure_ascii=False, indent=2)
             mime = "application/json"
         else:
@@ -3483,14 +4183,50 @@ def lineage_overview() -> dict[str, Any]:
     origin_rows = gov_store.query_all("SELECT origin, COUNT(*) AS c FROM lineage_edges GROUP BY origin")
     flow_row = gov_store.query_one("SELECT v FROM kv_meta WHERE k='flow_summary'")
     flow_summary = json.loads(flow_row["v"]) if flow_row else []
+    v40_row = gov_store.query_one("SELECT v FROM kv_meta WHERE k='lineage_v40_meta'")
+    v40_meta = _safe_json_obj(v40_row["v"], {}) if v40_row else {}
 
+    # 实时计算分层统计与 7 层纯表级流向矩阵
+    lc = dict(idx["layer_counts"])
+    core_keys = set(gov_store.CORE_LINEAGE_ALL_LAYERS)
+    ext_count = sum(v for k, v in lc.items() if k not in core_keys)
+    lc["ext"] = ext_count
+
+    core_tbl_keys = set(gov_store.CORE_LINEAGE_TABLE_LAYERS)
+    core_flow_ctr: Counter[tuple[str, str]] = Counter()
+    all_flow_ctr: Counter[tuple[str, str]] = Counter()
+    for e in idx["pure_table_edges"]:
+        sn = idx["nodes"].get(e["src"])
+        tn = idx["nodes"].get(e["tgt"])
+        if not sn or not tn:
+            continue
+        all_flow_ctr[(sn["layer_label"], tn["layer_label"])] += 1
+        if sn["layer_key"] in core_tbl_keys and tn["layer_key"] in core_tbl_keys:
+            core_flow_ctr[(sn["layer_label"], tn["layer_label"])] += 1
+
+    # DWS 指标级精确汇总（现行/有数/原子/派生均只统计现行有效指标，避免已下线历史节点抬高口径）
+    metric_nodes = [n for n in idx["node_list"] if n["node_type"] == "metric"]
+    active_nodes = [
+        n for n in metric_nodes
+        if str((n.get("meta") or {}).get("is_del", "0")) != "1"
+    ]
+    live_m = sum(1 for n in active_nodes if (n.get("meta") or {}).get("is_live"))
+    active_m = len(active_nodes)
+    derived_m = sum(1 for n in active_nodes if (n.get("meta") or {}).get("metric_kind") == "派生指标")
+    base_m = sum(1 for n in active_nodes if (n.get("meta") or {}).get("metric_kind") == "原子指标")
+
+    # 热门节点优先展示核心 7 层（含 DWS 指标表与高频指标/BI）
     hot = sorted(
         [n for n in idx["node_list"] if n["degree"] >= 3],
-        key=lambda x: (-x["degree"], x["layer_rank"], x["id"]),
-    )[:36]
+        key=lambda x: (0 if x["is_core"] else 1, -x["degree"], x["layer_rank"], x["id"]),
+    )[:40]
     return {
         "meta": {
+            "version": v40_meta.get("version", "4.0.0"),
+            "collected_at": v40_meta.get("collected_at", ""),
+            "generated_at": v40_meta.get("generated_at", ""),
             "node_count": len(idx["nodes"]),
+            "core_node_count": idx["core_node_count"],
             "edge_count": idx["edge_count"],
             "table_edge_count": idx["table_edge_count"],
             "metric_edge_count": idx["metric_edge_count"],
@@ -3500,6 +4236,23 @@ def lineage_overview() -> dict[str, Any]:
             "metrics_used_by_bi": int(bm_stat.get("metric_cnt") or 0),
             "bi_views_total": int(bv_stat.get("total_views") or 0),
             "bi_views_wildcard": int(bv_stat.get("wildcard_views") or 0),
+            "layer_counts": lc,
+            "dws_summary": {
+                "dws_table_count": lc.get("dws", 0),
+                "total_metric_nodes": len(metric_nodes),
+                "active_metrics": active_m,
+                "live_metrics": live_m,
+                "base_metrics": base_m,
+                "derived_metrics": derived_m,
+            },
+            "core_flow_matrix": [
+                {"from": k[0], "to": k[1], "count": v}
+                for k, v in core_flow_ctr.most_common(40)
+            ],
+            "all_flow_matrix": [
+                {"from": k[0], "to": k[1], "count": v}
+                for k, v in all_flow_ctr.most_common(60)
+            ],
             "origin_counts": {r["origin"]: int(r["c"]) for r in origin_rows},
             "dm_flow_summary": flow_summary,
         },
@@ -3513,24 +4266,36 @@ def search_lineage_nodes(
     layer: str = "all",
     kw: str = "",
     limit: int = 80,
+    scope: str = "all",
 ) -> list[dict[str, Any]]:
     idx = _get_lineage_index()
     kw_l = (kw or "").strip().lower()
     nt_l = (node_type or "all").strip().lower()
     ly_l = (layer or "all").strip().lower()
+    sc_l = (scope or "all").strip().lower()
     out = []
     for n in idx["node_list"]:
         if nt_l != "all" and n.get("node_type") != nt_l:
             continue
-        if ly_l != "all" and n.get("schema") != ly_l and n.get("layer_label", "").lower() != ly_l:
+        if ly_l == "ext":
+            if n.get("is_core"):
+                continue
+        elif ly_l != "all":
+            if n.get("layer_key") != ly_l and n.get("schema") != ly_l and n.get("layer_label", "").lower() != ly_l:
+                continue
+        elif sc_l == "core" and not kw_l and not n.get("is_core"):
             continue
         if kw_l:
-            hay = f"{n['id']} {n['name']} {n.get('cn', '')} {n.get('layer_label', '')}".lower()
+            meta = n.get("meta") or {}
+            hay = (
+                f"{n['id']} {n['name']} {n.get('cn', '')} {n.get('layer_label', '')} "
+                f"{meta.get('domain', '')} {meta.get('category', '')} {meta.get('folder_path', '')}"
+            ).lower()
             if kw_l not in hay:
                 continue
         out.append(n)
-    out.sort(key=lambda x: (-x["degree"], x["layer_rank"], x["id"]))
-    return out[:max(10, min(int(limit or 80), 300))]
+    out.sort(key=lambda x: (0 if x.get("is_core") else 1, -x["degree"], x["layer_rank"], x["id"]))
+    return out[:max(10, min(int(limit or 80), 400))]
 
 
 def _is_metric_hub_node(nid: str) -> bool:
@@ -3547,8 +4312,10 @@ def trace_lineage_graph(
     depth: int = 3,
     max_nodes: int = 90,
     level: str = "all",
+    layers: Optional[set[str]] = None,
+    include_ext: bool = True,
 ) -> dict[str, Any]:
-    """纯函数 BFS 双向血缘子图追踪算法(支持表级/指标级粒度过滤与多路复用指标主表防扩散)。"""
+    """纯函数 BFS 双向血缘子图追踪算法(支持 7 层纯表级、表+DWS指标融合、DWS指标穿透及精确防扩散)。"""
     fid = focus_id.strip()
     if fid not in nodes_map:
         fl = fid.lower()
@@ -3560,12 +4327,17 @@ def trace_lineage_graph(
             raise KeyError(f"未找到血缘节点: {focus_id}")
         fid = match
 
-    max_d = max(1, min(int(depth or 3), 6))
-    cap = max(10, min(int(max_nodes or 90), 200))
+    max_d = max(1, min(int(depth or 3), 8))
+    cap = max(10, min(int(max_nodes or 90), 260))
     dir_l = (direction or "both").lower()
     lvl_l = (level or "all").strip().lower()
     if lvl_l not in ("all", "table", "metric"):
         lvl_l = "all"
+
+    core_all = set(gov_store.CORE_LINEAGE_ALL_LAYERS)
+    allowed_layers = {x.strip().lower() for x in (layers or set()) if x and x.strip()}
+    focus_node = nodes_map[fid]
+    focus_is_metric = focus_node.get("node_type") == "metric"
 
     def _edge_level(e: dict[str, Any]) -> str:
         el = e.get("edge_level")
@@ -3575,19 +4347,43 @@ def trace_lineage_graph(
             return "metric"
         return "table"
 
-    def _allow_edge(e: dict[str, Any]) -> bool:
-        el = _edge_level(e)
-        if lvl_l == "table":
-            return el != "metric"
-        if lvl_l == "metric":
-            sn = nodes_map.get(e["src"], {})
-            tn = nodes_map.get(e["tgt"], {})
-            # 指标级视角: 屏蔽物理表直连 BI 数据集的表级边, 保留 源表→指标→BI数据集 全链路
-            if tn.get("node_type") == "bi_view" and el != "metric":
-                return False
-            if sn.get("node_type") == "metric" and _is_metric_hub_node(e["tgt"]) and fid != e["tgt"]:
-                return False
+    def _edge_metrics(e: dict[str, Any]) -> set[str]:
+        det = e.get("detail") or {}
+        ms = det.get("metrics") if isinstance(det, dict) else None
+        return {str(x).upper() for x in ms} if ms else set()
+
+    def _expand_metric_closure(seed_codes: set[str], go_up: bool) -> set[str]:
+        """在指标派生 DAG 上递归扩展基础/派生指标集合，使纯表级穿透 DWS 指标主表时 100% 精确。"""
+        acc = set(seed_codes)
+        stack = list(seed_codes)
+        while stack:
+            mc = stack.pop()
+            mnid = f"metric.{mc}"
+            elist = in_edges.get(mnid, []) if go_up else out_edges.get(mnid, [])
+            for me in elist:
+                other = me["src"] if go_up else me["tgt"]
+                if str(other).startswith("metric."):
+                    oc = str(other)[7:].upper()
+                    if oc not in acc:
+                        acc.add(oc)
+                        stack.append(oc)
+        return acc
+
+    def _node_allowed(nid: str) -> bool:
+        if nid == fid:
             return True
+        n = nodes_map.get(nid)
+        if not n:
+            return False
+        lk = _node_layer_key(n)
+        if not include_ext and lk not in core_all:
+            return False
+        if allowed_layers and lk not in allowed_layers:
+            return False
+        if lvl_l == "table" and not focus_is_metric and n.get("node_type") == "metric":
+            return False
+        if lvl_l == "metric" and _is_metric_hub_node(nid) and nid != fid:
+            return False
         return True
 
     # 标记已拥有明确指标级上游的 BI 数据集，避免通过 dws_metric_val 多路复用主表发生虚假笛卡尔扩散
@@ -3598,6 +4394,26 @@ def trace_lineage_graph(
         and any(_edge_level(e) == "metric" for e in in_edges.get(nid, []))
     }
 
+    def _allow_edge(e: dict[str, Any]) -> bool:
+        el = _edge_level(e)
+        sn = nodes_map.get(e["src"], {})
+        tn = nodes_map.get(e["tgt"], {})
+        if lvl_l == "table":
+            if el == "metric":
+                return False
+            if not focus_is_metric and (sn.get("node_type") == "metric" or tn.get("node_type") == "metric"):
+                return False
+            return True
+        if lvl_l == "metric":
+            # 指标穿透视角: 穿透 dws_metric_val(_st) 主表，对指标型 BI 隐藏直连表边，保留 源表→原子指标→派生指标→ADS/BI 全链路
+            if tn.get("node_type") == "bi_view" and el != "metric":
+                if e["tgt"] in bi_with_metrics or _is_metric_hub_node(e["src"]):
+                    return False
+            if (_is_metric_hub_node(e["src"]) and e["src"] != fid) or (_is_metric_hub_node(e["tgt"]) and e["tgt"] != fid):
+                return False
+            return True
+        return True
+
     visited_dist: dict[str, int] = {fid: 0}
     visited_side: dict[str, str] = {fid: "focus"}
     selected_edges: dict[tuple[str, str], dict[str, Any]] = {}
@@ -3607,32 +4423,78 @@ def trace_lineage_graph(
         nonlocal truncated
         q: deque[tuple[str, int]] = deque([(fid, 0)])
         seen_local = {fid}
+        # 纯表级模式穿透 DWS 指标主表时的精确指标作用域: hub_id -> set[metric_code] | None(不限)
+        hub_scope: dict[str, Optional[set[str]]] = {}
         while q:
             cur, dist = q.popleft()
             if dist >= max_d:
                 continue
             raw_list = in_edges.get(cur, []) if go_up else out_edges.get(cur, [])
-            # 指标级边优先，避免高扇出表级边提前耗尽节点配额
-            elist = sorted(raw_list, key=lambda x: (0 if _edge_level(x) == "metric" else 1, x["src"], x["tgt"]))
+            # 指标级边优先，其次核心层节点，避免高扇出非核心边提前耗尽节点配额
+            elist = sorted(
+                raw_list,
+                key=lambda x: (
+                    0 if _edge_level(x) == "metric" else 1,
+                    0 if _node_layer_key(nodes_map.get(x["src"] if go_up else x["tgt"], {})) in core_all else 1,
+                    x["src"],
+                    x["tgt"],
+                ),
+            )
             cur_is_hub = (cur != fid) and _is_metric_hub_node(cur)
             for e in elist:
                 if not _allow_edge(e):
                     continue
                 nxt = e["src"] if go_up else e["tgt"]
-                if nxt not in nodes_map:
+                if not _node_allowed(nxt):
                     continue
                 nxt_node = nodes_map[nxt]
+
                 # 多路复用指标主表防虚假扩散(仅当主表本身不是焦点节点时生效):
-                # 1) 上行到 dws_metric_val 后不再展开其全部 500+ 无关指标
-                if go_up and cur_is_hub and nxt_node.get("node_type") == "metric":
-                    continue
-                # 2) 下行从 metric -> dws_metric_val 后不再扩散到仅使用其他指标的 BI 数据集
-                if (not go_up) and cur_is_hub and nxt in bi_with_metrics and lvl_l != "table":
-                    continue
+                if cur_is_hub:
+                    if lvl_l == "all":
+                        # 融合模式下: BI/表节点已通过 metric.* 精确连接，绝不经由 dws_metric_val(_st) 向无关表/指标/BI 扩散
+                        if go_up:
+                            continue
+                        if nxt_node.get("node_type") == "metric" or nxt in bi_with_metrics:
+                            continue
+                        if focus_is_metric and nxt_node.get("node_type") == "bi_view":
+                            continue
+                        sc = hub_scope.get(cur)
+                        em = _edge_metrics(e)
+                        if isinstance(sc, set) and sc and em and not (em & sc):
+                            continue
+                    elif lvl_l == "table":
+                        # 纯表级模式下: 仅沿支撑同一批指标的物理表边穿透 dws_metric_val(_st)，杜绝笛卡尔爆炸
+                        sc = hub_scope.get(cur)
+                        em = _edge_metrics(e)
+                        if isinstance(sc, set) and sc:
+                            # 有精确指标范围时，向上只走有指标归属的边。
+                            # 只记录调度任务的公共表边不能证明某个指标引用了它。
+                            if (go_up or em) and not (em & sc):
+                                continue
+                            # 对有指标清单的下游 BI/表要求必须交集命中（通配符 BI 无 em 时保留）
+                            if not em and nxt in bi_with_metrics:
+                                continue
 
                 if nxt not in visited_dist and len(visited_dist) >= cap:
                     truncated = True
                     continue
+
+                # 记录进入指标主表时携带的精确指标集合（并沿派生指标链做闭包扩展）
+                if _is_metric_hub_node(nxt) and nxt != fid:
+                    em = _edge_metrics(e)
+                    if em:
+                        closure = _expand_metric_closure(em, go_up=go_up)
+                        prev_sc = hub_scope.get(nxt)
+                        if prev_sc is None and nxt in hub_scope:
+                            pass  # 已有通配入口，保持开放
+                        elif isinstance(prev_sc, set):
+                            prev_sc.update(closure)
+                        else:
+                            hub_scope[nxt] = closure
+                    elif nxt not in hub_scope:
+                        hub_scope[nxt] = None
+
                 selected_edges[(e["src"], e["tgt"])] = {**e, "edge_level": _edge_level(e)}
                 if nxt not in visited_dist:
                     visited_dist[nxt] = -(dist + 1) if go_up else (dist + 1)
@@ -3660,12 +4522,20 @@ def trace_lineage_graph(
     sub_nodes.sort(key=lambda x: (x["layer_rank"], x["hop"], x["id"]))
 
     edges_out = list(selected_edges.values())
+    pure_tbl_cnt = sum(
+        1 for e in edges_out
+        if e.get("edge_level") != "metric"
+        and nodes_map.get(e["src"], {}).get("node_type") != "metric"
+        and nodes_map.get(e["tgt"], {}).get("node_type") != "metric"
+    )
     return {
         "focus": nodes_map[fid],
         "focus_id": fid,
         "direction": dir_l,
         "depth": max_d,
         "level": lvl_l,
+        "include_ext": include_ext,
+        "layers": sorted(allowed_layers) if allowed_layers else [],
         "truncated": truncated,
         "nodes": sub_nodes,
         "edges": edges_out,
@@ -3673,7 +4543,88 @@ def trace_lineage_graph(
         "downstream_count": sum(1 for s in visited_side.values() if s == "downstream"),
         "metric_edge_count": sum(1 for e in edges_out if e.get("edge_level") == "metric"),
         "table_edge_count": sum(1 for e in edges_out if e.get("edge_level") != "metric"),
+        "pure_table_edge_count": pure_tbl_cnt,
     }
+
+
+def _collect_metric_root_tables(
+    idx: dict[str, Any],
+    mcode: str,
+) -> list[dict[str, Any]]:
+    """递归追溯派生指标底层所依赖的全部物理源表。"""
+    visited_m = {mcode}
+    stack = [mcode]
+    root_tbls: dict[str, dict[str, Any]] = {}
+    while stack:
+        cur = stack.pop()
+        for e in idx["in_edges"].get(f"metric.{cur}", []):
+            sn = idx["nodes"].get(e["src"])
+            if not sn:
+                continue
+            if sn["node_type"] == "metric":
+                oc = str(sn["name"]).upper()
+                if oc not in visited_m:
+                    visited_m.add(oc)
+                    stack.append(oc)
+            else:
+                root_tbls[sn["id"]] = {
+                    "id": sn["id"],
+                    "name": sn["name"],
+                    "cn": sn["cn"],
+                    "layer_label": sn["layer_label"],
+                    "layer_key": sn["layer_key"],
+                }
+    return sorted(root_tbls.values(), key=lambda x: (idx["nodes"][x["id"]]["layer_rank"], x["id"]))
+
+
+def _table_metrics(idx, fid):
+    direct_ms = []
+    seen_dm: set[str] = set()
+    for e in idx["out_edges"].get(fid, []):
+        tn = idx["nodes"].get(e["tgt"])
+        if tn and tn["node_type"] == "metric" and tn["name"] not in seen_dm:
+            seen_dm.add(tn["name"])
+            meta = tn.get("meta") or {}
+            direct_ms.append({
+                "metric_code": tn["name"],
+                "metric_name": tn["cn"],
+                "node_id": tn["id"],
+                "relation": "产指标",
+                "domain": meta.get("domain", ""),
+                "metric_kind": meta.get("metric_kind", ""),
+                "hub_table": meta.get("hub_table", ""),
+                "bi_count": sum(1 for x in idx["out_edges"].get(tn["id"], []) if str(x["tgt"]).startswith("bi.")),
+            })
+    for e in idx["in_edges"].get(fid, []):
+        sn = idx["nodes"].get(e["src"])
+        if sn and sn["node_type"] == "metric" and sn["name"] not in seen_dm:
+            seen_dm.add(sn["name"])
+            meta = sn.get("meta") or {}
+            direct_ms.append({
+                "metric_code": sn["name"],
+                "metric_name": sn["cn"],
+                "node_id": sn["id"],
+                "relation": "用指标",
+                "domain": meta.get("domain", ""),
+                "metric_kind": meta.get("metric_kind", ""),
+                "hub_table": meta.get("hub_table", ""),
+                "bi_count": sum(1 for x in idx["out_edges"].get(sn["id"], []) if str(x["tgt"]).startswith("bi.")),
+            })
+    direct_ms.sort(key=lambda x: (-x["bi_count"], x["metric_code"]))
+    return direct_ms
+
+
+def table_outputs(tables: list[str]):
+    """一次获取同一份血缘索引。巡检仅需直接产出，避免逐表加载字段和子图。"""
+    idx = _get_lineage_index()
+    nodes = idx["nodes"]
+    folded = {key.lower(): key for key in nodes} if any(key not in nodes for key in tables) else {}
+    for table in tables:
+        key = table if table in nodes else folded.get(table.lower())
+        if key is None:
+            yield table, None, []
+            continue
+        yield table, nodes[key], [m for m in _table_metrics(idx, key) if m["relation"] == "产指标"]
 
 
 def trace_lineage(
@@ -3682,11 +4633,15 @@ def trace_lineage(
     depth: int = 3,
     max_nodes: int = 90,
     level: str = "all",
+    layers: str = "",
+    include_ext: bool = True,
 ) -> dict[str, Any]:
     idx = _get_lineage_index()
+    layer_set = {x.strip().lower() for x in (layers or "").split(",") if x.strip()} if layers else None
     graph = trace_lineage_graph(
         idx["nodes"], idx["in_edges"], idx["out_edges"],
         focus_id=node_id, direction=direction, depth=depth, max_nodes=max_nodes, level=level,
+        layers=layer_set, include_ext=include_ext,
     )
     fid = graph["focus_id"]
     fid_l = fid.lower()
@@ -3702,20 +4657,35 @@ def trace_lineage(
     graph["column_lineage"] = direct_cols
     graph["column_lineage_total"] = int(tot_direct or len(direct_cols))
 
+    if "." in fid_l and not fid_l.startswith(("metric.", "bi.")):
+        fields = gov_store.query_all("""
+            SELECT UPPER(c.column_name) AS field, e.field AS source_field
+            FROM meta_columns c LEFT JOIN (
+                SELECT DISTINCT UPPER(tgt_col) AS field FROM lineage_col_edges
+                WHERE LOWER(tgt_table)=? AND src_col IS NOT NULL AND TRIM(src_col) NOT IN ('','*')
+            ) e ON e.field=UPPER(c.column_name) WHERE c.table_id=?
+        """, (fid_l, fid_l))
+        rules = gov_store.verified_generated_fields(fid_l)
+        graph["field_coverage"] = {
+            "registered": len(fields),
+            "with_source": sum(1 for field in fields if field["source_field"]),
+            "generated": {field["field"]: rules[field["field"]] for field in fields
+                          if not field["source_field"] and field["field"] in rules},
+        }
+
     focus = graph["focus"]
     if focus.get("node_type") == "bi_view" and fid.startswith("bi."):
         vid = fid[3:]
         bv = gov_store.query_one("SELECT * FROM bi_views WHERE id=?", (vid,))
         if bv:
-            try:
-                st = json.loads(bv.get("source_tables_json") or "[]")
-            except Exception:
-                st = []
+            st = _safe_json_obj(bv.get("source_tables_json"), [])
+            dashes = _safe_json_obj(bv.get("dashboards_json"), [])
             graph["bi_view"] = {
                 "id": bv["id"],
                 "name": bv["name"],
                 "category": bv["category"],
                 "folder_path": bv.get("folder_path", ""),
+                "dashboards": dashes,
                 "metric_mode": bv.get("metric_mode", "table_only"),
                 "source_tables": st,
                 "sql_preview": bv.get("sql_preview", ""),
@@ -3739,6 +4709,54 @@ def trace_lineage(
         mm = gov_store.query_one("SELECT * FROM meta_metrics WHERE metric_code=?", (mcode,))
         if mm:
             graph["metric_meta"] = mm
+        up_tbls = []
+        up_ms = []
+        dn_ms = []
+        dn_tbls = []
+        tasks: set[str] = set()
+        sql_snip = ""
+        for e in idx["in_edges"].get(fid, []):
+            sn = idx["nodes"].get(e["src"])
+            if not sn:
+                continue
+            det = e.get("detail") or {}
+            for jb in (det.get("jobs") or []):
+                tasks.add(jb)
+            if not sql_snip and det.get("sql_snippet"):
+                sql_snip = str(det["sql_snippet"])
+            if sn["node_type"] == "metric":
+                up_ms.append({"code": sn["name"], "name": sn["cn"], "id": sn["id"]})
+            else:
+                up_tbls.append({"id": sn["id"], "name": sn["name"], "cn": sn["cn"], "layer_label": sn["layer_label"]})
+        for e in idx["out_edges"].get(fid, []):
+            tn = idx["nodes"].get(e["tgt"])
+            if not tn:
+                continue
+            det = e.get("detail") or {}
+            if tn["node_type"] == "metric":
+                dn_ms.append({"code": tn["name"], "name": tn["cn"], "id": tn["id"]})
+            elif tn["node_type"] != "bi_view":
+                if not sql_snip and det.get("sql_snippet"):
+                    sql_snip = str(det["sql_snippet"])
+                if not _is_metric_hub_node(tn["id"]):
+                    dn_tbls.append({"id": tn["id"], "name": tn["name"], "cn": tn["cn"], "layer_label": tn["layer_label"]})
+        graph["metric_detail"] = {
+            "metric_code": mcode,
+            "hub_table": (focus.get("meta") or {}).get("hub_table", ""),
+            "metric_kind": (focus.get("meta") or {}).get("metric_kind", ""),
+            "domain": (focus.get("meta") or {}).get("domain", ""),
+            "is_live": bool((focus.get("meta") or {}).get("is_live")),
+            "is_del": str((focus.get("meta") or {}).get("is_del", "0")),
+            "row_cnt": int((focus.get("meta") or {}).get("row_cnt") or 0),
+            "max_dt": (focus.get("meta") or {}).get("max_dt", ""),
+            "tasks": sorted(tasks or set((focus.get("meta") or {}).get("tasks") or [])),
+            "upstream_tables": up_tbls,
+            "upstream_metrics": up_ms,
+            "root_tables": _collect_metric_root_tables(idx, mcode),
+            "downstream_metrics": dn_ms,
+            "downstream_tables": dn_tbls,
+            "sql_snippet": sql_snip,
+        }
         graph["bi_consumers"] = gov_store.query_all(
             """
             SELECT bi_view_id, bi_view_name, bi_category, bi_folder, via_table,
@@ -3749,7 +4767,424 @@ def trace_lineage(
             """,
             (mcode,),
         )
+    elif fid_l in gov_store.DWS_METRIC_HUB_TABLES:
+        # DWS 指标结果主表: 返回落在该表中的全部 DWS 指标清单(含上下游度数与实库数据状态)
+        hub_ms = []
+        for e in idx["in_edges"].get(fid, []):
+            sn = idx["nodes"].get(e["src"])
+            if not sn or sn["node_type"] != "metric":
+                continue
+            meta = sn.get("meta") or {}
+            in_m = idx["in_edges"].get(sn["id"], [])
+            out_m = idx["out_edges"].get(sn["id"], [])
+            hub_ms.append({
+                "metric_code": sn["name"],
+                "metric_name": sn["cn"],
+                "node_id": sn["id"],
+                "domain": meta.get("domain", ""),
+                "metric_kind": meta.get("metric_kind", ""),
+                "is_live": bool(meta.get("is_live")),
+                "is_del": str(meta.get("is_del", "0")),
+                "row_cnt": int(meta.get("row_cnt") or 0),
+                "max_dt": meta.get("max_dt", ""),
+                "src_table_count": sum(1 for x in in_m if idx["nodes"].get(x["src"], {}).get("node_type") != "metric"),
+                "src_metric_count": sum(1 for x in in_m if idx["nodes"].get(x["src"], {}).get("node_type") == "metric"),
+                "derived_count": sum(1 for x in out_m if idx["nodes"].get(x["tgt"], {}).get("node_type") == "metric"),
+                "bi_count": sum(1 for x in out_m if idx["nodes"].get(x["tgt"], {}).get("node_type") == "bi_view"),
+            })
+        hub_ms.sort(key=lambda x: (-x["bi_count"], -x["derived_count"], x["metric_code"]))
+        graph["hub_metrics"] = hub_ms
+    else:
+        # 常规物理表(ODS/REC/DIM/DWD/DWS汇总/ADS): 附加该表直接参与计算的 DWS 指标清单
+        graph["direct_metrics"] = _table_metrics(idx, fid)
     return graph
+
+
+def search_table_lineage(
+    src_layer: str = "all",
+    tgt_layer: str = "all",
+    src_kw: str = "",
+    tgt_kw: str = "",
+    kw: str = "",
+    include_ext: bool = False,
+    page: int = 1,
+    page_size: int = 50,
+) -> dict[str, Any]:
+    """查询最新纯表级血缘清单与 7×7 分层流向矩阵（ODS/REC/DIM/DWD/DWS/ADS/BI数据集）。"""
+    idx = _get_lineage_index()
+    nodes = idx["nodes"]
+    core_tbl_keys = set(gov_store.CORE_LINEAGE_TABLE_LAYERS)
+    layer_order = ["ods", "rec", "dim", "dwd", "dws", "ads", "bi"]
+    layer_labels = {
+        "ods": "ODS", "rec": "REC", "dim": "DIM", "dwd": "DWD",
+        "dws": "DWS", "ads": "ADS", "bi": "BI数据集",
+    }
+
+    sl_f = (src_layer or "all").strip().lower()
+    tl_f = (tgt_layer or "all").strip().lower()
+    sk_f = (src_kw or "").strip().lower()
+    tk_f = (tgt_kw or "").strip().lower()
+    kw_l = (kw or "").strip().lower()
+    ps = max(10, min(int(page_size or 50), 2000))
+    pg = max(1, int(page or 1))
+
+    core_edges = 0
+    ext_edges = 0
+    dws_hub_edges = 0
+    matrix_counts: dict[str, int] = {}
+    all_rows: list[dict[str, Any]] = []
+    src_set: set[str] = set()
+    tgt_set: set[str] = set()
+
+    for e in idx["pure_table_edges"]:
+        sn = nodes.get(e["src"])
+        tn = nodes.get(e["tgt"])
+        if not sn or not tn:
+            continue
+        sk = sn["layer_key"]
+        tk = tn["layer_key"]
+        is_both_core = (sk in core_tbl_keys) and (tk in core_tbl_keys)
+        if is_both_core:
+            core_edges += 1
+            mk = f"{sk}->{tk}"
+            matrix_counts[mk] = matrix_counts.get(mk, 0) + 1
+        else:
+            ext_edges += 1
+        if (e["src"].lower() in gov_store.DWS_METRIC_HUB_TABLES) or (e["tgt"].lower() in gov_store.DWS_METRIC_HUB_TABLES):
+            dws_hub_edges += 1
+
+        if not include_ext and not is_both_core:
+            continue
+        if sl_f != "all":
+            if sl_f == "ext":
+                if sk in core_tbl_keys:
+                    continue
+            elif sk != sl_f and sn["layer_label"].lower() != sl_f:
+                continue
+        if tl_f != "all":
+            if tl_f == "ext":
+                if tk in core_tbl_keys:
+                    continue
+            elif tk != tl_f and tn["layer_label"].lower() != tl_f:
+                continue
+        if sk_f and sk_f not in f"{sn['id']} {sn['name']} {sn['cn']}".lower():
+            continue
+        if tk_f and tk_f not in f"{tn['id']} {tn['name']} {tn['cn']}".lower():
+            continue
+
+        det = e.get("detail") or {}
+        jobs = list(det.get("jobs") or ([] if not e.get("job") else [e["job"]]))
+        metrics = list(det.get("metrics") or [])
+        dashes = list(det.get("dashboards") or [])
+        snip = str(det.get("sql_snippet") or "")
+        if kw_l:
+            hay = (
+                f"{sn['id']} {sn['cn']} {tn['id']} {tn['cn']} {e.get('job', '')} "
+                f"{e.get('origin', '')} {' '.join(jobs[:10])} {' '.join(metrics[:20])}"
+            ).lower()
+            if kw_l not in hay:
+                continue
+
+        src_set.add(sn["id"])
+        tgt_set.add(tn["id"])
+        all_rows.append({
+            "src": sn["id"],
+            "src_name": sn["name"],
+            "src_cn": sn["cn"],
+            "src_layer": sk,
+            "src_layer_label": sn["layer_label"],
+            "src_rank": sn["layer_rank"],
+            "tgt": tn["id"],
+            "tgt_name": tn["name"],
+            "tgt_cn": tn["cn"],
+            "tgt_layer": tk,
+            "tgt_layer_label": tn["layer_label"],
+            "tgt_rank": tn["layer_rank"],
+            "origin": e.get("origin", ""),
+            "job": e.get("job", ""),
+            "verify": e.get("verify", ""),
+            "col_count": int(e.get("col_count") or 0),
+            "jobs": jobs,
+            "job_count": int(det.get("job_count") or len(jobs)),
+            "metrics": metrics,
+            "metric_count": int(det.get("metric_count") or len(metrics)),
+            "dashboards": dashes,
+            "has_sql": bool(snip),
+            "sql_snippet": snip,
+        })
+
+    all_rows.sort(key=lambda x: (x["src_rank"], x["tgt_rank"], -x["metric_count"], x["src"], x["tgt"]))
+    total = len(all_rows)
+    start = (pg - 1) * ps
+    return {
+        "total": total,
+        "page": pg,
+        "page_size": ps,
+        "summary": {
+            "total_edges": core_edges + ext_edges,
+            "core_edges": core_edges,
+            "ext_edges": ext_edges,
+            "dws_hub_edges": dws_hub_edges,
+            "matched_src_tables": len(src_set),
+            "matched_tgt_tables": len(tgt_set),
+        },
+        "matrix": {
+            "layers": [{"key": k, "label": layer_labels[k]} for k in layer_order],
+            "cells": matrix_counts,
+        },
+        "items": all_rows[start:start + ps],
+    }
+
+
+def search_dws_metric_lineage(
+    mode: str = "by_metric",
+    metric: str = "",
+    src_table: str = "",
+    bi_view: str = "",
+    hub_table: str = "all",
+    domain: str = "all",
+    metric_kind: str = "all",
+    active_only: bool = True,
+    kw: str = "",
+    page: int = 1,
+    page_size: int = 40,
+) -> dict[str, Any]:
+    """DWS 指标级全链路血缘查询（精确贯穿：上游物理表 -> 原子指标 -> 派生指标 -> 落表 -> 下游表/BI数据集）。"""
+    idx = _get_lineage_index()
+    nodes = idx["nodes"]
+    m_mode = (mode or "by_metric").strip().lower()
+    if m_mode not in ("by_metric", "by_source"):
+        m_mode = "by_metric"
+
+    mm_map = {
+        str(r["metric_code"]).upper(): r
+        for r in gov_store.query_all("SELECT * FROM meta_metrics")
+    }
+    bm_by_code: dict[str, list[dict[str, Any]]] = {}
+    for r in gov_store.query_all(
+        "SELECT bi_view_id, bi_view_name, bi_category, bi_folder, metric_code, via_table, usage_type, usage_alias "
+        "FROM lineage_bi_metrics ORDER BY bi_category ASC, bi_view_name ASC"
+    ):
+        bm_by_code.setdefault(str(r["metric_code"]).upper(), []).append(r)
+
+    records: list[dict[str, Any]] = []
+    domain_ctr: Counter[str] = Counter()
+    hub_ctr: Counter[str] = Counter()
+    kind_ctr: Counter[str] = Counter()
+    total_active = 0
+    total_live = 0
+    total_derived = 0
+    total_with_bi = 0
+
+    for n in idx["node_list"]:
+        if n["node_type"] != "metric":
+            continue
+        mc = str(n["name"]).upper()
+        meta = n.get("meta") or {}
+        mm = mm_map.get(mc) or {}
+        is_del = str(meta.get("is_del", mm.get("is_del", "0")) or "0") == "1"
+        is_live = bool(meta.get("is_live"))
+        hub = str(meta.get("hub_table") or ("dws.dws_metric_val_st" if mc.startswith("ST-") else "dws.dws_metric_val"))
+        dom = str(meta.get("domain") or gov_store.infer_metric_domain(mc, mm.get("lvl1_type", ""), mm.get("lvl2_type", "")))
+        mkind = str(meta.get("metric_kind") or "原子指标")
+
+        if not is_del:
+            total_active += 1
+            if is_live:
+                total_live += 1
+            if mkind == "派生指标":
+                total_derived += 1
+
+        up_tbls = []
+        up_ms = []
+        tasks: set[str] = set(meta.get("tasks") or [])
+        sql_snip = ""
+        for e in idx["in_edges"].get(n["id"], []):
+            sn = nodes.get(e["src"])
+            if not sn:
+                continue
+            det = e.get("detail") or {}
+            for jb in (det.get("jobs") or []):
+                tasks.add(jb)
+            if not sql_snip and det.get("sql_snippet"):
+                sql_snip = str(det["sql_snippet"])
+            if sn["node_type"] == "metric":
+                up_ms.append({"code": sn["name"], "name": sn["cn"]})
+            else:
+                up_tbls.append({"id": sn["id"], "name": sn["name"], "cn": sn["cn"], "layer_label": sn["layer_label"], "layer_key": sn["layer_key"]})
+
+        dn_ms = []
+        dn_tbls = []
+        for e in idx["out_edges"].get(n["id"], []):
+            tn = nodes.get(e["tgt"])
+            if not tn:
+                continue
+            det = e.get("detail") or {}
+            if not sql_snip and det.get("sql_snippet"):
+                sql_snip = str(det["sql_snippet"])
+            if tn["node_type"] == "metric":
+                dn_ms.append({"code": tn["name"], "name": tn["cn"]})
+            elif tn["node_type"] != "bi_view" and not _is_metric_hub_node(tn["id"]):
+                dn_tbls.append({"id": tn["id"], "name": tn["name"], "cn": tn["cn"], "layer_label": tn["layer_label"]})
+
+        bvs = bm_by_code.get(mc, [])
+        if bvs and not is_del:
+            total_with_bi += 1
+        if not is_del:
+            domain_ctr[dom] += 1
+            hub_ctr[hub] += 1
+            kind_ctr[mkind] += 1
+
+        root_tbls = _collect_metric_root_tables(idx, mc) if up_ms else up_tbls
+        records.append({
+            "metric_code": mc,
+            "node_id": n["id"],
+            "metric_name": n["cn"] or mm.get("metric_name") or mc,
+            "domain": dom,
+            "hub_table": hub,
+            "metric_kind": mkind,
+            "is_live": is_live,
+            "is_del": is_del,
+            "metric_freq": str(meta.get("freq") or mm.get("metric_freq") or ""),
+            "metric_unit": str(meta.get("unit") or mm.get("metric_unit") or ""),
+            "row_cnt": int(meta.get("row_cnt") or 0),
+            "max_dt": str(meta.get("max_dt") or ""),
+            "metric_desc": str(mm.get("metric_desc") or ""),
+            "metric_exp": str(mm.get("metric_exp") or ""),
+            "valid_dim": str(mm.get("valid_dim") or ""),
+            "tasks": sorted(tasks),
+            "upstream_tables": up_tbls,
+            "upstream_metrics": up_ms,
+            "root_tables": root_tbls,
+            "downstream_metrics": dn_ms,
+            "downstream_tables": dn_tbls,
+            "bi_views": bvs,
+            "bi_count": len(bvs),
+            "sql_snippet": sql_snip,
+        })
+
+    # 过滤
+    m_kw = (metric or "").strip().lower()
+    s_kw = (src_table or "").strip().lower()
+    b_kw = (bi_view or "").strip().lower()
+    h_f = (hub_table or "all").strip().lower()
+    d_f = (domain or "all").strip()
+    k_f = (metric_kind or "all").strip()
+    kw_l = (kw or "").strip().lower()
+    ps = max(10, min(int(page_size or 40), 2000))
+    pg = max(1, int(page or 1))
+
+    filtered: list[dict[str, Any]] = []
+    for r in records:
+        if active_only and r["is_del"]:
+            continue
+        if h_f != "all" and r["hub_table"].lower() != h_f:
+            continue
+        if d_f != "all" and r["domain"] != d_f:
+            continue
+        if k_f != "all" and r["metric_kind"] != k_f:
+            continue
+        if m_kw and m_kw not in f"{r['metric_code']} {r['metric_name']} {r['domain']}".lower():
+            continue
+        if s_kw:
+            st_hay = " ".join(f"{t['id']} {t['cn']}" for t in (r["upstream_tables"] + r["root_tables"])).lower()
+            if s_kw not in st_hay:
+                continue
+        if b_kw:
+            bv_hay = " ".join(f"{v['bi_view_name']} {v['bi_category']} {v['bi_folder']}" for v in r["bi_views"]).lower()
+            if b_kw not in bv_hay:
+                continue
+        if kw_l:
+            hay = (
+                f"{r['metric_code']} {r['metric_name']} {r['domain']} {r['hub_table']} "
+                + " ".join(t["id"] + " " + t["cn"] for t in r["root_tables"])
+                + " "
+                + " ".join(v["bi_view_name"] for v in r["bi_views"])
+                + " "
+                + " ".join(r["tasks"])
+            ).lower()
+            if kw_l not in hay:
+                continue
+        filtered.append(r)
+
+    summary = {
+        "total_metrics": len(records),
+        "active_metrics": total_active,
+        "live_metrics": total_live,
+        "derived_metrics": total_derived,
+        "base_metrics": total_active - total_derived,
+        "metrics_with_bi": total_with_bi,
+    }
+    facets = {
+        "domains": [{"name": k, "count": v} for k, v in domain_ctr.most_common()],
+        "hub_tables": [{"name": k, "count": v} for k, v in hub_ctr.most_common()],
+        "kinds": [{"name": k, "count": v} for k, v in kind_ctr.most_common()],
+    }
+
+    if m_mode == "by_source":
+        by_src: dict[str, dict[str, Any]] = {}
+        for r in filtered:
+            seen_t: set[str] = set()
+            for t in (r["upstream_tables"] + r["root_tables"]):
+                tid = t["id"]
+                if tid in seen_t:
+                    continue
+                seen_t.add(tid)
+                is_direct = any(x["id"] == tid for x in r["upstream_tables"])
+                g = by_src.setdefault(tid, {
+                    "table_id": tid,
+                    "table_name": t["name"],
+                    "table_cn": t["cn"],
+                    "layer_label": t["layer_label"],
+                    "layer_key": t.get("layer_key", ""),
+                    "hub_tables": set(),
+                    "metrics": [],
+                    "bi_view_ids": set(),
+                })
+                g["hub_tables"].add(r["hub_table"])
+                g["metrics"].append({
+                    "metric_code": r["metric_code"],
+                    "metric_name": r["metric_name"],
+                    "metric_kind": r["metric_kind"],
+                    "hub_table": r["hub_table"],
+                    "domain": r["domain"],
+                    "is_direct": is_direct,
+                    "bi_count": r["bi_count"],
+                })
+                for bv in r["bi_views"]:
+                    g["bi_view_ids"].add(bv["bi_view_id"])
+        src_items = []
+        for g in by_src.values():
+            g["metrics"].sort(key=lambda x: (0 if x["is_direct"] else 1, -x["bi_count"], x["metric_code"]))
+            src_items.append({
+                "table_id": g["table_id"],
+                "table_name": g["table_name"],
+                "table_cn": g["table_cn"],
+                "layer_label": g["layer_label"],
+                "layer_key": g["layer_key"],
+                "hub_tables": sorted(g["hub_tables"]),
+                "metric_count": len(g["metrics"]),
+                "direct_metric_count": sum(1 for x in g["metrics"] if x["is_direct"]),
+                "bi_count": len(g["bi_view_ids"]),
+                "metrics": g["metrics"],
+            })
+        src_items.sort(key=lambda x: (-x["metric_count"], -x["bi_count"], x["table_id"]))
+        total = len(src_items)
+        start = (pg - 1) * ps
+        return {
+            "mode": m_mode, "total": total, "page": pg, "page_size": ps,
+            "summary": summary, **facets,
+            "items": src_items[start:start + ps],
+        }
+
+    filtered.sort(key=lambda x: (0 if not x["is_del"] else 1, 0 if x["is_live"] else 1, -x["bi_count"], -len(x["downstream_metrics"]), x["metric_code"]))
+    total = len(filtered)
+    start = (pg - 1) * ps
+    return {
+        "mode": m_mode, "total": total, "page": pg, "page_size": ps,
+        "summary": summary, **facets,
+        "items": filtered[start:start + ps],
+    }
 
 
 def _ensure_node_from_id(conn: Any, nid: str) -> str:
@@ -4256,6 +5691,7 @@ def search_column_lineage(
     kw: str = "",
     page: int = 1,
     page_size: int = 60,
+    exact: bool = False,
 ) -> dict[str, Any]:
     origins = gov_store.query_all("SELECT origin AS name, COUNT(*) AS count FROM lineage_col_edges GROUP BY origin ORDER BY count DESC")
     conds: list[str] = []
@@ -4263,14 +5699,19 @@ def search_column_lineage(
     if origin and origin != "all":
         conds.append("origin = ?")
         params.append(origin.strip())
-    if table and table.strip():
-        lk = f"%{table.strip().lower()}%"
-        conds.append("(LOWER(src_table) LIKE ? OR LOWER(tgt_table) LIKE ?)")
-        params.extend([lk, lk])
-    if col and col.strip():
-        lk = f"%{col.strip().lower()}%"
-        conds.append("(LOWER(src_col) LIKE ? OR LOWER(tgt_col) LIKE ?)")
-        params.extend([lk, lk])
+    if exact and table and col:
+        # 表与字段必须在同一端匹配。点击目录字段时不能混入对端同名字段。
+        conds.append("((LOWER(src_table)=? AND UPPER(src_col)=?) OR (LOWER(tgt_table)=? AND UPPER(tgt_col)=?))")
+        params.extend([table.strip().lower(), col.strip().upper()] * 2)
+    else:
+        if table and table.strip():
+            lk = f"%{table.strip().lower()}%"
+            conds.append("(LOWER(src_table) LIKE ? OR LOWER(tgt_table) LIKE ?)")
+            params.extend([lk, lk])
+        if col and col.strip():
+            lk = f"%{col.strip().lower()}%"
+            conds.append("(LOWER(src_col) LIKE ? OR LOWER(tgt_col) LIKE ?)")
+            params.extend([lk, lk])
     if kw and kw.strip():
         lk = f"%{kw.strip().lower()}%"
         conds.append("(LOWER(src_table) LIKE ? OR LOWER(src_col) LIKE ? OR LOWER(tgt_table) LIKE ? OR LOWER(tgt_col) LIKE ? OR LOWER(expr) LIKE ?)")
@@ -4283,7 +5724,258 @@ def search_column_lineage(
         f"SELECT src_table, src_col, tgt_table, tgt_col, expr, origin FROM lineage_col_edges{where_sql} ORDER BY id DESC LIMIT ? OFFSET ?",
         [*params, ps, (pg - 1) * ps],
     )
-    return {"total": int(total), "page": pg, "page_size": ps, "origins": origins, "items": items}
+    generation = ""
+    if exact and table and col and not kw.strip() and origin in ("", "all"):
+        generation = gov_store.verified_generated_fields(table).get(col.strip().upper(), "")
+    return {"total": int(total), "page": pg, "page_size": ps, "origins": origins, "items": items, "generation": generation}
+
+
+_FIELD_LAYER_META = {
+    "gbase_report": (0, "补录源"),
+    "stg": (0, "STG"),
+    "ods": (1, "ODS"),
+    "rec": (2, "REC"),
+    "dim": (3, "DIM"),
+    "dwd": (4, "DWD"),
+    "rs_dwd": (4, "RS_DWD"),
+    "dws_summary": (5, "DWS汇总"),
+    "metric": (6, "DWS指标行"),
+    "dws": (7, "DWS指标表"),
+    "ads": (8, "ADS"),
+    "rs_app": (8, "RS_APP"),
+    "mig": (8, "MIG"),
+    "recon": (8, "RECON"),
+    "bi": (9, "BI数据集"),
+}
+
+
+def _resolve_field_node_meta(table: str, col: str, nodes_map: dict[str, dict], metric_meta: dict[str, dict]) -> dict[str, Any]:
+    tl = table.lower()
+    sch = tl.split(".", 1)[0] if "." in tl else ""
+    if tl in ("dws.dws_bal_fetch", "dws.dws_pl_fetch"):
+        layer = "dws_summary"
+    else:
+        layer = sch
+    rank, label = _FIELD_LAYER_META.get(layer, (4, sch.upper() or "表"))
+    nobj = nodes_map.get(table) or nodes_map.get(tl) or {}
+    cn = str(nobj.get("cn") or "")
+    hub_table = ""
+    row_filter = ""
+    field_kind = "column"
+    if sch == "metric":
+        mc = table.split(".", 1)[1].upper()
+        mm = metric_meta.get(mc) or {}
+        nmeta = _safe_json_obj(nobj.get("meta_json"), {}) if isinstance(nobj, dict) else {}
+        cn = str(mm.get("metric_name") or cn or mc)
+        hub_table = str(nmeta.get("hub_table") or ("dws.dws_metric_val_st" if mc.startswith("ST-") else "dws.dws_metric_val"))
+        if col.upper() == "VAL":
+            field_kind = "metric_val"
+            row_filter = f"{hub_table} WHERE metric_code = '{mc}' → val"
+        elif col.upper() == "DATA_DT":
+            field_kind = "metric_dt"
+            row_filter = f"{hub_table} WHERE metric_code = '{mc}' → data_dt"
+        elif col.upper().startswith("DIM."):
+            dim_k = col[4:]
+            field_kind = "metric_dim"
+            row_filter = f"{hub_table} WHERE metric_code = '{mc}' → dim['$.{dim_k}']"
+        else:
+            field_kind = "metric_row"
+            row_filter = f"{hub_table} WHERE metric_code = '{mc}' → {col}"
+    elif sch == "bi":
+        field_kind = "bi_output"
+    return {
+        "id": f"{table}::{col}",
+        "table": table,
+        "col": col,
+        "layer": layer,
+        "layer_rank": rank,
+        "layer_label": label,
+        "node_type": "metric" if sch == "metric" else ("bi_view" if sch == "bi" else "table"),
+        "cn": cn,
+        "hub_table": hub_table,
+        "row_filter": row_filter,
+        "field_kind": field_kind,
+    }
+
+
+def list_lineage_node_fields(table: str = "") -> dict[str, Any]:
+    """列出指定节点（物理表 / DWS 指标行 / BI 数据集）已登记字段级血缘的全部字段与维度键。"""
+    t_raw = (table or "").strip()
+    if not t_raw:
+        return {"table": "", "fields": []}
+    tl = t_raw.lower()
+    in_rows = gov_store.query_all(
+        "SELECT tgt_table, tgt_col AS col, COUNT(*) AS in_cnt FROM lineage_col_edges WHERE LOWER(tgt_table)=? GROUP BY tgt_table, tgt_col",
+        (tl,),
+    )
+    out_rows = gov_store.query_all(
+        "SELECT src_table, src_col AS col, COUNT(*) AS out_cnt FROM lineage_col_edges WHERE LOWER(src_table)=? GROUP BY src_table, src_col",
+        (tl,),
+    )
+    canonical_table = t_raw
+    agg: dict[str, dict[str, Any]] = {}
+    for r in in_rows:
+        canonical_table = r["tgt_table"]
+        c = str(r["col"])
+        agg.setdefault(c, {"col": c, "in_cnt": 0, "out_cnt": 0})["in_cnt"] += int(r["in_cnt"] or 0)
+    for r in out_rows:
+        canonical_table = r["src_table"]
+        c = str(r["col"])
+        agg.setdefault(c, {"col": c, "in_cnt": 0, "out_cnt": 0})["out_cnt"] += int(r["out_cnt"] or 0)
+
+    def _sort_key(item: dict[str, Any]):
+        c = item["col"].upper()
+        prio = 0 if c == "VAL" else (1 if c == "DATA_DT" else (2 if c.startswith("DIM.") else 3))
+        return (prio, -(item["in_cnt"] + item["out_cnt"]), c)
+
+    fields = sorted(agg.values(), key=_sort_key)
+    for f in fields:
+        cu = f["col"].upper()
+        f["kind"] = (
+            "metric_val" if canonical_table.startswith("metric.") and cu == "VAL"
+            else "metric_dim" if canonical_table.startswith("metric.") and cu.startswith("DIM.")
+            else "metric_dt" if canonical_table.startswith("metric.") and cu == "DATA_DT"
+            else "bi_output" if canonical_table.startswith("bi.")
+            else "column"
+        )
+    return {"table": canonical_table, "total": len(fields), "fields": fields}
+
+
+def trace_field_lineage_chain(
+    table: str,
+    col: str,
+    direction: str = "both",
+    depth: int = 8,
+    max_nodes: int = 120,
+) -> dict[str, Any]:
+    """ODS <-> DWD <-> DWS(指标行: VAL/DIM.*/DATA_DT) <-> ADS <-> BI数据集输出字段 全链路字段/行级血缘穿透。"""
+    t_in = (table or "").strip()
+    c_in = (col or "").strip()
+    if not t_in or not c_in:
+        return {"focus": None, "nodes": [], "edges": [], "ods_roots": [], "metric_hops": [], "bi_targets": [], "truncated": False}
+
+    # Resolve canonical casing from lineage_col_edges
+    tl, cu = t_in.lower(), c_in.upper()
+    hit = gov_store.query_one(
+        "SELECT src_table AS t, src_col AS c FROM lineage_col_edges WHERE LOWER(src_table)=? AND UPPER(src_col)=? "
+        "UNION ALL SELECT tgt_table AS t, tgt_col AS c FROM lineage_col_edges WHERE LOWER(tgt_table)=? AND UPPER(tgt_col)=? LIMIT 1",
+        (tl, cu, tl, cu),
+    )
+    focus_t = hit["t"] if hit else t_in
+    focus_c = hit["c"] if hit else cu
+    focus_key = (focus_t.lower(), focus_c.upper())
+
+    max_d = max(1, min(int(depth or 8), 12))
+    cap = max(20, min(int(max_nodes or 120), 260))
+    dir_mode = (direction or "both").strip().lower()
+    if dir_mode not in ("both", "upstream", "downstream"):
+        dir_mode = "both"
+
+    visited: dict[tuple[str, str], tuple[str, str, int]] = {focus_key: (focus_t, focus_c, 0)}
+    edges_map: dict[tuple[str, str, str, str], dict[str, Any]] = {}
+    truncated = False
+
+    def _expand(want_up: bool):
+        nonlocal truncated
+        frontier = [focus_key]
+        seen_dir = {focus_key}
+        for step in range(1, max_d + 1):
+            if not frontier or len(visited) >= cap:
+                if frontier and len(visited) >= cap:
+                    truncated = True
+                break
+            nxt_frontier: list[tuple[str, str]] = []
+            # 单个字段可能关联数百个指标或输出列，统一由可见的节点上限控制。
+            for fk_t, fk_c in frontier:
+                if want_up:
+                    rows = gov_store.query_all(
+                        "SELECT src_table, src_col, tgt_table, tgt_col, expr, origin FROM lineage_col_edges "
+                        "WHERE LOWER(tgt_table)=? AND UPPER(tgt_col)=? ORDER BY id",
+                        (fk_t, fk_c),
+                    )
+                else:
+                    rows = gov_store.query_all(
+                        "SELECT src_table, src_col, tgt_table, tgt_col, expr, origin FROM lineage_col_edges "
+                        "WHERE LOWER(src_table)=? AND UPPER(src_col)=? ORDER BY id",
+                        (fk_t, fk_c),
+                    )
+                for r in rows:
+                    st, sc = r["src_table"], r["src_col"]
+                    tt, tc = r["tgt_table"], r["tgt_col"]
+                    ek = (st.lower(), sc.upper(), tt.lower(), tc.upper())
+                    edges_map[ek] = {
+                        "src": f"{st}::{sc}",
+                        "tgt": f"{tt}::{tc}",
+                        "src_table": st,
+                        "src_col": sc,
+                        "tgt_table": tt,
+                        "tgt_col": tc,
+                        "expr": r["expr"] or "",
+                        "origin": r["origin"] or "",
+                        "is_row_level": st.startswith("metric.") or tt.startswith("metric."),
+                    }
+                    nk = (st.lower(), sc.upper()) if want_up else (tt.lower(), tc.upper())
+                    nt, nc = (st, sc) if want_up else (tt, tc)
+                    if nk not in visited:
+                        if len(visited) >= cap:
+                            truncated = True
+                            continue
+                        visited[nk] = (nt, nc, -step if want_up else step)
+                    if nk not in seen_dir:
+                        seen_dir.add(nk)
+                        nxt_frontier.append(nk)
+            frontier = nxt_frontier
+
+    if dir_mode in ("both", "upstream"):
+        _expand(True)
+    if dir_mode in ("both", "downstream"):
+        _expand(False)
+
+    # Enrich node metadata (cn + metric hub_table)
+    all_tables = sorted({v[0] for v in visited.values()})
+    nodes_map: dict[str, dict] = {}
+    if all_tables:
+        ph = ",".join("?" for _ in all_tables)
+        for r in gov_store.query_all(f"SELECT id, cn, node_type, meta_json FROM lineage_nodes WHERE id IN ({ph})", all_tables):
+            nodes_map[r["id"]] = r
+            nodes_map[r["id"].lower()] = r
+    metric_codes = sorted({v[0].split(".", 1)[1].upper() for v in visited.values() if v[0].startswith("metric.")})
+    metric_meta: dict[str, dict] = {}
+    if metric_codes:
+        ph = ",".join("?" for _ in metric_codes)
+        for r in gov_store.query_all(f"SELECT metric_code, metric_name, valid_dim, metric_freq FROM meta_metrics WHERE metric_code IN ({ph})", metric_codes):
+            metric_meta[str(r["metric_code"]).upper()] = r
+
+    # Only keep edges whose both endpoints are in visited
+    nodes_list = []
+    valid_ids = set()
+    for nk, (nt, nc, hop) in visited.items():
+        meta = _resolve_field_node_meta(nt, nc, nodes_map, metric_meta)
+        meta["hop"] = hop
+        meta["is_focus"] = (nk == focus_key)
+        nodes_list.append(meta)
+        valid_ids.add(meta["id"])
+    nodes_list.sort(key=lambda x: (x["layer_rank"], x["hop"], x["table"], x["col"]))
+
+    edges_list = [e for e in edges_map.values() if e["src"] in valid_ids and e["tgt"] in valid_ids]
+    ods_roots = [n for n in nodes_list if n["layer"] in ("ods", "gbase_report", "rec")]
+    metric_hops = [n for n in nodes_list if n["node_type"] == "metric"]
+    bi_targets = [n for n in nodes_list if n["node_type"] == "bi_view"]
+    focus_obj = next((n for n in nodes_list if n["is_focus"]), None)
+
+    return {
+        "focus": focus_obj,
+        "direction": dir_mode,
+        "depth": max_d,
+        "truncated": truncated,
+        "node_count": len(nodes_list),
+        "edge_count": len(edges_list),
+        "nodes": nodes_list,
+        "edges": edges_list,
+        "ods_roots": ods_roots,
+        "metric_hops": metric_hops,
+        "bi_targets": bi_targets,
+    }
 
 
 def metadata_health() -> dict[str, Any]:

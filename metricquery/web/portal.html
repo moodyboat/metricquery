@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-product="shared">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>智能工作台 · 企业数据资产与智能体平台</title>
+<link rel="icon" href="brand.svg" type="image/svg+xml">
+<link rel="stylesheet" href="platform.css?v=5.1.0">
+<script>document.documentElement.setAttribute("data-horizon","")</script>
+<script src="platform.js?v=5.1.0"></script>
+<script defer src="vendor/qrcode-generator-1.4.4.js"></script>
+<link rel="stylesheet" href="review.css?v=6">
+<link rel="stylesheet" href="horizon.css?v=6">
+<script defer src="review.js?v=6"></script>
+<script defer src="horizon.js?v=6"></script>
+<script defer src="ocean.js?v=6"></script>
+<script defer src="inspections.js?v=6"></script>
+</head>
+<body class="horizon">
+<header id="mast">
+  <a class="signature" href="portal.html" id="home"><img width="43" height="43" alt="" src="brand.svg"><b>源启</b><span id="line-name"></span></a>
+  <nav id="destinations" aria-label="工作区"></nav>
+  <div class="utilities">
+    <button id="search" aria-label="空间搜索"></button>
+    <button id="motion" aria-label="暂停光流"></button>
+    <button id="full" aria-label="切换全屏" title="切换全屏"></button>
+  </div>
+</header>
+<main id="universe">
+  <section id="lobby">
+    <div class="expanse">
+      <div class="sculpture" aria-hidden="true"><canvas id="light"></canvas><canvas id="current"></canvas></div>
+      <div id="intent">
+        <div id="identity"></div>
+        <h1 id="question"></h1>
+        <div id="launch"></div><div id="starters"></div>
+      </div>
+    </div>
+    <section class="pulse">
+      <div class="strip"><h2>智能体动态</h2><div id="last-run"></div><button id="rescan"></button></div>
+      <div id="crew" aria-live="polite"></div>
+    </section>
+  </section>
+  <section id="surface" hidden></section>
+  <section id="rv" hidden aria-label="核查证据"></section>
+  <section id="tools" hidden>
+    <div class="work-title"><h1>智能工作台</h1></div>
+    <aside class="tool-directory" id="app-rail" aria-label="平台导航">
+  <nav aria-label="主导航">
+    <div class="nav-group" role="group" aria-label="决策与协作">
+      <a class="navtab" href="portal.html" aria-current="page" data-product="shared"><span class="nav-label">智能工作台</span></a>
+      <a class="navtab" href="cockpit.html" data-product="business"><span class="nav-label">经营驾驶舱</span></a>
+      <a class="navtab" href="reports.html" data-product="shared"><span class="nav-label">经营报告</span></a>
+      <a class="navtab" href="kb.html" data-product="shared"><span class="nav-label">团队知识库</span></a>
+      <a class="navtab" href="agent.html" data-product="shared"><span class="nav-label">源启智能体</span></a>
+    </div>
+    <div class="nav-group" role="group" aria-label="分析与业务">
+      <a class="navtab" href="index.html" data-product="business"><span class="nav-label">指标查询</span></a>
+      <div class="nav-branch">
+        <a class="navtab" href="metrics.html" data-product="shared"><span class="nav-label">指标体系</span></a>
+        <button type="button" class="nav-expand" aria-label="指标体系子菜单" aria-expanded="false" aria-controls="sub-metrics"></button>
+        <div class="nav-children" id="sub-metrics" hidden>
+          <a href="metrics.html" data-product="shared">指标目录与口径</a>
+          <a href="mindmap.html" data-product="business">指标体系树</a>
+          <a href="dimensions.html" data-product="warehouse">维度管理</a>
+        </div>
+      </div>
+      <a class="navtab" href="explore.html" data-product="business"><span class="nav-label">明细分析</span></a>
+      <a class="navtab" href="reconcile.html" data-product="business"><span class="nav-label">业财对账</span><span class="navbadge" id="recon-badge" style="display:none"></span></a>
+      <a class="navtab" href="bulu.html" data-product="business"><span class="nav-label">数据补录</span></a>
+    </div>
+    <div class="nav-group" role="group" aria-label="治理与运维">
+      <div class="nav-branch">
+        <a class="navtab" href="catalog.html" data-product="warehouse"><span class="nav-label">资产与标准</span></a>
+        <button type="button" class="nav-expand" aria-label="资产与标准子菜单" aria-expanded="false" aria-controls="sub-catalog"></button>
+        <div class="nav-children" id="sub-catalog" hidden>
+          <a href="catalog.html" data-product="warehouse">资产目录</a>
+          <a href="mdm.html" data-product="warehouse">主数据</a>
+          <a href="standards.html" data-product="warehouse">数据标准与码表</a>
+        </div>
+      </div>
+      <div class="nav-branch">
+        <a class="navtab" href="lineage.html" data-product="warehouse"><span class="nav-label">血缘与研发</span></a>
+        <button type="button" class="nav-expand" aria-label="血缘与研发子菜单" aria-expanded="false" aria-controls="sub-lineage"></button>
+        <div class="nav-children" id="sub-lineage" hidden>
+          <a href="lineage.html" data-product="warehouse">数据血缘</a>
+          <a href="ontology.html" data-product="warehouse">本体图谱</a>
+          <a href="devstudio.html" data-product="warehouse">数仓研发</a>
+        </div>
+      </div>
+      <div class="nav-branch">
+        <a class="navtab" href="alerts.html" data-product="warehouse"><span class="nav-label">数据质量</span><span class="navbadge" id="alert-badge" style="display:none"></span></a>
+        <button type="button" class="nav-expand" aria-label="数据质量子菜单" aria-expanded="false" aria-controls="sub-alerts"></button>
+        <div class="nav-children" id="sub-alerts" hidden>
+          <a href="alerts.html" data-product="warehouse">质量预警</a>
+          <a href="rules.html" data-product="warehouse">检核规则</a>
+          <a href="quality-report.html" data-product="warehouse">质量月报</a>
+        </div>
+      </div>
+      <a class="navtab" href="ops.html" data-product="warehouse"><span class="nav-label">自动运维</span><span class="navbadge" id="ops-badge" style="display:none"></span></a>
+    </div>
+  </nav>
+</aside>
+  </section>
+</main>
+<section data-inspections="stream" hidden></section>
+<dialog id="picker"></dialog>
+</body></html>
